@@ -226,6 +226,26 @@ class JournalEntry:
     close_price: Decimal | None = None
     pnl: Decimal | None = None
     r_multiple: Decimal | None = None
+    mfe: Decimal | None = None  # max favorable excursion (price units)
+    mae: Decimal | None = None  # max adverse excursion (price units)
+
+    def update_excursion(self, price: Decimal) -> bool:
+        """Track MFE/MAE from a live price. True when an extreme moved >= 0.50."""
+        if price <= 0 or self.entry_price <= 0:
+            return False
+        move = price - self.entry_price
+        if self.side.upper() == "SELL":
+            move = -move
+        fav = max(move, Decimal("0"))
+        adv = max(-move, Decimal("0"))
+        moved = False
+        if self.mfe is None or fav > self.mfe:
+            moved = moved or self.mfe is None or fav - self.mfe >= Decimal("0.50")
+            self.mfe = fav
+        if self.mae is None or adv > self.mae:
+            moved = moved or self.mae is None or adv - self.mae >= Decimal("0.50")
+            self.mae = adv
+        return moved
 
     def to_row(self) -> dict[str, Any]:
         def s(v: Any) -> Any:
@@ -263,6 +283,8 @@ class JournalEntry:
             close_price=d("close_price"),
             pnl=d("pnl"),
             r_multiple=d("r_multiple"),
+            mfe=d("mfe"),
+            mae=d("mae"),
         )
 
 
@@ -678,6 +700,8 @@ class OperatorWatch:
             if entry is None or entry.status != "OPEN":
                 entry = self._open(pos, equity=equity, utc=utc)
             self._violations(pos, entry, equity=equity)
+            if entry.update_excursion(_dec(getattr(pos, "current_price", 0))):
+                self.journal.save(entry)
         for entry in self.journal.open_entries():
             if entry.ticket not in open_now:
                 self._close(entry, utc=utc)

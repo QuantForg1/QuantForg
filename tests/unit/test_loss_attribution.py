@@ -25,3 +25,47 @@ def test_small_buckets_are_insufficient_and_large_ones_are_judged() -> None:
     assert out["by"]["spread"]["<=0.20"]["verdict"] == "insufficient"
     assert out["by"]["hold"]["2-10 min"]["trades"] == MIN_SAMPLE + 1
     assert out["by"]["session"]["London 07-12"]["trades"] == MIN_SAMPLE + 1
+
+
+def test_journal_excursion_tracking_buy_and_sell() -> None:
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from app.application.services.operator_alerts import JournalEntry
+
+    def entry(side: str) -> JournalEntry:
+        return JournalEntry(
+            ticket=1,
+            symbol="XAUUSD",
+            side=side,
+            volume=Decimal("0.01"),
+            entry_price=Decimal("2000"),
+            stop_loss=Decimal("1998"),
+            take_profit=Decimal("2004"),
+            spread=None,
+            planned_risk_usd=None,
+            equity_at_open=None,
+            opened_at=datetime.now(UTC),
+        )
+
+    buy = entry("BUY")
+    assert buy.update_excursion(Decimal("2001.2")) is True
+    buy.update_excursion(Decimal("1999.0"))
+    assert (buy.mfe, buy.mae) == (Decimal("1.2"), Decimal("1.0"))
+    sell = entry("SELL")
+    sell.update_excursion(Decimal("1998.5"))
+    sell.update_excursion(Decimal("2000.3"))
+    assert (sell.mfe, sell.mae) == (Decimal("1.5"), Decimal("0.3"))
+    assert buy.to_row()["mfe"] == "1.2"
+
+
+def test_compare_periods_waits_for_enough_trades() -> None:
+    from datetime import UTC, datetime
+
+    from app.application.services.loss_attribution import compare_periods
+
+    old = [_row("-1.0") for _ in range(MIN_SAMPLE)]
+    new = [{**_row("1.0"), "opened_at": "2026-12-01T09:00:00+00:00"}]
+    out = compare_periods(old + new, datetime(2026, 11, 28, tzinfo=UTC))
+    assert out["before"]["verdict"] == "negative"
+    assert out["after"]["verdict"] == "insufficient"
