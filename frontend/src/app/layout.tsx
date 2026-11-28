@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import localFont from "next/font/local";
 import "./globals.css";
-import { GoogleAnalytics } from "@/components/marketing/google-analytics";
+import { CookieConsent } from "@/components/marketing/cookie-consent";
 import { ReferralCapture } from "@/components/referrals/referral-tracking";
 
 /**
@@ -127,7 +127,7 @@ export default function RootLayout({
         <a href="#main-content" className="qf-skip-link">
           Skip to content
         </a>
-        <GoogleAnalytics />
+        <CookieConsent />
         <ReferralCapture />
         {children}
       </body>
