@@ -51,6 +51,53 @@ function Card({ title, s }: { title: string; s?: Summary }) {
   );
 }
 
+type Health = {
+  status: "active" | "paused" | "market_closed" | "unknown";
+  reason: string;
+  last_trade_at: string | null;
+  trades_today: number;
+  as_of: string;
+};
+
+const HEALTH_LABEL: Record<Health["status"], string> = {
+  active: "Robot active",
+  paused: "Robot paused",
+  market_closed: "Market closed",
+  unknown: "Status updating",
+};
+
+function HealthBanner() {
+  const q = useQuery({
+    queryKey: ["public-robot-health"],
+    queryFn: () => apiFetch<Health>("/public/market/robot-health", { auth: false }),
+    retry: 1,
+    refetchInterval: 60_000,
+  });
+  const h = q.data;
+  if (!h) return null;
+  const dot =
+    h.status === "active"
+      ? "bg-emerald-500"
+      : h.status === "paused"
+        ? "bg-amber-500"
+        : "bg-slate-400";
+  return (
+    <div className="mt-6 flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+      <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} aria-hidden />
+      <div>
+        <p className="text-sm font-semibold">{HEALTH_LABEL[h.status]}</p>
+        <p className="text-sm text-[var(--muted)]">{h.reason}</p>
+        <p className="mt-1 text-xs text-[var(--muted)]">
+          Trades today: {h.trades_today}
+          {h.last_trade_at
+            ? ` · Last trade: ${h.last_trade_at.replace("T", " ").slice(0, 16)} UTC`
+            : ""}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export default function TrackRecordPage() {
   const q = useQuery({
     queryKey: ["public-performance"],
@@ -69,6 +116,7 @@ export default function TrackRecordPage() {
           filtered out. Results are in R (multiples of the planned risk) and in dollars at
           the minimum 0.01 lot.
         </p>
+        <HealthBanner />
         {q.isLoading ? <p className="mt-8 text-sm">Loading…</p> : null}
         {d && !d.available ? (
           <p className="mt-8 text-sm text-[var(--muted)]">
