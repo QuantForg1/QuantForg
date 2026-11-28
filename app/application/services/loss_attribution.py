@@ -149,3 +149,24 @@ def build_loss_attribution() -> dict[str, Any]:
         logger.warning("loss_attribution_fetch_failed", error=type(exc).__name__)
         return {"available": False}
     return {"available": True, **attribute(rows)}
+
+
+def compare_periods(rows: list[dict[str, Any]], cutoff: datetime) -> dict[str, Any]:
+    """Before/after a live change (e.g. stop_atr_multiplier 1.00 -> 1.50).
+
+    Each side is judged only when it has MIN_SAMPLE trades.
+    """
+    before: list[tuple[Decimal, Decimal | None]] = []
+    after: list[tuple[Decimal, Decimal | None]] = []
+    for r in rows:
+        if str(r.get("status") or "").upper() != "CLOSED":
+            continue
+        pnl, opened = _dec(r.get("pnl")), _when(r.get("opened_at"))
+        if pnl is None or opened is None:
+            continue
+        (after if opened >= cutoff else before).append((pnl, _dec(r.get("r_multiple"))))
+    return {
+        "cutoff": cutoff.isoformat(),
+        "before": summarize_group(before),
+        "after": summarize_group(after),
+    }
