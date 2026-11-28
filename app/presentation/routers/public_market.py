@@ -122,3 +122,22 @@ def public_performance() -> dict[str, Any]:
 
 
 _PERF_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+@router.get("/robot-health")
+def public_robot_health() -> dict[str, Any]:
+    """Customer-safe robot status (no broker or account details)."""
+    import time as _t
+
+    from app.application.services.robot_health import build_robot_health
+
+    hit = _HEALTH_CACHE.get("v")
+    now = _t.monotonic()
+    if hit is not None and now - hit[0] < 30:
+        return dict(hit[1])
+    payload = build_robot_health()
+    _HEALTH_CACHE["v"] = (now, payload)
+    return payload
+
+
+_HEALTH_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
