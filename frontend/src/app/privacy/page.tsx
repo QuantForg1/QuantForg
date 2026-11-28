@@ -53,8 +53,10 @@ export default function PrivacyPage() {
       <h2 className="text-lg font-semibold text-[var(--fg)]">Cookies and sessions</h2>
       <p>
         We use session and authentication cookies or tokens required to keep you signed in and to
-        protect the workspace. Analytics cookies are used only if explicitly enabled in a given
-        deployment.
+        protect the workspace. We use Google Analytics (GA4, with IP anonymization) only if you click
+        Accept on the cookie banner. If you decline or ignore the banner, analytics stay off. To
+        change your choice, clear this site's data in your browser and the banner will appear
+        again.
       </p>
       <h2 className="text-lg font-semibold text-[var(--fg)]">Retention & security</h2>
       <p>
