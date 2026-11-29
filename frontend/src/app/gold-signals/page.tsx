@@ -1,44 +1,36 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import Image from "next/image";
 import Link from "next/link";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
-import { apiFetch } from "@/lib/api/client";
+import { BILLING_PLANS, formatUsd } from "@/lib/billing/plans";
 
-type Summary = {
-  trades: number;
-  wins: number;
-  losses: number;
-  breakeven: number;
-  win_rate_pct: number | null;
-  net_pnl_usd: number;
-  avg_r: number | null;
-};
-type Perf = {
-  available: boolean;
-  all_time?: Summary;
-  last_30_days?: Summary;
-  recent?: { opened_at: string; side: string; result_r: number | null; outcome: string }[];
-  disclosure?: string;
-};
+const TELEGRAM_URL = "https://t.me/QuantForgSignals";
+const JIMVIO_URL = "https://www.jimvio.com/communities/quantforg/spaces/quantforg-signals-mtiyh5zc";
 
-const TELEGRAM_URL = process.env.NEXT_PUBLIC_TELEGRAM_SIGNALS_URL || "";
+const CHANNELS = [
+  {
+    name: "Telegram",
+    href: TELEGRAM_URL,
+    logo: "/brand/social/telegram.png",
+    note: "Instant messages as trades open, move and close.",
+  },
+  {
+    name: "Jimvio",
+    href: JIMVIO_URL,
+    logo: "/brand/social/jimvio.png",
+    note: "Follow the same signals in the QuantForg community on Jimvio.",
+  },
+] as const;
 
 const STEPS = [
   ["Entry", "A message is posted when the robot opens an XAUUSD position: side, entry, stop loss and take profit."],
   ["Updates", "If the stop is moved to the entry price, or the trade changes, a reply is added to the same message."],
-  ["Result", "When the trade closes, the result is posted in R (multiples of the planned risk), win or loss."],
+  ["Result", "When the trade closes, a completion message is added to the same thread, win or loss."],
 ];
 
 export default function GoldSignalsPage() {
-  const perf = useQuery({
-    queryKey: ["signals-performance"],
-    queryFn: () => apiFetch<Perf>("/public/market/performance", { auth: false }),
-  });
-  const d = perf.data;
-  const s30 = d?.last_30_days;
-
   return (
     <div className="min-h-screen overflow-x-hidden bg-[var(--bg)] text-[var(--fg)]">
       <SiteHeader active="signals" />
@@ -50,25 +42,30 @@ export default function GoldSignalsPage() {
           robot takes on its live account, not a person&apos;s opinion, and they are posted whether the trade wins or
           loses.
         </p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          {TELEGRAM_URL ? (
-            <a
-              href={TELEGRAM_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-black"
-            >
-              Join the Telegram channel
-            </a>
-          ) : (
-            <Link href="/contact" className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-black">
-              Ask for the channel link
-            </Link>
-          )}
-          <Link href="/track-record" className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm">
-            See the full track record
-          </Link>
-        </div>
+
+        <section className="mt-10" aria-labelledby="join">
+          <h2 id="join" className="text-lg font-semibold">
+            Join our channel for free signals
+          </h2>
+          <ul className="mt-4 grid gap-4 sm:grid-cols-2">
+            {CHANNELS.map((c) => (
+              <li key={c.name}>
+                <a
+                  href={c.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex h-full items-center gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-5 transition hover:border-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                >
+                  <Image src={c.logo} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-xl" />
+                  <span>
+                    <span className="block font-semibold">Join on {c.name}</span>
+                    <span className="mt-1 block text-sm text-[var(--fg-muted)]">{c.note}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
 
         <section className="mt-12" aria-labelledby="how">
           <h2 id="how" className="text-lg font-semibold">
@@ -85,53 +82,53 @@ export default function GoldSignalsPage() {
           </ol>
         </section>
 
-        <section className="mt-12" aria-labelledby="results" aria-live="polite">
-          <h2 id="results" className="text-lg font-semibold">
-            Recent results, wins and losses
+        <section className="mt-12" aria-labelledby="plans">
+          <h2 id="plans" className="text-lg font-semibold">
+            Get signals in your account with a subscription
           </h2>
-          {perf.isLoading ? (
-            <p className="mt-3 text-sm text-[var(--fg-muted)]">Loading results…</p>
-          ) : !d?.available || !d.recent?.length ? (
-            <p className="mt-3 text-sm text-[var(--fg-muted)]">Results are not available right now.</p>
-          ) : (
-            <>
-              {s30 ? (
-                <p className="mt-3 text-sm text-[var(--fg-muted)]">
-                  Last 30 days: {s30.trades} closed trades, {s30.wins} wins, {s30.losses} losses
-                  {s30.breakeven ? `, ${s30.breakeven} breakeven` : ""}.
+          <p className="mt-2 max-w-2xl text-sm text-[var(--fg-muted)]">
+            The channels above carry the public signals. A paid plan adds signals inside your QuantForg account,
+            together with the dashboard and the robot. Paid with crypto, activated after the payment is verified.
+          </p>
+          <ul className="mt-4 grid gap-4 sm:grid-cols-3">
+            {BILLING_PLANS.map((plan) => (
+              <li
+                key={plan.id}
+                className={`flex flex-col rounded-xl border bg-[var(--surface-2)] p-5 ${
+                  plan.highlighted ? "border-[var(--accent)]" : "border-[var(--border)]"
+                }`}
+              >
+                <h3 className="font-semibold">{plan.name}</h3>
+                <p className="mt-2 text-2xl font-semibold tabular-nums">
+                  {formatUsd(plan.monthlyPriceUsd)}
+                  <span className="text-sm font-normal text-[var(--fg-muted)]"> / month</span>
                 </p>
-              ) : null}
-              <div className="mt-4 overflow-x-auto rounded-xl border border-[var(--border)]">
-                <table className="w-full text-left text-sm">
-                  <thead className="text-xs text-[var(--fg-muted)]">
-                    <tr>
-                      <th className="px-4 py-2 font-medium">Opened (UTC)</th>
-                      <th className="px-4 py-2 font-medium">Side</th>
-                      <th className="px-4 py-2 font-medium">Result</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.recent.slice(0, 10).map((r, i) => (
-                      <tr key={i} className="border-t border-[var(--border)]">
-                        <td className="px-4 py-2 tabular-nums">{r.opened_at.slice(0, 16).replace("T", " ")}</td>
-                        <td className="px-4 py-2">{r.side}</td>
-                        <td className="px-4 py-2 tabular-nums">
-                          {r.outcome}
-                          {r.result_r !== null ? ` (${r.result_r > 0 ? "+" : ""}${r.result_r.toFixed(2)} R)` : ""}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
+                <p className="mt-2 text-sm text-[var(--fg-muted)]">{plan.positioning}</p>
+                <Link
+                  href={`/register?plan=${plan.id}`}
+                  className="mt-4 rounded-lg border border-[var(--border)] px-3 py-2 text-center text-sm hover:border-[var(--accent)]"
+                >
+                  {plan.ctaLabel}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-[var(--fg-muted)]">
+            See everything included on the{" "}
+            <Link href="/pricing" className="underline">
+              pricing page
+            </Link>
+            , and the{" "}
+            <Link href="/track-record" className="underline">
+              live track record
+            </Link>
+            .
+          </p>
         </section>
 
         <p className="mt-12 rounded-lg border border-[var(--border)] p-4 text-xs leading-relaxed text-[var(--fg-muted)]">
-          {d?.disclosure ??
-            "Past results do not guarantee future results. Trading gold carries a high risk of loss. Signals are information only, not financial advice."}{" "}
-          Read the{" "}
+          Past results do not guarantee future results. Trading gold carries a high risk of loss. Signals are
+          information only, not financial advice. Read the{" "}
           <Link href="/risk-disclosure" className="underline">
             risk disclosure
           </Link>
