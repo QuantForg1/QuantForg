@@ -11,6 +11,7 @@ import { CourseDetail, LEVEL_LABEL, formatMinutes } from "@/lib/courses/types";
 import { useAuthOptional } from "@/providers/auth-provider";
 
 type Progress = { completed_lesson_ids: string[]; percent: number };
+type QuizResult = Progress & { passed: boolean; correct: number; total: number };
 
 export default function CoursePage() {
   const { slug } = useParams<{ slug: string }>();
@@ -32,6 +33,23 @@ export default function CoursePage() {
     mutationFn: (lessonId: string) =>
       apiFetch<Progress>(`/courses/${slug}/lessons/${lessonId}/complete`, { method: "POST" }),
     onSuccess: (data) => client.setQueryData(["course-progress", slug], data),
+  });
+
+  const [picked, setPicked] = useState<Record<string, number[]>>({});
+  const [quizResult, setQuizResult] = useState<Record<string, QuizResult>>({});
+  const quiz = useMutation({
+    mutationFn: (v: { lessonId: string; answers: number[] }) =>
+      apiFetch<QuizResult>(`/courses/${slug}/lessons/${v.lessonId}/quiz`, {
+        method: "POST",
+        body: { answers: v.answers },
+      }),
+    onSuccess: (data, v) => {
+      setQuizResult((r) => ({ ...r, [v.lessonId]: data }));
+      client.setQueryData(["course-progress", slug], {
+        completed_lesson_ids: data.completed_lesson_ids,
+        percent: data.percent,
+      });
+    },
   });
 
   const lessons = course.data?.lessons ?? [];
@@ -78,6 +96,16 @@ export default function CoursePage() {
         {c.lesson_count} lessons · {formatMinutes(c.total_minutes)} · Free
         {signedIn && progress.data ? ` · ${progress.data.percent}% complete` : ""}
       </p>
+      {signedIn && progress.data?.percent === 100 ? (
+        <p className="mt-3">
+          <Link
+            href={`/courses/${c.slug}/certificate`}
+            className="inline-block rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-black"
+          >
+            Get your certificate
+          </Link>
+        </p>
+      ) : null}
       {!signedIn ? (
         <p className="mt-4 rounded-lg border border-[var(--border)] p-3 text-sm text-[var(--fg-muted)]">
           <Link href={`/login?next=/courses/${c.slug}`} className="text-[var(--accent)]">
@@ -145,8 +173,70 @@ export default function CoursePage() {
                 <p className="text-[var(--fg-muted)]">This lesson has no content yet.</p>
               ) : null}
             </div>
+            {lesson.quiz && lesson.quiz.length > 0 ? (
+              <div className="mt-6 space-y-5 border-t border-[var(--border)] pt-5">
+                <h3 className="text-sm font-semibold">Check your understanding</h3>
+                {lesson.quiz.map((q, qi) => (
+                  <fieldset key={qi} className="space-y-2">
+                    <legend className="text-sm font-medium">
+                      {qi + 1}. {q.q}
+                    </legend>
+                    {q.options.map((opt, oi) => (
+                      <label key={oi} className="flex cursor-pointer items-start gap-2 text-sm">
+                        <input
+                          type="radio"
+                          name={`${lesson.id}-${qi}`}
+                          checked={picked[lesson.id]?.[qi] === oi}
+                          onChange={() =>
+                            setPicked((p) => {
+                              const next = [...(p[lesson.id] ?? [])];
+                              next[qi] = oi;
+                              return { ...p, [lesson.id]: next };
+                            })
+                          }
+                          className="mt-1"
+                        />
+                        <span>{opt}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                ))}
+                {signedIn ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={
+                        quiz.isPending ||
+                        (picked[lesson.id] ?? []).filter((v) => v !== undefined).length < lesson.quiz.length
+                      }
+                      onClick={() =>
+                        quiz.mutate({ lessonId: lesson.id, answers: lesson.quiz!.map((_, i) => picked[lesson.id]?.[i] ?? -1) })
+                      }
+                      className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-black disabled:opacity-60"
+                    >
+                      Submit answers
+                    </button>
+                    {quizResult[lesson.id] ? (
+                      <span className="text-sm" role="status">
+                        {quizResult[lesson.id].passed
+                          ? `Passed: ${quizResult[lesson.id].correct}/${quizResult[lesson.id].total} correct. Lesson complete.`
+                          : `${quizResult[lesson.id].correct}/${quizResult[lesson.id].total} correct. You need 70% to pass. Review the lesson and try again.`}
+                      </span>
+                    ) : null}
+                    {quiz.isError ? <span className="text-sm">Could not submit. Try again.</span> : null}
+                  </div>
+                ) : (
+                  <p className="text-sm text-[var(--fg-muted)]">Sign in to take the quiz and save your progress.</p>
+                )}
+                {done.has(lesson.id) && active < lessons.length - 1 ? (
+                  <button type="button" onClick={() => setActive((i) => i + 1)} className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm">
+                    Next lesson
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              {signedIn ? (
+              {signedIn && !(lesson.quiz && lesson.quiz.length > 0) ? (
                 <button
                   type="button"
                   disabled={complete.isPending}

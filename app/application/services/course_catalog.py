@@ -48,3 +48,65 @@ def percent_complete(done: int, total: int) -> int:
     if total <= 0:
         return 0
     return min(100, round(done * 100 / total))
+
+
+MAX_QUESTIONS = 10
+PASS_RATIO = 0.7
+
+
+def parse_quiz(text: str | None) -> list[dict[str, object]]:
+    """Parse the studio quiz text.
+
+    Blocks are separated by a blank line. The first line is the question; each
+    following line is an option; the correct option starts with ``*``.
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return []
+    quiz: list[dict[str, object]] = []
+    for block in re.split(r"\n\s*\n", raw):
+        lines = [ln.strip() for ln in block.strip().splitlines() if ln.strip()]
+        if len(lines) < 3:
+            raise CourseError(
+                "Each question needs a question line and at least 2 options"
+            )
+        options: list[str] = []
+        answer = -1
+        for line in lines[1:]:
+            correct = line.startswith("*")
+            option = line.lstrip("*").strip()
+            if not option:
+                raise CourseError("An option is empty")
+            if correct:
+                if answer != -1:
+                    raise CourseError(
+                        "Mark only one correct option per question with *"
+                    )
+                answer = len(options)
+            options.append(option[:200])
+        if answer == -1:
+            raise CourseError("Mark the correct option with * in each question")
+        if len(options) > 6:
+            raise CourseError("A question can have at most 6 options")
+        quiz.append({"q": lines[0][:300], "options": options, "answer": answer})
+    if len(quiz) > MAX_QUESTIONS:
+        raise CourseError(f"A quiz can have at most {MAX_QUESTIONS} questions")
+    return quiz
+
+
+def public_quiz(quiz: list[dict[str, object]] | None) -> list[dict[str, object]]:
+    """The quiz as learners see it: no answers."""
+    return [{"q": q["q"], "options": q["options"]} for q in (quiz or [])]
+
+
+def grade_quiz(
+    quiz: list[dict[str, object]], answers: list[int]
+) -> tuple[int, int, bool]:
+    total = len(quiz)
+    if total == 0:
+        return 0, 0, True
+    correct = sum(
+        1 for i, q in enumerate(quiz) if i < len(answers) and answers[i] == q["answer"]
+    )
+    needed = max(1, -(-int(total * PASS_RATIO * 100) // 100))
+    return correct, total, correct >= needed
