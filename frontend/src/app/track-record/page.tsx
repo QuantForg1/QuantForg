@@ -20,12 +20,79 @@ type Perf = {
   all_time?: Summary;
   last_30_days?: Summary;
   last_7_days?: Summary;
+  equity_curve_r?: { t: string; cum_r: number }[];
+  rules?: {
+    max_lot: string;
+    max_open_positions: number;
+    daily_loss_stop_pct: string;
+    max_spread: string;
+    min_reward_risk: string;
+    stop_atr_multiplier: string;
+  } | null;
   recent?: { opened_at: string; side: string; result_r: number | null; outcome: string }[];
   disclosure?: string;
 };
 
 const dash = (v: number | null | undefined, suffix = "") =>
   v === null || v === undefined ? "—" : `${v}${suffix}`;
+
+function CurveChart({ pts }: { pts: { t: string; cum_r: number }[] }) {
+  if (pts.length < 2) return null;
+  const w = 640;
+  const h = 160;
+  const ys = pts.map((p) => p.cum_r);
+  const min = Math.min(0, ...ys);
+  const max = Math.max(0, ...ys);
+  const span = max - min || 1;
+  const x = (i: number) => (i / (pts.length - 1)) * w;
+  const y = (v: number) => h - ((v - min) / span) * h;
+  const path = pts.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.cum_r).toFixed(1)}`).join(" ");
+  const last = pts[pts.length - 1].cum_r;
+  return (
+    <section className="mt-8 rounded-xl border border-[var(--border)] bg-[var(--card)] p-5">
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-sm font-semibold text-[var(--muted)]">
+          Cumulative result (R), last {pts.length} trades
+        </h2>
+        <p className="text-sm tabular-nums">
+          {last >= 0 ? "+" : ""}
+          {last.toFixed(2)} R
+        </p>
+      </div>
+      <svg viewBox={`0 0 ${w} ${h}`} className="mt-3 h-40 w-full" role="img" aria-label="Cumulative R curve">
+        <line x1="0" x2={w} y1={y(0)} y2={y(0)} stroke="currentColor" strokeOpacity="0.25" strokeDasharray="4 4" />
+        <path d={path} fill="none" stroke="currentColor" strokeWidth="2" />
+      </svg>
+    </section>
+  );
+}
+
+function Rules({ r }: { r: NonNullable<Perf["rules"]> }) {
+  const items: [string, string][] = [
+    ["Lot size cap", r.max_lot],
+    ["Open positions", String(r.max_open_positions)],
+    ["Daily loss stop", `${r.daily_loss_stop_pct}%`],
+    ["Max spread", r.max_spread],
+    ["Min reward:risk", r.min_reward_risk],
+    ["Stop distance", `${r.stop_atr_multiplier}× ATR`],
+  ];
+  return (
+    <section className="mt-8 rounded-xl border border-[var(--border)] bg-[var(--card)] p-5">
+      <h2 className="text-sm font-semibold text-[var(--muted)]">Risk rules in force right now</h2>
+      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+        {items.map(([k, v]) => (
+          <div key={k}>
+            <dt className="text-[var(--muted)]">{k}</dt>
+            <dd className="tabular-nums">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-xs text-[var(--muted)]">
+        Every trade has a stop loss. No martingale, no grid, no averaging down.
+      </p>
+    </section>
+  );
+}
 
 function Card({ title, s }: { title: string; s?: Summary }) {
   return (
@@ -130,6 +197,8 @@ export default function TrackRecordPage() {
               <Card title="Last 30 days" s={d.last_30_days} />
               <Card title="All time" s={d.all_time} />
             </div>
+            <CurveChart pts={d.equity_curve_r ?? []} />
+            {d.rules ? <Rules r={d.rules} /> : null}
             <h2 className="mt-10 text-lg font-semibold">Latest trades</h2>
             <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--border)]">
               <table className="w-full text-sm">
