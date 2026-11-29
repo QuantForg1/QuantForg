@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from sqlalchemy import text
@@ -52,6 +53,7 @@ def _lesson(row: Any) -> dict[str, Any]:
         "body": row[3],
         "video_url": row[4],
         "duration_min": int(row[5]),
+        "quiz": row[6] if isinstance(row[6], list) else [],
     }
 
 
@@ -104,7 +106,7 @@ class PostgresCourseStore:
 
     async def lessons(self, course_id: str) -> list[dict[str, Any]]:
         rows = await self._all(
-            "SELECT id, position, title, body, video_url, duration_min "
+            "SELECT id, position, title, body, video_url, duration_min, quiz "
             "FROM public.course_lessons WHERE course_id = CAST(:id AS uuid) "
             "ORDER BY position, created_at",
             {"id": course_id},
@@ -167,18 +169,20 @@ class PostgresCourseStore:
         body: str,
         video_url: str | None,
         duration_min: int,
+        quiz: list[dict[str, Any]] | None = None,
     ) -> str:
         rows = await self._all(
             "INSERT INTO public.course_lessons (course_id, position, title, body, video_url, "
-            "duration_min) VALUES (CAST(:cid AS uuid), "
+            "duration_min, quiz) VALUES (CAST(:cid AS uuid), "
             "(SELECT coalesce(max(position), 0) + 1 FROM public.course_lessons "
-            "WHERE course_id = CAST(:cid AS uuid)), :title, :body, :video, :dur) RETURNING id",
+            "WHERE course_id = CAST(:cid AS uuid)), :title, :body, :video, :dur, CAST(:quiz AS jsonb)) RETURNING id",
             {
                 "cid": course_id,
                 "title": title,
                 "body": body,
                 "video": video_url,
                 "dur": duration_min,
+                "quiz": json.dumps(quiz or []),
             },
         )
         await self._write(
@@ -221,3 +225,11 @@ class PostgresCourseStore:
             "ON CONFLICT (user_id, lesson_id) DO NOTHING",
             {"u": user_id, "l": lesson_id, "c": course_id},
         )
+
+    async def last_completed_at(self, user_id: str, course_id: str) -> str:
+        rows = await self._all(
+            "SELECT max(completed_at) FROM public.course_progress "
+            "WHERE user_id = CAST(:u AS uuid) AND course_id = CAST(:c AS uuid)",
+            {"u": user_id, "c": course_id},
+        )
+        return _time(rows[0][0]) if rows else ""

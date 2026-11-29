@@ -143,6 +143,7 @@ function Editor({ id, run, onGone }: { id: string; run: (fn: () => Promise<unkno
   const [lb, setLb] = useState("");
   const [lv, setLv] = useState("");
   const [ld, setLd] = useState(5);
+  const [lq, setLq] = useState("");
 
   if (!detail.data) return <p className="text-sm text-[var(--fg-muted)]">Loading…</p>;
   const { course, lessons } = detail.data;
@@ -191,7 +192,10 @@ function Editor({ id, run, onGone }: { id: string; run: (fn: () => Promise<unkno
         {lessons.map((l: Lesson, i) => (
           <li key={l.id} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] px-3 py-2 text-sm">
             <span>
-              {i + 1}. {l.title} <span className="text-xs text-[var(--fg-muted)]">· {l.duration_min} min</span>
+              {i + 1}. {l.title}{" "}
+              <span className="text-xs text-[var(--fg-muted)]">
+                · {l.duration_min} min{l.quiz && l.quiz.length ? ` · quiz ${l.quiz.length}q` : ""}
+              </span>
             </span>
             <span className="flex gap-2">
               <button
@@ -236,6 +240,14 @@ function Editor({ id, run, onGone }: { id: string; run: (fn: () => Promise<unkno
           value={lb}
           onChange={(e) => setLb(e.target.value)}
         />
+        <textarea
+          className={field}
+          rows={5}
+          maxLength={6000}
+          placeholder={"Quiz (optional). One question per block, blank line between blocks.\nFirst line = question, next lines = options, start the correct option with *\n\nWhat does XAUUSD track?\n*Gold priced in US dollars\nSilver priced in euros"}
+          value={lq}
+          onChange={(e) => setLq(e.target.value)}
+        />
         <div className="grid gap-3 sm:grid-cols-2">
           <input className={field} placeholder="Video link (https://…, optional)" value={lv} onChange={(e) => setLv(e.target.value)} />
           <input
@@ -256,12 +268,13 @@ function Editor({ id, run, onGone }: { id: string; run: (fn: () => Promise<unkno
             run(async () => {
               await apiFetch(`/courses/studio/${id}/lessons`, {
                 method: "POST",
-                body: { title: lt, body: lb, video_url: lv || null, duration_min: ld },
+                body: { title: lt, body: lb, video_url: lv || null, duration_min: ld, quiz: lq },
               });
               setLt("");
               setLb("");
               setLv("");
               setLd(5);
+              setLq("");
             })
           }
         >

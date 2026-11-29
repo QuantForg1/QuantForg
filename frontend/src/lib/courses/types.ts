@@ -18,6 +18,7 @@ export type Lesson = {
   body: string;
   video_url: string | null;
   duration_min: number;
+  quiz?: { q: string; options: string[] }[];
 };
 
 export type CourseDetail = { course: CourseSummary; lessons: Lesson[] };

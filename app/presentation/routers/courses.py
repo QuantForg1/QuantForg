@@ -16,7 +16,10 @@ from app.application.services.course_catalog import (
     check_publishable,
     clean_cover_url,
     clean_video_url,
+    grade_quiz,
+    parse_quiz,
     percent_complete,
+    public_quiz,
     slugify,
 )
 from app.domain.enums.user import UserRole
@@ -49,6 +52,11 @@ class LessonIn(BaseModel):
     body: str = Field(default="", max_length=20000)
     video_url: str | None = None
     duration_min: int = Field(default=5, ge=1, le=600)
+    quiz: str = Field(default="", max_length=6000)
+
+
+class QuizAnswers(BaseModel):
+    answers: list[int] = Field(max_length=20)
 
 
 class LessonEdit(BaseModel):
@@ -185,6 +193,7 @@ async def studio_add_lesson(
             body=body.body,
             video_url=clean_video_url(body.video_url),
             duration_min=body.duration_min,
+            quiz=parse_quiz(body.quiz),
         )
         return {"id": lesson_id}
     except CourseError as exc:
@@ -240,7 +249,10 @@ async def detail(slug: str) -> dict[str, Any]:
         course = await store.course_by_slug(slug, published_only=True)
         if course is None or course["lesson_count"] < 1:
             raise HTTPException(status_code=404, detail="Course not found")
-        return {"course": course, "lessons": await store.lessons(course["id"])}
+        lessons = await store.lessons(course["id"])
+        for item in lessons:
+            item["quiz"] = public_quiz(item.get("quiz"))
+        return {"course": course, "lessons": lessons}
     except StoreUnavailable as exc:
         raise _unavailable() from exc
 
@@ -272,13 +284,72 @@ async def complete(slug: str, lesson_id: str, user: CurrentUser) -> dict[str, An
         course = await store.course_by_slug(slug, published_only=True)
         if course is None:
             raise HTTPException(status_code=404, detail="Course not found")
-        if lid not in {item["id"] for item in await store.lessons(course["id"])}:
+        lesson = next(
+            (x for x in await store.lessons(course["id"]) if x["id"] == lid), None
+        )
+        if lesson is None:
             raise HTTPException(status_code=404, detail="Lesson not found")
+        if lesson.get("quiz"):
+            raise HTTPException(
+                status_code=409, detail="Pass the lesson quiz to complete it"
+            )
         await store.mark_complete(str(user.id), course["id"], lid)
         done = await store.completed(str(user.id), course["id"])
         return {
             "completed_lesson_ids": done,
             "percent": percent_complete(len(done), course["lesson_count"]),
+        }
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+
+
+@router.post("/{slug}/lessons/{lesson_id}/quiz")
+async def submit_quiz(
+    slug: str, lesson_id: str, body: QuizAnswers, user: CurrentUser
+) -> dict[str, Any]:
+    store = _store()
+    lid = _uuid(lesson_id)
+    try:
+        course = await store.course_by_slug(slug, published_only=True)
+        if course is None:
+            raise HTTPException(status_code=404, detail="Course not found")
+        lesson = next(
+            (x for x in await store.lessons(course["id"]) if x["id"] == lid), None
+        )
+        if lesson is None or not lesson.get("quiz"):
+            raise HTTPException(status_code=404, detail="Quiz not found")
+        correct, total, passed = grade_quiz(lesson["quiz"], body.answers)
+        if passed:
+            await store.mark_complete(str(user.id), course["id"], lid)
+        done = await store.completed(str(user.id), course["id"])
+        return {
+            "passed": passed,
+            "correct": correct,
+            "total": total,
+            "completed_lesson_ids": done,
+            "percent": percent_complete(len(done), course["lesson_count"]),
+        }
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+
+
+@router.get("/{slug}/certificate")
+async def certificate(slug: str, user: CurrentUser) -> dict[str, Any]:
+    store = _store()
+    try:
+        course = await store.course_by_slug(slug, published_only=True)
+        if course is None:
+            raise HTTPException(status_code=404, detail="Course not found")
+        done = await store.completed(str(user.id), course["id"])
+        if course["lesson_count"] < 1 or len(done) < course["lesson_count"]:
+            raise HTTPException(
+                status_code=409, detail="Finish every lesson to get the certificate"
+            )
+        return {
+            "name": user.display_name,
+            "course_title": course["title"],
+            "lesson_count": course["lesson_count"],
+            "completed_at": await store.last_completed_at(str(user.id), course["id"]),
         }
     except StoreUnavailable as exc:
         raise _unavailable() from exc
