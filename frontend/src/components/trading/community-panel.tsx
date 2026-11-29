@@ -6,6 +6,8 @@ import { Flag, MessageSquare, MessageSquareWarning, ShieldCheck, Trash2, UserX }
 import { PageHeader } from "@/components/layout/page-header";
 import { DeskQueryState } from "@/components/desk/query-state";
 import { ApiError, apiFetch } from "@/lib/api/client";
+import Link from "next/link";
+import { CourseSummary, LEVEL_LABEL, formatMinutes } from "@/lib/courses/types";
 
 type Comment = {
   comment_id: string;
@@ -114,6 +116,48 @@ function ModerationQueue() {
   );
 }
 
+function FeedCourses() {
+  const courses = useQuery({
+    queryKey: ["feed-courses"],
+    queryFn: () => apiFetch<{ courses: CourseSummary[] }>("/courses", { auth: false }),
+  });
+  const items = (courses.data?.courses ?? []).slice(0, 3);
+  return (
+    <section className="rounded-xl border border-[var(--border)] p-5" aria-labelledby="feed-courses">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="feed-courses" className="text-sm font-semibold">
+          Courses
+        </h2>
+        <Link href="/courses" className="text-sm text-[var(--accent)]">
+          All courses
+        </Link>
+      </div>
+      {courses.isLoading ? (
+        <p className="mt-3 text-sm text-[var(--fg-muted)]">Loading courses…</p>
+      ) : items.length === 0 ? (
+        <p className="mt-3 text-sm text-[var(--fg-muted)]">The first courses are being written. Check back soon.</p>
+      ) : (
+        <ul className="mt-3 grid gap-3 sm:grid-cols-3">
+          {items.map((c) => (
+            <li key={c.id}>
+              <Link
+                href={`/courses/${c.slug}`}
+                className="block h-full rounded-lg border border-[var(--border)] p-3 hover:border-[var(--accent)]"
+              >
+                <p className="text-xs text-[var(--accent)]">{LEVEL_LABEL[c.level]}</p>
+                <p className="mt-1 text-sm font-medium">{c.title}</p>
+                <p className="mt-2 text-xs text-[var(--fg-muted)]">
+                  {c.lesson_count} lessons · {formatMinutes(c.total_minutes)} · Free
+                </p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function CommunityPanel() {
   const posts = useQuery({
     queryKey: ["community-posts"],
@@ -141,6 +185,7 @@ export function CommunityPanel() {
         title="Feed"
         description="Talk gold trading with other QuantForg members. Be respectful: no spam, no promotions, no promises of profit."
       />
+      <FeedCourses />
       <DeskQueryState
         isLoading={posts.isLoading}
         isError={posts.isError && !disabled}
