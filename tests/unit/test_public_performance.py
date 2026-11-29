@@ -33,3 +33,14 @@ def test_includes_wins_and_losses_and_hides_identifiers() -> None:
 def test_unavailable_when_db_down() -> None:
     with patch.object(pp, "fetch_closed_rows", return_value=None):
         assert pp.build_public_performance() == {"available": False}
+
+
+def test_equity_curve_is_cumulative_r_in_time_order() -> None:
+    rows = [
+        _row("1.0", "2.0", "2026-01-02T10:00:00+00:00"),
+        _row("-1.0", "-1.0", "2026-01-01T10:00:00+00:00"),
+    ]
+    with patch.object(pp, "fetch_closed_rows", return_value=rows):
+        out = pp.build_public_performance()
+    assert [p["cum_r"] for p in out["equity_curve_r"]] == [-1.0, 1.0]
+    assert out["rules"] is None or out["rules"]["martingale_or_grid"] is False

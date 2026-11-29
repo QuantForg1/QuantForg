@@ -42,6 +42,39 @@ def _summ(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _equity_curve(rows: list[dict[str, Any]], limit: int = 200) -> list[dict[str, Any]]:
+    """Cumulative R after each closed trade (oldest to newest, last ``limit``)."""
+    ordered = sorted(
+        (r for r in rows if _dec(r.get("r_multiple")) is not None),
+        key=lambda r: str(r["opened_at"]),
+    )
+    total = Decimal(0)
+    points: list[dict[str, Any]] = []
+    for r in ordered:
+        total += _dec(r.get("r_multiple")) or Decimal(0)
+        points.append({"t": str(r["opened_at"]), "cum_r": round(float(total), 2)})
+    return points[-limit:]
+
+
+def _live_rules() -> dict[str, Any] | None:
+    """The risk rules the robot is enforcing right now (read from live policy)."""
+    try:
+        from app.domain.institutional_trading import runtime_policy as rp
+
+        return {
+            "max_lot": str(rp.active_max_lot()),
+            "max_open_positions": rp.active_max_open_positions(),
+            "daily_loss_stop_pct": str(rp.active_daily_loss_pct()),
+            "max_spread": str(rp.active_max_spread()),
+            "min_reward_risk": str(rp.active_min_reward_risk()),
+            "stop_atr_multiplier": str(rp.active_stop_atr_multiplier()),
+            "stop_loss_required": True,
+            "martingale_or_grid": False,
+        }
+    except Exception:
+        return None
+
+
 def build_public_performance() -> dict[str, Any]:
     rows = fetch_closed_rows(since=None)
     if rows is None:
@@ -65,6 +98,8 @@ def build_public_performance() -> dict[str, Any]:
         "all_time": _summ(gold),
         "last_30_days": _summ(d30),
         "last_7_days": _summ(d7),
+        "equity_curve_r": _equity_curve(gold),
+        "rules": _live_rules(),
         "recent": [
             {
                 "opened_at": str(r["opened_at"]),
