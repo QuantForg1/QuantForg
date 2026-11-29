@@ -1,4 +1,4 @@
-"""Courses API: public catalog, per-user progress, owner/admin studio."""
+"""Courses API: catalog, quizzes, progress, certificate and studio."""
 
 from __future__ import annotations
 
