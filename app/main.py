@@ -162,6 +162,7 @@ _ROUTER_SPECS: tuple[tuple[str, str], ...] = (
     ("trading_coach", "app.presentation.routers.trading_coach"),
     ("referrals", "app.presentation.routers.referrals"),
     ("community", "app.presentation.routers.community"),
+    ("courses", "app.presentation.routers.courses"),
     ("household_portfolio", "app.presentation.routers.household_portfolio"),
     (
         "ai_trading_intelligence",

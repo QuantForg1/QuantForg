@@ -9,8 +9,8 @@ import styles from "./home-landing.module.css";
 
 const LINKS = [
   { href: "/", label: "Home" },
-  { href: "/#features", label: "Features" },
-  { href: "/#platform", label: "Platform" },
+  { href: "/courses", label: "Courses" },
+  { href: "/gold-signals", label: "Signals" },
   { href: "/live", label: "Live Market" },
   { href: "/#how-it-works", label: "How It Works" },
   { href: "/#strategies", label: "Strategies" },
