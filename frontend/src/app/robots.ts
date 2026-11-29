@@ -17,6 +17,8 @@ export default function robots(): MetadataRoute.Robots {
           "/pricing",
           "/live",
           "/track-record",
+          "/courses",
+          "/gold-signals",
           "/contact",
           "/login",
           "/register",

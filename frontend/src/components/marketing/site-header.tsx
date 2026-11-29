@@ -8,8 +8,8 @@ import { useAuthOptional } from "@/providers/auth-provider";
 
 const LINKS = [
   { href: "/", label: "Home" },
-  { href: "/#features", label: "Features" },
-  { href: "/#platform", label: "Platform" },
+  { href: "/courses", label: "Courses" },
+  { href: "/gold-signals", label: "Signals" },
   { href: "/live", label: "Live Market" },
   { href: "/gold-trading-robot", label: "Gold Robot" },
   { href: "/ai-trading-assistant", label: "QuantForg AI" },
@@ -21,7 +21,7 @@ const LINKS = [
 export function SiteHeader({
   active,
 }: {
-  active?: "home" | "pricing" | "purchase" | "contact" | "live" | "billing" | "learn";
+  active?: "home" | "pricing" | "purchase" | "contact" | "live" | "billing" | "learn" | "courses" | "signals";
 }) {
   const [open, setOpen] = useState(false);
   const auth = useAuthOptional();
@@ -40,7 +40,9 @@ export function SiteHeader({
               (item.href === "/" && active === "home") ||
               (item.href === "/pricing" && active === "pricing") ||
               (item.href === "/live" && active === "live") ||
-              (item.href === "/learn" && active === "learn");
+              (item.href === "/learn" && active === "learn") ||
+              (item.href === "/courses" && active === "courses") ||
+              (item.href === "/gold-signals" && active === "signals");
             return (
               <Link
                 key={item.href}

@@ -216,7 +216,7 @@ export const TRADER_MORE_ORDER = ["/referrals", "/community"] as const;
 
 const MORE_LABELS: Record<string, { label: string; hint: string }> = {
   "/referrals": { label: "Invite friends", hint: "Share your link · get a free month" },
-  "/community": { label: "Community", hint: "Posts and discussion with members" },
+  "/community": { label: "Feed", hint: "Posts and discussion with members" },
   "/trust": { label: "Verified performance", hint: "Broker-verified results" },
   "/marketplace": { label: "Strategy catalog", hint: "Strategies and their evidence" },
   "/journal": { label: "Journal", hint: "Closed trades and notes" },
@@ -1199,6 +1199,12 @@ export const appNav: NavGroup[] = [
         hint: "Production ops · real telemetry · OWNER/ADMIN",
       },
       {
+        href: "/admin/courses",
+        label: "Course Studio",
+        icon: ListOrdered,
+        hint: "Write and publish free courses · OWNER/ADMIN",
+      },
+      {
         href: "/symbol-management",
         label: "Symbol Management",
         icon: ListOrdered,
@@ -1625,7 +1631,7 @@ export const appNav: NavGroup[] = [
       },
       {
         href: "/community",
-        label: "Community",
+        label: "Feed",
         icon: MessageSquareWarning,
         hint: "Your posts · private until you choose public",
       },

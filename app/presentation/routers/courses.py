@@ -1,0 +1,284 @@
+"""Courses API: public catalog, per-user progress, owner/admin studio."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+
+from app.application.dto.auth import AuthUserDTO
+from app.application.services.community_board import StoreUnavailable
+from app.application.services.course_catalog import (
+    CourseError,
+    check_level,
+    check_publishable,
+    clean_cover_url,
+    clean_video_url,
+    percent_complete,
+    slugify,
+)
+from app.domain.enums.user import UserRole
+from app.infrastructure.persistence.course_store import PostgresCourseStore
+from app.presentation.dependencies.auth import CurrentUser, require_roles
+from core.di.container import get_container
+
+router = APIRouter(prefix="/courses", tags=["courses"])
+
+Studio = Annotated[AuthUserDTO, Depends(require_roles(UserRole.OWNER, UserRole.ADMIN))]
+
+
+class CourseIn(BaseModel):
+    title: str = Field(min_length=3, max_length=140)
+    summary: str = Field(default="", max_length=600)
+    level: str = "beginner"
+    cover_url: str | None = None
+
+
+class CourseEdit(BaseModel):
+    title: str | None = Field(default=None, min_length=3, max_length=140)
+    summary: str | None = Field(default=None, max_length=600)
+    level: str | None = None
+    cover_url: str | None = None
+    status: str | None = Field(default=None, pattern="^(draft|published)$")
+
+
+class LessonIn(BaseModel):
+    title: str = Field(min_length=2, max_length=160)
+    body: str = Field(default="", max_length=20000)
+    video_url: str | None = None
+    duration_min: int = Field(default=5, ge=1, le=600)
+
+
+class LessonEdit(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=160)
+    body: str | None = Field(default=None, max_length=20000)
+    video_url: str | None = None
+    duration_min: int | None = Field(default=None, ge=1, le=600)
+    position: int | None = Field(default=None, ge=0, le=10000)
+
+
+def _store() -> PostgresCourseStore:
+    return PostgresCourseStore(get_container().database)
+
+
+def _unavailable() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Courses are not available yet",
+    )
+
+
+def _bad(exc: CourseError) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+    )
+
+
+def _uuid(value: str) -> str:
+    try:
+        return str(UUID(value))
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Not found") from exc
+
+
+# ---- Studio (owner/admin). Declared first so "/studio" never reads as a slug. ----
+
+
+@router.get("/studio/all")
+async def studio_list(_: Studio) -> dict[str, Any]:
+    try:
+        return {"courses": await _store().list_courses(published_only=False)}
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+
+
+@router.get("/studio/{course_id}")
+async def studio_read(course_id: str, _: Studio) -> dict[str, Any]:
+    store = _store()
+    try:
+        course = await store.course_by_id(_uuid(course_id))
+        if course is None:
+            raise HTTPException(status_code=404, detail="Course not found")
+        return {"course": course, "lessons": await store.lessons(course["id"])}
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+
+
+@router.post("/studio", status_code=status.HTTP_201_CREATED)
+async def studio_create(body: CourseIn, user: Studio) -> dict[str, Any]:
+    store = _store()
+    try:
+        level = check_level(body.level)
+        cover = clean_cover_url(body.cover_url)
+        base = slugify(body.title)
+        slug, n = base, 2
+        while await store.slug_taken(slug):
+            slug = f"{base}-{n}"
+            n += 1
+        course_id = await store.create_course(
+            slug=slug,
+            title=body.title.strip(),
+            summary=body.summary.strip(),
+            level=level,
+            cover_url=cover,
+            user_id=str(user.id),
+        )
+        return {"id": course_id, "slug": slug}
+    except CourseError as exc:
+        raise _bad(exc) from exc
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+
+
+@router.patch("/studio/{course_id}")
+async def studio_update(course_id: str, body: CourseEdit, _: Studio) -> dict[str, Any]:
+    store = _store()
+    cid = _uuid(course_id)
+    try:
+        course = await store.course_by_id(cid)
+        if course is None:
+            raise HTTPException(status_code=404, detail="Course not found")
+        fields: dict[str, Any] = {}
+        if body.title is not None:
+            fields["title"] = body.title.strip()
+        if body.summary is not None:
+            fields["summary"] = body.summary.strip()
+        if body.level is not None:
+            fields["level"] = check_level(body.level)
+        if "cover_url" in body.model_fields_set:
+            fields["cover_url"] = clean_cover_url(body.cover_url)
+        if body.status is not None:
+            if body.status == "published":
+                check_publishable(course["lesson_count"])
+            fields["status"] = body.status
+        await store.update_course(cid, fields)
+        return {"ok": True}
+    except CourseError as exc:
+        raise _bad(exc) from exc
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+
+
+@router.delete("/studio/{course_id}")
+async def studio_delete(course_id: str, _: Studio) -> dict[str, Any]:
+    try:
+        await _store().delete_course(_uuid(course_id))
+        return {"ok": True}
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+
+
+@router.post("/studio/{course_id}/lessons", status_code=status.HTTP_201_CREATED)
+async def studio_add_lesson(
+    course_id: str, body: LessonIn, _: Studio
+) -> dict[str, Any]:
+    store = _store()
+    cid = _uuid(course_id)
+    try:
+        if await store.course_by_id(cid) is None:
+            raise HTTPException(status_code=404, detail="Course not found")
+        lesson_id = await store.add_lesson(
+            cid,
+            title=body.title.strip(),
+            body=body.body,
+            video_url=clean_video_url(body.video_url),
+            duration_min=body.duration_min,
+        )
+        return {"id": lesson_id}
+    except CourseError as exc:
+        raise _bad(exc) from exc
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+
+
+@router.patch("/studio/lessons/{lesson_id}")
+async def studio_update_lesson(
+    lesson_id: str, body: LessonEdit, _: Studio
+) -> dict[str, Any]:
+    fields: dict[str, Any] = {}
+    try:
+        for key in ("title", "body", "duration_min", "position"):
+            value = getattr(body, key)
+            if value is not None:
+                fields[key] = value.strip() if key == "title" else value
+        if "video_url" in body.model_fields_set:
+            fields["video_url"] = clean_video_url(body.video_url)
+        await _store().update_lesson(_uuid(lesson_id), fields)
+        return {"ok": True}
+    except CourseError as exc:
+        raise _bad(exc) from exc
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+
+
+@router.delete("/studio/lessons/{lesson_id}")
+async def studio_delete_lesson(lesson_id: str, _: Studio) -> dict[str, Any]:
+    try:
+        await _store().delete_lesson(_uuid(lesson_id))
+        return {"ok": True}
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+
+
+# ---- Public catalog ----
+
+
+@router.get("")
+async def catalog() -> dict[str, Any]:
+    try:
+        return {"courses": await _store().list_courses(published_only=True)}
+    except StoreUnavailable:
+        return {"courses": [], "available": False}
+
+
+@router.get("/{slug}")
+async def detail(slug: str) -> dict[str, Any]:
+    store = _store()
+    try:
+        course = await store.course_by_slug(slug, published_only=True)
+        if course is None or course["lesson_count"] < 1:
+            raise HTTPException(status_code=404, detail="Course not found")
+        return {"course": course, "lessons": await store.lessons(course["id"])}
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+
+
+# ---- Per-user progress (server side) ----
+
+
+@router.get("/{slug}/progress")
+async def progress(slug: str, user: CurrentUser) -> dict[str, Any]:
+    store = _store()
+    try:
+        course = await store.course_by_slug(slug, published_only=True)
+        if course is None:
+            raise HTTPException(status_code=404, detail="Course not found")
+        done = await store.completed(str(user.id), course["id"])
+        return {
+            "completed_lesson_ids": done,
+            "percent": percent_complete(len(done), course["lesson_count"]),
+        }
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+
+
+@router.post("/{slug}/lessons/{lesson_id}/complete")
+async def complete(slug: str, lesson_id: str, user: CurrentUser) -> dict[str, Any]:
+    store = _store()
+    lid = _uuid(lesson_id)
+    try:
+        course = await store.course_by_slug(slug, published_only=True)
+        if course is None:
+            raise HTTPException(status_code=404, detail="Course not found")
+        if lid not in {item["id"] for item in await store.lessons(course["id"])}:
+            raise HTTPException(status_code=404, detail="Lesson not found")
+        await store.mark_complete(str(user.id), course["id"], lid)
+        done = await store.completed(str(user.id), course["id"])
+        return {
+            "completed_lesson_ids": done,
+            "percent": percent_complete(len(done), course["lesson_count"]),
+        }
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc

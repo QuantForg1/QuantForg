@@ -138,7 +138,7 @@ export function CommunityPanel() {
     <div className="qf-desk min-w-0 space-y-5 overflow-x-hidden">
       <PageHeader
         eyebrow="Account"
-        title="Community"
+        title="Feed"
         description="Talk gold trading with other QuantForg members. Be respectful: no spam, no promotions, no promises of profit."
       />
       <DeskQueryState
@@ -149,7 +149,7 @@ export function CommunityPanel() {
         isEmpty={disabled || posts.data?.available === false}
         empty={{
           icon: MessageSquareWarning,
-          title: disabled ? "Community is not available yet" : "The community is unavailable right now",
+          title: disabled ? "Feed is not available yet" : "The feed is unavailable right now",
           description: "Please try again later.",
         }}
       >
