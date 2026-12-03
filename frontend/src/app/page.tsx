@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { EmailConfirmHashBridge } from "@/components/auth/email-confirm-hash-bridge";
 import { HomeLanding } from "@/components/marketing/home-landing";
+import { AiAssistantFab } from "@/components/assistant/ai-assistant-fab";
 import { PublicStructuredData } from "@/components/marketing/structured-data";
 import { AuthFormProviders } from "@/providers/auth-form-providers";
 
@@ -26,6 +27,7 @@ export default function LandingPage() {
       <EmailConfirmHashBridge />
       <PublicStructuredData />
       <HomeLanding />
+      <AiAssistantFab placement="public" />
     </AuthFormProviders>
   );
 }

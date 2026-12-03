@@ -17,6 +17,7 @@ import { labelForHref, pushRecentPage } from "@/lib/workspace/nav-memory";
 import { visiblePrimaryRail } from "@/components/layout/nav-config";
 import { canAccessIteOps } from "@/lib/auth/ite-ops-access";
 import { SupportWidget } from "@/components/platform/support-widget";
+import { AiAssistantFab } from "@/components/assistant/ai-assistant-fab";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { isAdminPath } from "@/components/admin/admin-nav-config";
 import { getAccessToken } from "@/lib/auth/session";
@@ -243,6 +244,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {pathname === "/support" || pathname.startsWith("/support/") ? (
         <SupportWidget />
       ) : null}
+      <AiAssistantFab />
     </div>
   );
 }

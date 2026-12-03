@@ -128,7 +128,7 @@ const DESK_NOTE: Record<DeskId, string> = {
   news: "Economic calendar with countdowns and the latest headlines from the connected feeds.",
 };
 
-export function IntelligenceHub() {
+export function IntelligenceHub({ assistantOnly = false }: { assistantOnly?: boolean } = {}) {
   const [desk, setDesk] = useState<DeskId>("assistant");
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
@@ -328,6 +328,20 @@ export function IntelligenceHub() {
 
   return (
     <div className="qf-overview mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4">
+      {assistantOnly ? (
+        <header className="qf-overview-enter flex items-center gap-3">
+          <span className="qf-ai-orb relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl" aria-hidden>
+            <Sparkles className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-base font-semibold tracking-tight text-[var(--fg)] sm:text-lg">QuantForg AI Assistant</h1>
+            <p className="text-xs leading-relaxed text-[var(--fg-muted)] sm:text-sm">
+              Send a chart screenshot or ask anything about gold, in any language.
+            </p>
+          </div>
+        </header>
+      ) : (
+      <>
       <header className="qf-overview-enter relative overflow-hidden">
         <svg className="qf-overview-wave" viewBox="0 0 480 120" fill="none" aria-hidden>
           <path d="M0 78C78 78 118 22 198 42s128 52 282-8" stroke="currentColor" strokeWidth="2.2" />
@@ -381,13 +395,19 @@ export function IntelligenceHub() {
         })}
       </div>
 
+      </>
+      )}
+
       <section
         ref={panelRef}
         id="intel-panel"
         role="tabpanel"
         aria-labelledby={`intel-tab-${desk}`}
         className={cn(
-          "qf-overview-panel flex min-h-[36rem] flex-col lg:min-h-[calc(100dvh-18rem)]",
+          "qf-overview-panel flex flex-col",
+          assistantOnly
+            ? "h-[calc(100dvh-15rem)] min-h-[26rem] sm:h-[calc(100dvh-12rem)]"
+            : "min-h-[36rem] lg:min-h-[calc(100dvh-18rem)]",
           dragging && desk === "assistant" && "ring-2 ring-[var(--accent)]",
         )}
         onDragOver={(event) => {

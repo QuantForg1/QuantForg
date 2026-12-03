@@ -10,6 +10,7 @@ export const CUSTOMER_ROUTES: readonly string[] = [
   // Rail desks
   "/dashboard",
   "/intelligence",
+  "/ai-assistant",
   "/signals",
   "/book",
   "/broker",
