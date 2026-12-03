@@ -28,6 +28,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SubscribeRequiredCard } from "@/components/billing/subscribe-required-card";
 import { BrokerLogo, Mt5BrandMark } from "@/components/broker/broker-logo";
 import {
   billingApi,
@@ -549,6 +550,9 @@ export function BrokerConfigWorkspace() {
     !planQ.isLoading &&
     !planQ.isError &&
     asRecord(asRecord(planQ.data).robot_access).allowed !== true;
+  /** Customers without a plan never see broker, gateway or terminal status. */
+  const hideInternals = planRequired && !isOperator;
+  const subscribeCardRef = useRef<HTMLDivElement | null>(null);
   const queuedRef = useRef(false);
   useEffect(() => {
     queuedRef.current = queuedForTerminal;
@@ -958,6 +962,14 @@ export function BrokerConfigWorkspace() {
     connectMut.isPending || disconnectMut.isPending || saveMut.isPending;
 
   const onConnect = () => {
+    if (hideInternals) {
+      toast.message("Subscription required", {
+        description: "Subscribe to connect your broker and activate the robot.",
+      });
+      subscribeCardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      subscribeCardRef.current?.focus({ preventScroll: true });
+      return;
+    }
     if (!selectedBroker) {
       toast.error("Select a broker");
       return;
@@ -1088,6 +1100,11 @@ export function BrokerConfigWorkspace() {
     },
     staleTime: 0,
   });
+  const connectState = str(asRecord(connectStatusQ.data).state, "");
+  const subscribeTitle =
+    accountLinked || connectState === "verifying" || connectState === "connected"
+      ? "Your broker account is received"
+      : "Subscription required";
   const verifyState = str(asRecord(connectStatusQ.data).state, "");
   const verifying =
     verifyState === "verifying" ||
@@ -1280,11 +1297,15 @@ export function BrokerConfigWorkspace() {
             Connect MT5 Account
           </h1>
           <p className="mt-2 max-w-lg text-sm text-[var(--fg-muted)]">
-            One active MetaTrader 5 account per user. Connection figures below
-            come from the session and gateway health checks.
+            {hideInternals
+              ? "One active MetaTrader 5 account per user. Choose your broker and server, then subscribe to activate the robot."
+              : "One active MetaTrader 5 account per user. Connection figures below come from the session and gateway health checks."}
           </p>
         </header>
 
+        {hideInternals ? (
+          <SubscribeRequiredCard ref={subscribeCardRef} title={subscribeTitle} className="mb-6" />
+        ) : (
         <section
           aria-label="Connection health"
           className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4"
@@ -1348,8 +1369,9 @@ export function BrokerConfigWorkspace() {
             </article>
           ))}
         </section>
+        )}
 
-        <BrokerSubscribeNotice />
+        {hideInternals ? null : <BrokerSubscribeNotice />}
 
         {!layers.authenticated ? (
           <BrokerVerificationPanel
@@ -1364,7 +1386,7 @@ export function BrokerConfigWorkspace() {
           />
         ) : null}
 
-        {sessionUnknown ? (
+        {sessionUnknown && !hideInternals ? (
           <div
             role="status"
             aria-live="polite"
@@ -1398,7 +1420,8 @@ export function BrokerConfigWorkspace() {
           </div>
         ) : null}
 
-        {sessionUnknown || verifying ? null : (connected || accountLinked) &&
+        {!hideInternals && (sessionUnknown || verifying) ? null : !hideInternals &&
+          (connected || accountLinked) &&
           !showConnectForm ? (
           <div className="space-y-4">
             <div className="relative overflow-hidden rounded-2xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_60%,transparent)] px-4 py-4 sm:px-5">
@@ -1885,7 +1908,7 @@ export function BrokerConfigWorkspace() {
           </div>
         )}
 
-        {(connected || accountLinked) && !showConnectForm ? (
+        {!hideInternals && (connected || accountLinked) && !showConnectForm ? (
           <p className="mt-4 text-center text-[11px] text-[var(--fg-subtle)]">
             <button
               type="button"

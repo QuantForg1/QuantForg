@@ -52,7 +52,8 @@ export default function LoginPage() {
               return;
             }
             toast.success("Signed in");
-            router.replace("/dashboard");
+            const next = new URLSearchParams(window.location.search).get("next") || "";
+            router.replace(next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
           } catch (e) {
             if (e instanceof ApiError && e.code === "email_not_verified") {
               setPendingVerifyEmail(values.email);

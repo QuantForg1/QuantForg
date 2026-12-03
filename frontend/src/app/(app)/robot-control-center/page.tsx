@@ -41,6 +41,10 @@ import { portfolioApi, riskApi, robotControlApi } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/client";
 import { asList, asRecord, str } from "@/lib/desk";
 import { formatRelativeTime } from "@/lib/utils";
+import { SubscribeRequiredCard } from "@/components/billing/subscribe-required-card";
+import { usePlanAccess } from "@/lib/billing/use-plan-access";
+import { canAccessIteOps } from "@/lib/auth/ite-ops-access";
+import { useAuth } from "@/providers/auth-provider";
 import {
   connectionStateLabel,
   connectionStateTone,
@@ -175,6 +179,10 @@ export default function RobotControlCenterPage() {
     },
   });
   const subscriptionInactive = data.subscription_active === false;
+  const { user } = useAuth();
+  const plan = usePlanAccess();
+  /** No plan: customers see one subscribe card, never broker or terminal status. */
+  const locked = plan.planRequired || (subscriptionInactive && !canAccessIteOps(user));
 
   const primary = accounts[0] ?? null;
   const primaryStatus = asRecord(primary?.status);
@@ -258,7 +266,9 @@ export default function RobotControlCenterPage() {
         </div>
       </header>
 
-      {subscriptionInactive ? (
+      {locked ? (
+        <SubscribeRequiredCard />
+      ) : subscriptionInactive ? (
         <div
           role="status"
           data-testid="rcc-subscription-required"
@@ -279,6 +289,7 @@ export default function RobotControlCenterPage() {
         </div>
       ) : null}
       <PageMotion className="space-y-4">
+        {locked ? null : (
         <section
           aria-label="Robot operating summary"
           className="grid grid-cols-2 items-stretch gap-2 sm:gap-3 xl:grid-cols-4"
@@ -307,7 +318,8 @@ export default function RobotControlCenterPage() {
             );
           })}
         </section>
-        {evidence === "unavailable" ? (
+        )}
+        {evidence === "unavailable" && !locked ? (
           <div
             role="status"
             className="flex items-start gap-2 rounded-[var(--radius-os)] border border-[var(--warning)] bg-[var(--warning-soft)] px-3 py-2 text-xs text-[var(--fg)]"
@@ -341,6 +353,10 @@ export default function RobotControlCenterPage() {
                   <Skeleton className="h-20 w-full" />
                   <Skeleton className="h-28 w-full" />
                 </div>
+              ) : accountsQ.isError && locked ? (
+                <p className="text-sm text-[var(--fg-muted)]">
+                  Subscribe to activate the robot on your account.
+                </p>
               ) : accountsQ.isError ? (
                 <div className="space-y-2 text-xs">
                   <p className="text-[var(--danger)]">
@@ -430,6 +446,12 @@ export default function RobotControlCenterPage() {
                             {str(status.label, "Status not confirmed")}
                           </Badge>
                         </div>
+                        {locked ? (
+                          <p className="mt-4 text-sm text-[var(--fg-muted)]">
+                            Your broker account is saved. Subscribe to activate the robot on
+                            this account.
+                          </p>
+                        ) : (
                         <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                           {tiles.map((tile) => {
                             const Icon = tile.icon;
@@ -449,7 +471,8 @@ export default function RobotControlCenterPage() {
                             );
                           })}
                         </div>
-                        {str(conn.detail, "") ? (
+                        )}
+                        {str(conn.detail, "") && !locked ? (
                           <p className="mt-2 text-xs text-[var(--warning)]">{str(conn.detail, "")}</p>
                         ) : null}
                         <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -489,7 +512,7 @@ export default function RobotControlCenterPage() {
           </section>
           <RiskSettingsCard />
         </div>
-        <PositionsCard />
+        {locked ? null : <PositionsCard />}
       </PageMotion>
 
       <Dialog open={subscribeOpen} onOpenChange={setSubscribeOpen}>
