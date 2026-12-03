@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { usePlanAccess } from "@/lib/billing/use-plan-access";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { tradingSessionApi } from "@/lib/api/endpoints";
@@ -42,6 +44,25 @@ export function ConnectionStatus({
   const view: ConnectionPresentation = resolveConnectionPresentation(session, {
     connecting,
   });
+  const plan = usePlanAccess();
+
+  if (plan.planRequired) {
+    // No plan: never show broker or gateway health, only the way forward.
+    return (
+      <Link
+        href="/pricing"
+        className={cn(
+          compact
+            ? "inline-flex h-5 shrink-0 items-center rounded-full border border-[color-mix(in_srgb,#f25c05_45%,var(--border))] bg-[color-mix(in_srgb,#f25c05_10%,transparent)] px-2 text-[10px] font-semibold text-[#ff8a1f]"
+            : "block rounded-[var(--radius-os)] border border-[color-mix(in_srgb,#f25c05_40%,var(--border))] bg-[color-mix(in_srgb,#f25c05_8%,transparent)] p-3 text-sm font-semibold text-[var(--fg)]",
+          className,
+        )}
+        data-testid="connection-subscription-required"
+      >
+        Subscription required
+      </Link>
+    );
+  }
 
   if (compact) {
     return (

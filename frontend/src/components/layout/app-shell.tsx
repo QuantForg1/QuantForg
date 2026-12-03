@@ -19,6 +19,7 @@ import { canAccessIteOps } from "@/lib/auth/ite-ops-access";
 import { SupportWidget } from "@/components/platform/support-widget";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { isAdminPath } from "@/components/admin/admin-nav-config";
+import { getAccessToken } from "@/lib/auth/session";
 
 /** Full-bleed zero-scroll operating surfaces. */
 const OS_FULLBLEED_PATHS = [
@@ -72,13 +73,12 @@ function deskShortcutsFor(rail: ReturnType<typeof visiblePrimaryRail>): string[]
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { loading, isAuthenticated, bootError, refreshMe, authPhase, user } = useAuth();
+  const { loading, isAuthenticated, refreshMe, user } = useAuth();
   const rail = visiblePrimaryRail(canAccessIteOps(user));
   const deskShortcuts = useMemo(() => deskShortcutsFor(rail), [rail]);
   const router = useRouter();
   const pathname = usePathname();
   const [cmdOpen, setCmdOpen] = useState(false);
-  const [retrying, setRetrying] = useState(false);
   const adminPortal = isAdminPath(pathname);
   const isFullBleed =
     !adminPortal &&
@@ -89,9 +89,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const wideDesk = pathname === "/auto-trading";
   const compactChrome = isFullBleed;
 
+  // Signed out: never show an error screen. While a token is still stored, the
+  // session check is retried quietly (slow network); otherwise go to sign in.
+  const [silentRetries, setSilentRetries] = useState(0);
   useEffect(() => {
-    if (!loading && !isAuthenticated) router.replace("/login");
-  }, [loading, isAuthenticated, router]);
+    if (loading || isAuthenticated) {
+      if (isAuthenticated && silentRetries !== 0) setSilentRetries(0);
+      return;
+    }
+    const tokenStored = Boolean(getAccessToken());
+    if (tokenStored && silentRetries < 4) {
+      const t = window.setTimeout(() => {
+        setSilentRetries((n) => n + 1);
+        void refreshMe();
+      }, 1500);
+      return () => window.clearTimeout(t);
+    }
+    const next =
+      pathname && pathname !== "/" && !pathname.startsWith("/login")
+        ? `?next=${encodeURIComponent(pathname)}`
+        : "";
+    router.replace(`/login${next}`);
+    // Fallback if client navigation stalls (slow mobile data).
+    const hard = window.setTimeout(() => {
+      if (!window.location.pathname.startsWith("/login")) window.location.replace(`/login${next}`);
+    }, 2500);
+    return () => window.clearTimeout(hard);
+  }, [loading, isAuthenticated, silentRetries, refreshMe, router, pathname]);
 
   // Customers see the product desks only; operator/legacy pages redirect.
   const customerBlocked =
@@ -151,42 +175,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   if (!isAuthenticated) {
-    if (bootError || authPhase === "AUTH_REQUIRED" || authPhase === "AUTH_TIMEOUT") {
-      return (
-        <div className="flex min-h-screen items-center justify-center px-4">
-          <div className="flex w-full max-w-md flex-col items-center gap-4 text-center">
-            <BrandMark size={48} className="opacity-90" />
-            <p className="text-sm text-[var(--fg-muted)]">
-              {bootError || "Sign in required."}
-            </p>
-            <p className="text-xs text-[var(--fg-subtle)]">
-              Trading connectivity is not inferred from this session check.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                className="qf-btn-primary inline-flex h-10 items-center rounded-[var(--radius-sm)] px-4 text-sm font-semibold disabled:opacity-60"
-                disabled={retrying}
-                onClick={() => {
-                  setRetrying(true);
-                  void refreshMe().finally(() => setRetrying(false));
-                }}
-              >
-                {retrying ? "Retrying…" : "Retry"}
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-10 items-center rounded-[var(--radius-sm)] border border-[var(--border-strong)] px-4 text-sm font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
-                onClick={() => router.replace("/login")}
-              >
-                Sign in again
-              </button>
-            </div>
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="flex w-full max-w-sm flex-col items-center gap-4 p-6">
+          <BrandMark size={48} className="opacity-90" />
+          <div className="w-full space-y-3">
+            <Skeleton className="mx-auto h-8 w-40" />
+            <Skeleton className="h-24 w-full" />
           </div>
+          <span className="sr-only">Opening QuantForg</span>
         </div>
-      );
-    }
-    return null;
+      </div>
+    );
   }
 
   if (adminPortal) {
@@ -201,22 +201,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className={cn("relative flex text-[var(--fg)]", pathname === "/strategy" ? "h-dvh overflow-hidden" : "min-h-screen")}>
       <Sidebar />
       <div className={cn("flex min-w-0 flex-1 flex-col lg:pl-[var(--shell-sidebar-width,3.5rem)]", pathname === "/strategy" ? "h-dvh overflow-hidden" : "min-h-screen")}>
-        {bootError ? (
-          <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_80%,transparent)] px-4 py-2 text-sm text-[var(--fg-muted)] backdrop-blur-md">
-            <span>{bootError}</span>
-            <button
-              type="button"
-              className="shrink-0 text-[var(--accent)] disabled:opacity-60"
-              disabled={retrying}
-              onClick={() => {
-                setRetrying(true);
-                void refreshMe().finally(() => setRetrying(false));
-              }}
-            >
-              {retrying ? "Retrying…" : "Retry"}
-            </button>
-          </div>
-        ) : null}
         <OfflineBanner />
         <Topbar onOpenCommand={() => setCmdOpen(true)} compact={compactChrome} />
         <main

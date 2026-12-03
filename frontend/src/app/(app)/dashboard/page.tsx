@@ -19,6 +19,8 @@ import {
 } from "@/lib/dashboard/performance-window";
 import { formatCurrency, formatRelativeTime } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
+import { usePlanAccess } from "@/lib/billing/use-plan-access";
+import { SubscribeRequiredCard } from "@/components/billing/subscribe-required-card";
 import { TRADING_SYMBOL, XAUUSD_SPECS } from "@/lib/trading/gold-only";
 import {
   normalizeSignalCenterPayload,
@@ -56,6 +58,7 @@ function moneyOrDash(
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { planRequired } = usePlanAccess();
 
   const sessionQ = useQuery({
     queryKey: ["trading-session"],
@@ -227,12 +230,14 @@ export default function DashboardPage() {
             {greeting}
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--fg-muted)]">
-            {showMetrics
-              ? "Connected session balances, market status, and research insights."
-              : "Account figures appear when your broker session is available. The chart uses the platform feed."}
+            {planRequired
+              ? "Live gold market and research insights. Subscribe to activate the robot on your account."
+              : showMetrics
+                ? "Connected session balances, market status, and research insights."
+                : "Account figures appear when your broker session is available. The chart uses the platform feed."}
           </p>
         </div>
-        {noBroker || sessionMismatch ? (
+        {!planRequired && (noBroker || sessionMismatch) ? (
           <Button asChild className="relative z-[1]">
             <Link href="/broker">
               <Cable className="h-4 w-4" /> Connect broker
@@ -240,6 +245,8 @@ export default function DashboardPage() {
           </Button>
         ) : null}
       </header>
+
+      {planRequired ? <SubscribeRequiredCard /> : null}
 
       <OverviewReferenceDesk
         equity={moneyOrDash(session.equity, showMetrics, accountCurrency)}
@@ -264,7 +271,9 @@ export default function DashboardPage() {
         }
         accountRiskHint={
           riskPct == null
-            ? "Unavailable from session"
+            ? planRequired
+              ? "Subscription required"
+              : "Unavailable from session"
             : `${Math.round(riskPct)}% session risk`
         }
         openPositions={
@@ -279,7 +288,9 @@ export default function DashboardPage() {
         }
         dailyRiskHint={
           !showMetrics
-            ? "Requires broker session"
+            ? planRequired
+              ? "Subscription required"
+              : "Requires broker session"
             : dailyLossPctOfEquity != null
               ? dailyLossPctOfEquity <= 0
                 ? "No daily loss recorded"

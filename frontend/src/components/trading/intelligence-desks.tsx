@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { usePlanAccess } from "@/lib/billing/use-plan-access";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -323,6 +324,7 @@ const STATUS_ICON = {
 } as const;
 
 export function AnalysisDesk({ onAsk }: { onAsk: Ask }) {
+  const { planRequired } = usePlanAccess();
   const q = useMarketDesk();
   const dash = useQuery({
     queryKey: ["intelligence-dashboard"],
@@ -396,7 +398,11 @@ export function AnalysisDesk({ onAsk }: { onAsk: Ask }) {
       <Card>
         <div className="flex items-center justify-between">
           <Label>Your open positions</Label>
-          {dash.isError ? <span className="text-xs text-[var(--fg-subtle)]">Broker data unavailable</span> : null}
+          {planRequired ? (
+            <a href="/pricing" className="text-xs font-semibold text-[#ff8a1f]">
+              Subscription required
+            </a>
+          ) : null}
         </div>
         {positions.length === 0 && pending.length === 0 ? (
           <p className="mt-2 text-sm text-[var(--fg-muted)]">
