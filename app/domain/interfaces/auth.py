@@ -45,10 +45,11 @@ class AuthSession:
 
 @dataclass(frozen=True, slots=True)
 class OAuthRedirect:
-    """Browser redirect target for an OAuth authorization flow."""
+    """Browser redirect target and per-flow PKCE verifier."""
 
     provider: OAuthProvider
     url: str
+    code_verifier: str
 
 
 class AuthProviderPort(Protocol):
@@ -166,6 +167,7 @@ class AuthProviderPort(Protocol):
         self,
         *,
         code: str,
+        code_verifier: str,
         redirect_to: str | None = None,
     ) -> AuthSession:
         """Exchange an OAuth authorization code for a session."""
