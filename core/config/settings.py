@@ -1452,7 +1452,7 @@ class Settings(BaseSettings):
             if password and ref:
                 override = (
                     f"postgresql://postgres.{ref}:{quote(password, safe='')}"
-                    f"@aws-0-eu-central-1.pooler.supabase.com:5432/postgres"
+                    f"@aws-1-eu-west-1.pooler.supabase.com:5432/postgres"
                 )
         if override:
             raw = self._as_asyncpg_url(override)
