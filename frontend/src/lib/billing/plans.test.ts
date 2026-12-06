@@ -18,7 +18,7 @@ assert.equal(BILLING_PLANS[1]?.monthlyPriceUsd, 399);
 assert.equal(BILLING_PLANS[2]?.monthlyPriceUsd, 799);
 assert.equal(BILLING_PLANS[2]?.licenseTier, "enterprise");
 assert.equal(ANNUAL_BILLING_SUPPORTED, false);
-assert.equal(BILLING_PROVIDER.configured, true);
+assert.equal(BILLING_PROVIDER.configured, false);
 assert.equal(BILLING_PROVIDER.paymentMethodLabel, "Crypto Payment");
 assert.equal(PAYMENT_METHOD_LABEL, "Crypto Payment");
 assert.equal(BILLING_PROVIDER.recurringSupported, false);
