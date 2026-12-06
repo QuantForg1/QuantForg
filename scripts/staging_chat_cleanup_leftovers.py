@@ -11,7 +11,7 @@ SEC = Path.home() / "AppData" / "Local" / "QuantForg" / "secrets" / "staging"
 URL = (SEC / "supabase_url.txt").read_text(encoding="ascii").strip().rstrip("/")
 SERVICE = (SEC / "supabase_service_role_key.txt").read_text(encoding="ascii").strip()
 STAGING = "saxsyobktmlyjghumxfz"
-PROD = "otqyhlmwaifokrczryrc"
+PROD = "ahfbmjzlkyuqvbhbquoh"
 
 
 def http(method: str, url: str):
