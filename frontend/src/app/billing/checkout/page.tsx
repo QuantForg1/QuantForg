@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { BrandMark } from "@/components/brand/brand-logo";
 import {
   PricingFooter,
@@ -31,6 +31,36 @@ function CheckoutInner() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
+  const [providerStatus, setProviderStatus] = useState<Record<string, unknown>>({
+    checkout_open: false,
+    note: BILLING_PROVIDER.note,
+  });
+  const [providerLoading, setProviderLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    billingApi.provider()
+      .then((value) => {
+        if (active) setProviderStatus(asRecord(value));
+      })
+      .catch(() => {
+        if (active) {
+          setProviderStatus({
+            checkout_open: false,
+            note: "Payment availability could not be verified. Please try again later.",
+          });
+        }
+      })
+      .finally(() => {
+        if (active) setProviderLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const checkoutOpen = providerStatus.checkout_open === true;
+  const providerNote = str(providerStatus.note, BILLING_PROVIDER.note);
 
   async function startCheckout() {
     if (!plan || !accepted || busy) return;
@@ -119,7 +149,7 @@ function CheckoutInner() {
             <dd className="font-medium">Monthly · manual renewal invoice</dd>
           </div>
         </dl>
-        <p className="text-xs leading-relaxed text-[var(--fg-subtle)]">{BILLING_PROVIDER.note}</p>
+        <p className="text-xs leading-relaxed text-[var(--fg-subtle)]">{providerNote}</p>
       </article>
 
       {!loading && !isAuthenticated ? (
@@ -175,12 +205,12 @@ function CheckoutInner() {
           <button
             type="button"
             className={`${pricingBtnPrimary} w-full`}
-            disabled={!accepted || busy || loading}
+            disabled={!accepted || busy || loading || providerLoading || !checkoutOpen}
             onClick={() => {
               void startCheckout();
             }}
           >
-            {busy ? "Creating payment invoice…" : `Continue with ${PAYMENT_METHOD_LABEL}`}
+            {busy ? "Creating payment invoice…" : providerLoading ? "Checking payment availability…" : checkoutOpen ? `Continue with ${PAYMENT_METHOD_LABEL}` : "Payments opening soon"}
           </button>
           <button
             type="button"
