@@ -48,7 +48,6 @@ class CompleteOAuthUseCase:
         session = await self.auth.exchange_oauth_code(
             code=command.code,
             redirect_to=command.redirect_to or self.default_redirect_to,
-            flow_id=command.flow_id,
         )
         identity = session.user
         if identity is None:
