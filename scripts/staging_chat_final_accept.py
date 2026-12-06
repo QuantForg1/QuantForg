@@ -21,7 +21,7 @@ ANON = (SEC / "supabase_anon_key.txt").read_text(encoding="ascii").strip()
 SERVICE = (SEC / "supabase_service_role_key.txt").read_text(encoding="ascii").strip()
 API = "https://quantforg-staging.up.railway.app/api/v1"
 CHANNEL = "acceptance_test"
-PROD_REF = "otqyhlmwaifokrczryrc"
+PROD_REF = "ahfbmjzlkyuqvbhbquoh"
 STAGING_REF = "saxsyobktmlyjghumxfz"
 RESULTS: list[tuple[str, str, str]] = []
 
