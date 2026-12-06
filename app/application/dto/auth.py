@@ -142,6 +142,7 @@ class OAuthStartCommand:
 class OAuthCallbackCommand:
     code: str
     redirect_to: str | None = None
+    flow_id: str | None = None
     ip_address: str = ""
     user_agent: str = ""
     role: UserRole = UserRole.TRADER
