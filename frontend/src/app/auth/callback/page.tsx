@@ -75,7 +75,8 @@ function OAuthCallbackInner() {
 
       try {
         const redirectTo = `${getClientAppOrigin()}/auth/callback`;
-        const session = await authApi.oauthCallback(code, redirectTo);
+        const flowId = params.get("sb_flow_id") || undefined;
+        const session = await authApi.oauthCallback(code, redirectTo, flowId);
         saveSession(session, { remember: true });
         if (!cancelled) {
           setMessage("Signed in. Redirecting…");
