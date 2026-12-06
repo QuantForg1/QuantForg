@@ -275,16 +275,18 @@ class FakeAuthProvider:
         return OAuthRedirect(
             provider=provider,
             url=f"https://oauth.test/{provider.value}?redirect_to={redirect_to}",
+            code_verifier="test-code-verifier-" + ("x" * 32),
         )
 
     async def exchange_oauth_code(
         self,
         *,
         code: str,
+        code_verifier: str,
         redirect_to: str | None = None,
     ) -> AuthSession:
         self._maybe_fail("oauth")
-        _ = redirect_to
+        _ = (code_verifier, redirect_to)
         # code format: "oauth:<provider>:<email>"
         parts = code.split(":")
         if len(parts) != 3 or parts[0] != "oauth":
