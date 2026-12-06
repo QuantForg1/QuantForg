@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx
 from supabase import Client, ClientOptions, create_client
-from supabase_auth import SyncMemoryStorage
+from supabase_auth.storage import SyncMemoryStorage
 
 from core.config.settings import Settings
 from core.logging import get_logger
