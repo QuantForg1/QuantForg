@@ -35,13 +35,14 @@ export const PAYMENT_METHOD_LABEL = "Crypto Payment";
 
 /** Honest defaults for customer UI until `/billing/provider` responds. */
 export const BILLING_PROVIDER = {
-  configured: true,
+  configured: false,
+  checkoutOpen: false,
   paymentMethod: "crypto" as const,
   paymentMethodLabel: PAYMENT_METHOD_LABEL,
-  mode: "live" as const,
+  mode: null,
   recurringSupported: false,
   note:
-    "Pay with Crypto Payment. Paid access activates only after QuantForg verifies a completed payment — never from a browser redirect alone. Automatic monthly crypto charging is not enabled; renew with a new invoice.",
+    "Crypto checkout is currently closed while provider approval and production verification are pending. Paid access activates only after a verified completed payment; a browser redirect never grants access.",
 } as const;
 
 /** Free trial and free plan are discontinued: the robot runs on a paid plan. */
