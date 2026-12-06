@@ -90,12 +90,6 @@ class ChangePasswordRequest(BaseModel):
 class OAuthCallbackRequest(BaseModel):
     code: str = Field(min_length=1)
     redirect_to: str | None = None
-    flow_id: str | None = Field(
-        default=None,
-        min_length=32,
-        max_length=32,
-        pattern=r"^[0-9a-f]{32}$",
-    )
 
 
 class AuthUserResponse(BaseModel):
