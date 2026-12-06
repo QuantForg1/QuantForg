@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "docs" / "auth" / "email-templates"
-PROJECT_REF = os.environ.get("SUPABASE_PROJECT_REF", "otqyhlmwaifokrczryrc").strip()
+PROJECT_REF = os.environ.get("SUPABASE_PROJECT_REF", "ahfbmjzlkyuqvbhbquoh").strip()
 API = f"https://api.supabase.com/v1/projects/{PROJECT_REF}/config/auth"
 
 
