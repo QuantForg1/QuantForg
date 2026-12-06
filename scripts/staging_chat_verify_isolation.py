@@ -11,7 +11,7 @@ from pathlib import Path
 
 SEC = Path.home() / "AppData" / "Local" / "QuantForg" / "secrets" / "staging"
 STAGING = "saxsyobktmlyjghumxfz"
-PROD = "otqyhlmwaifokrczryrc"
+PROD = "ahfbmjzlkyuqvbhbquoh"
 
 
 def load_vars(env: str) -> dict:
