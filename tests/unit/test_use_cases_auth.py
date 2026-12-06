@@ -73,6 +73,26 @@ class TestRegisterAndLogin:
         assert len(factory.uow.audit_logs.items) >= 2
 
     @pytest.mark.asyncio
+    async def test_registration_succeeds_when_audit_storage_is_unavailable(self) -> None:
+        factory, provider, _audit = _wire()
+
+        class _FailingAudit:
+            async def execute(self, _command) -> None:
+                raise RuntimeError("audit storage unavailable")
+
+        result = await RegisterWithEmailUseCase(
+            auth=provider, uow_factory=factory, audit=_FailingAudit()
+        ).execute(
+            RegisterEmailCommand(
+                email="audit-failure@quantforg.com",
+                password="securepass1",
+                display_name="Audit Failure",
+            )
+        )
+        assert not isinstance(result, MessageDTO)
+        assert result.user.email == "audit-failure@quantforg.com"
+
+    @pytest.mark.asyncio
     async def test_register_requires_verification_message(self) -> None:
         factory, provider, audit = _wire(confirm=True)
         result = await RegisterWithEmailUseCase(

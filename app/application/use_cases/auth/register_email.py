@@ -14,6 +14,9 @@ from app.domain.exceptions.auth import AuthenticationError
 from app.domain.exceptions.base import ValidationError
 from app.domain.interfaces.auth import AuthProviderPort
 from app.domain.interfaces.unit_of_work import UnitOfWorkFactory
+from core.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +26,13 @@ class RegisterWithEmailUseCase:
     auth: AuthProviderPort
     uow_factory: UnitOfWorkFactory
     audit: RecordAuditEventUseCase
+
+    async def _audit(self, command: RecordAuditEventCommand) -> None:
+        """Audit is best-effort and must not turn a successful signup into an error."""
+        try:
+            await self.audit.execute(command)
+        except Exception:
+            logger.exception("registration_audit_failed")
 
     async def execute(
         self, command: RegisterEmailCommand
@@ -40,7 +50,7 @@ class RegisterWithEmailUseCase:
                 display_name=command.display_name,
             )
         except AuthenticationError:
-            await self.audit.execute(
+            await self._audit(
                 RecordAuditEventCommand(
                     action=AuditAction.CREATE,
                     outcome=AuditOutcome.FAILURE,
@@ -70,7 +80,7 @@ class RegisterWithEmailUseCase:
             )
             await uow.commit()
 
-        await self.audit.execute(
+        await self._audit(
             RecordAuditEventCommand(
                 action=AuditAction.CREATE,
                 outcome=AuditOutcome.SUCCESS,

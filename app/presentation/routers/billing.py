@@ -120,11 +120,10 @@ async def billing_checkout(
 ) -> dict[str, Any]:
     from app.application.services.billing_service import live_checkout_open
 
-    role = str(getattr(user, "role", "") or "").strip().lower()
-    if not live_checkout_open(svc.settings) and role not in {"owner", "admin"}:
-        # Real-money checkout stays closed until provider approval and
-        # business verification (owner instruction). Trials, existing
-        # licenses and IPN callbacks for already-issued invoices still work.
+    if not live_checkout_open(svc.settings):
+        # Real-money checkout stays closed for every role until provider approval,
+        # business verification, and explicit production acceptance are complete.
+        # Owner/admin must not bypass this guard: this endpoint creates LIVE invoices.
         raise HTTPException(
             status_code=503,
             detail={

@@ -9,7 +9,7 @@ import asyncio
 import contextlib
 import secrets
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
 
@@ -1470,9 +1470,43 @@ class BillingService:
         valid = verify_ipn_signature(
             payload=payload, signature=signature, ipn_secret=secret
         )
+        # Reject unauthenticated callbacks before touching the database. Otherwise
+        # an attacker could pre-create a "processed" event key and poison a later
+        # legitimate provider callback for the same payment.
+        if not valid:
+            logger.warning("billing_ipn_invalid_signature")
+            raise ValidationError(
+                "Invalid NOWPayments IPN signature",
+                code="INVALID_IPN_SIGNATURE",
+            )
+
         payment_status = str(payload.get("payment_status") or "").strip().lower()
         order_code = str(payload.get("order_id") or "").strip()
         payment_id = str(payload.get("payment_id") or payload.get("id") or "").strip()
+        if not payment_id:
+            raise ValidationError(
+                "IPN missing payment_id",
+                code="IPN_MISSING_PAYMENT_ID",
+            )
+        raw_amount = payload.get("price_amount")
+        raw_currency = str(payload.get("price_currency") or "").strip().lower()
+        if raw_amount is None or not raw_currency:
+            raise ValidationError(
+                "IPN missing price amount or currency",
+                code="IPN_MISSING_PRICE",
+            )
+        try:
+            reported_amount = Decimal(str(raw_amount))
+        except (InvalidOperation, ValueError):
+            raise ValidationError(
+                "IPN price amount is invalid",
+                code="IPN_INVALID_PRICE",
+            ) from None
+        if not reported_amount.is_finite() or reported_amount <= 0:
+            raise ValidationError(
+                "IPN price amount must be positive",
+                code="IPN_INVALID_PRICE",
+            )
         event_key = f"{payment_id}:{payment_status}:{payload.get('updated_at') or payload.get('actually_paid_at') or 'na'}"
 
         uow = await _uow()
@@ -1522,24 +1556,6 @@ class BillingService:
             )
             await session.commit()
 
-            if not valid:
-                logger.warning(
-                    "billing_ipn_invalid_signature",
-                    order_code=order_code,
-                    payment_id=payment_id,
-                )
-                await _mark_event(
-                    session,
-                    event_key=event_key,
-                    processed=True,
-                    result="invalid_signature",
-                )
-                await session.commit()
-                raise ValidationError(
-                    "Invalid NOWPayments IPN signature",
-                    code="INVALID_IPN_SIGNATURE",
-                )
-
             if not order_code:
                 await _mark_event(
                     session,
@@ -1583,8 +1599,8 @@ class BillingService:
                 )
 
             expected = Decimal(str(order["amount_usd"]))
-            reported = Decimal(str(payload.get("price_amount") or "0"))
-            currency = str(payload.get("price_currency") or "").strip().lower()
+            reported = reported_amount
+            currency = raw_currency
             if currency and currency != "usd":
                 await _mark_event(
                     session,
