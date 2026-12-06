@@ -288,6 +288,7 @@ async def oauth_callback(
         OAuthCallbackCommand(
             code=body.code,
             redirect_to=redirect,
+            flow_id=body.flow_id,
             ip_address=ip,
             user_agent=ua,
         )
