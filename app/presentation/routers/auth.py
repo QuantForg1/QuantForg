@@ -263,7 +263,11 @@ async def oauth_start(
     result = await auth.oauth_url(
         OAuthStartCommand(provider=provider, redirect_to=redirect)
     )
-    return OAuthUrlResponse(provider=result.provider, url=result.url)
+    return OAuthUrlResponse(
+        provider=result.provider,
+        url=result.url,
+        code_verifier=result.code_verifier,
+    )
 
 
 @router.post("/oauth/callback", response_model=AuthSessionResponse)
@@ -287,6 +291,7 @@ async def oauth_callback(
     result = await auth.oauth_callback(
         OAuthCallbackCommand(
             code=body.code,
+            code_verifier=body.code_verifier,
             redirect_to=redirect,
             ip_address=ip,
             user_agent=ua,
