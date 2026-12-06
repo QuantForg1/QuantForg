@@ -33,10 +33,13 @@ port = 54323
 [auth]
 additional_redirect_urls = [
   "https://www.quantforg.com",
+  "https://www.quantforg.com/auth/callback",
   "https://www.quantforg.com/auth/callback?sb_flow_id=*",
+  "https://quantforg.com/auth/callback",
   "https://quantforg.com/auth/callback?sb_flow_id=*",
+  "http://localhost:3000/auth/callback",
   "http://localhost:3000/auth/callback?sb_flow_id=*"
- ]
+]
 password_requirements = "lower_upper_letters_digits_symbols"
 site_url = "https://www.quantforg.com"
 
