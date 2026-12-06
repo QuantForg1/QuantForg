@@ -6,14 +6,6 @@ import time
 from typing import Any
 from uuid import UUID
 
-from supabase_auth import (
-    MFAEnroll,
-    Resend,
-    SignInWithPassword,
-    SignUpWithPassword,
-    UserAttributes,
-    VerifyOtp,
-)
 from supabase_auth.helpers import decode_jwt
 from supabase_auth.types import Session as GoTrueSession
 
@@ -280,17 +272,21 @@ class SupabaseAuthAdapter:
     ) -> AuthSession:
         def _call() -> AuthSession:
             try:
+                options: dict[str, Any] = {
+                    "data": {
+                        "display_name": display_name,
+                        "full_name": display_name,
+                    }
+                }
                 redirect = (self._supabase.settings.auth_redirect_url or "").strip()
+                if redirect:
+                    options["email_redirect_to"] = redirect
                 response = self._client().auth.sign_up(
-                    SignUpWithPassword.email(
-                        email=email,
-                        password=password,
-                        data={
-                            "display_name": display_name,
-                            "full_name": display_name,
-                        },
-                        redirect_to=redirect or None,
-                    )
+                    {
+                        "email": email,
+                        "password": password,
+                        "options": options,
+                    }
                 )
                 # Some GoTrue failures surface as empty user + error attrs
                 # instead of a raised exception.
@@ -324,7 +320,7 @@ class SupabaseAuthAdapter:
         def _call() -> AuthSession:
             try:
                 response = self._client().auth.sign_in_with_password(
-                    SignInWithPassword.email(email=email, password=password)
+                    {"email": email, "password": password}
                 )
                 return _session_from_response(response)
             except AuthenticationError:
@@ -394,7 +390,7 @@ class SupabaseAuthAdapter:
         def _call() -> AuthSession:
             try:
                 response = self._client().auth.verify_otp(
-                    VerifyOtp.token_hash(token_hash=token_hash, type=type)
+                    {"token_hash": token_hash, "type": type}
                 )
                 return _session_from_response(response)
             except AuthenticationError:
@@ -414,11 +410,11 @@ class SupabaseAuthAdapter:
         def _call() -> AuthSession:
             try:
                 response = self._client().auth.verify_otp(
-                    VerifyOtp.email(
-                        email=email.strip().lower(),
-                        token=token.strip(),
-                        type=type,
-                    )
+                    {
+                        "email": email.strip().lower(),
+                        "token": token.strip(),
+                        "type": type,
+                    }
                 )
                 return _session_from_response(response)
             except AuthenticationError:
@@ -431,13 +427,11 @@ class SupabaseAuthAdapter:
     async def resend_signup_email(self, *, email: str) -> None:
         def _call() -> None:
             try:
-                redirect = (self._supabase.settings.auth_redirect_url or "").strip()
                 self._client().auth.resend(
-                    Resend.email(
-                        email=email.strip().lower(),
-                        type="signup",
-                        email_redirect_to=redirect or None,
-                    )
+                    {
+                        "type": "signup",
+                        "email": email.strip().lower(),
+                    }
                 )
             except Exception as exc:
                 # Anti-enumeration: never reveal whether the email exists.
@@ -506,7 +500,10 @@ class SupabaseAuthAdapter:
             try:
                 self._bind_session(access_token)
                 response = self._client().auth.mfa.enroll(
-                    MFAEnroll.totp(friendly_name=friendly_name)
+                    {
+                        "factor_type": "totp",
+                        "friendly_name": friendly_name,
+                    }
                 )
                 data = getattr(response, "data", response)
                 totp = getattr(data, "totp", None) or (
@@ -547,7 +544,7 @@ class SupabaseAuthAdapter:
         def _call() -> dict[str, object]:
             try:
                 self._bind_session(access_token)
-                response = self._client().auth.mfa.challenge(factor_id)
+                response = self._client().auth.mfa.challenge({"factor_id": factor_id})
                 data = getattr(response, "data", response)
                 challenge_id = str(
                     getattr(data, "id", None)
@@ -579,9 +576,11 @@ class SupabaseAuthAdapter:
             try:
                 self._bind_session(access_token)
                 response = self._client().auth.mfa.verify(
-                    factor_id,
-                    code.strip(),
-                    challenge_id,
+                    {
+                        "factor_id": factor_id,
+                        "challenge_id": challenge_id,
+                        "code": code.strip(),
+                    }
                 )
                 # AuthMFAVerifyResponse carries tokens directly (no .session).
                 access = str(getattr(response, "access_token", "") or "")
@@ -614,7 +613,7 @@ class SupabaseAuthAdapter:
         def _call() -> None:
             try:
                 self._bind_session(access_token)
-                self._client().auth.mfa.unenroll(factor_id)
+                self._client().auth.mfa.unenroll({"factor_id": factor_id})
             except Exception as exc:
                 raise _map_auth_error(exc) from exc
 
@@ -669,9 +668,8 @@ class SupabaseAuthAdapter:
     async def request_password_reset(self, *, email: str, redirect_to: str) -> None:
         def _call() -> None:
             try:
-                self._client().auth.reset_password_for_email(
-                    email,
-                    redirect_to=redirect_to,
+                self._client().auth.reset_password_email(
+                    email, options={"redirect_to": redirect_to}
                 )
             except Exception as exc:
                 # Do not leak whether the email exists.
@@ -688,9 +686,7 @@ class SupabaseAuthAdapter:
         def _call() -> AuthUserIdentity:
             try:
                 self._bind_session(access_token)
-                response = self._client().auth.update_user(
-                    UserAttributes(password=new_password)
-                )
+                response = self._client().auth.update_user({"password": new_password})
                 user = getattr(response, "user", None)
                 if user is None:
                     raise AuthenticationError(
@@ -714,8 +710,10 @@ class SupabaseAuthAdapter:
         def _call() -> OAuthRedirect:
             try:
                 response = self._client().auth.sign_in_with_oauth(
-                    provider.value,
-                    redirect_to=redirect_to,
+                    {
+                        "provider": provider.value,
+                        "options": {"redirect_to": redirect_to},
+                    }
                 )
                 url = str(getattr(response, "url", "") or "")
                 if not url:
@@ -736,14 +734,14 @@ class SupabaseAuthAdapter:
         *,
         code: str,
         redirect_to: str | None = None,
-        flow_id: str | None = None,
     ) -> AuthSession:
         def _call() -> AuthSession:
             try:
+                options: dict[str, Any] = {}
+                if redirect_to:
+                    options["redirect_to"] = redirect_to
                 response = self._client().auth.exchange_code_for_session(
-                    code,
-                    flow_id=flow_id,
-                    redirect_to=redirect_to,
+                    {"auth_code": code, **({"options": options} if options else {})}
                 )
                 return _session_from_response(response)
             except AuthenticationError:
