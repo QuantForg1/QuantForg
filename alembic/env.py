@@ -26,18 +26,17 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
-settings = get_settings()
-# Alembic may be given a dedicated DSN by the deployment platform. The app
-# and migration DSNs should normally target the same Supabase database.
+# Alembic may use a dedicated DSN. Make it the effective DATABASE_URL
+# before Settings is loaded so URL normalization and TLS settings use the same
+# endpoint that migrations will connect to.
 alembic_dsn = os.environ.get("ALEMBIC_DATABASE_URL", "").strip()
 if alembic_dsn:
-    alembic_url = settings._as_asyncpg_url(alembic_dsn)
-    alembic_url, _ = settings._strip_libpq_ssl_params(alembic_url)
-else:
-    alembic_url = settings.database_url
+    os.environ["DATABASE_URL"] = alembic_dsn
+
+settings = get_settings()
 # ConfigParser treats '%' as interpolation syntax; escape URL-encoded password
 # characters before storing the URL (get_main_option decodes it on read).
-config.set_main_option("sqlalchemy.url", alembic_url.replace("%", "%%"))
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:
