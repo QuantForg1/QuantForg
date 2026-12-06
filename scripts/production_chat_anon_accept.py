@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-PROD_REF = "otqyhlmwaifokrczryrc"
+PROD_REF = "ahfbmjzlkyuqvbhbquoh"
 STAGING_REF = "saxsyobktmlyjghumxfz"
 API = "https://quantforg-production.up.railway.app/api/v1"
 RESULTS: list[tuple[str, str, str]] = []
