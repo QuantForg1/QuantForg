@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 import httpx
-from supabase import AuthClientOptions, Client, create_client
+from supabase import Client, ClientOptions, create_client
 
 from core.config.settings import Settings
 from core.logging import get_logger
@@ -69,7 +69,7 @@ class SupabaseClient:
         self._client = create_client(
             base,
             api_key,
-            auth=AuthClientOptions(append_flow_id_to_redirects=True),
+            options=ClientOptions(flow_type="pkce"),
         )
         service = self._settings.supabase_service_role_key
         if service is not None:
