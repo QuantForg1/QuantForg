@@ -28,7 +28,7 @@ EXAMPLE = ROOT / "deploy" / "mt5_worker_agent" / "local.env.example"
 SEC = Path.home() / "AppData" / "Local" / "QuantForg" / "secrets" / "staging"
 API = "https://quantforg-staging.up.railway.app/api/v1"
 STAGING_REF = "saxsyobktmlyjghumxfz"
-PROD_REF = "otqyhlmwaifokrczryrc"
+PROD_REF = "ahfbmjzlkyuqvbhbquoh"
 RESULTS: list[tuple[str, str, str]] = []
 
 
