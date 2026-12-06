@@ -112,16 +112,16 @@ export const authApi = {
     const qs = new URLSearchParams();
     if (redirect_to) qs.set("redirect_to", redirect_to);
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
-    return apiFetch<{ provider: string; url: string }>(
+    return apiFetch<{ provider: string; url: string; code_verifier: string }>(
       `/auth/oauth/${provider}${suffix}`,
       { auth: false },
     );
   },
   /** Exchange OAuth authorization code for a QuantForg session. */
-  oauthCallback: (code: string, redirect_to?: string) =>
+  oauthCallback: (code: string, code_verifier: string, redirect_to?: string) =>
     apiFetch<AuthSession>("/auth/oauth/callback", {
       method: "POST",
-      body: { code, redirect_to },
+      body: { code, code_verifier, redirect_to },
       auth: false,
     }),
 };
