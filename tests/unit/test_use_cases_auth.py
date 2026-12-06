@@ -73,7 +73,7 @@ class TestRegisterAndLogin:
         assert len(factory.uow.audit_logs.items) >= 2
 
     @pytest.mark.asyncio
-    async def test_registration_succeeds_when_audit_storage_is_unavailable(self) -> None:
+    async def test_registration_succeeds_when_audit_storage_fails(self) -> None:
         factory, provider, _audit = _wire()
 
         class _FailingAudit:
