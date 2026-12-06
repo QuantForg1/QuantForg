@@ -6,6 +6,7 @@ import time
 from typing import Any
 from uuid import UUID
 
+from supabase_auth.constants import STORAGE_KEY
 from supabase_auth.helpers import decode_jwt
 from supabase_auth.types import Session as GoTrueSession
 
@@ -709,19 +710,25 @@ class SupabaseAuthAdapter:
     ) -> OAuthRedirect:
         def _call() -> OAuthRedirect:
             try:
-                response = self._client().auth.sign_in_with_oauth(
+                oauth_client, storage = self._supabase.create_oauth_client()
+                response = oauth_client.auth.sign_in_with_oauth(
                     {
                         "provider": provider.value,
                         "options": {"redirect_to": redirect_to},
                     }
                 )
                 url = str(getattr(response, "url", "") or "")
-                if not url:
+                code_verifier = storage.get_item(f"{STORAGE_KEY}-code-verifier")
+                if not url or not code_verifier:
                     raise AuthenticationError(
-                        "OAuth provider did not return a redirect URL",
+                        "OAuth provider did not create a valid PKCE flow",
                         code="oauth_redirect_failed",
                     )
-                return OAuthRedirect(provider=provider, url=url)
+                return OAuthRedirect(
+                    provider=provider,
+                    url=url,
+                    code_verifier=code_verifier,
+                )
             except AuthenticationError:
                 raise
             except Exception as exc:
@@ -733,16 +740,16 @@ class SupabaseAuthAdapter:
         self,
         *,
         code: str,
+        code_verifier: str,
         redirect_to: str | None = None,
     ) -> AuthSession:
         def _call() -> AuthSession:
             try:
-                options: dict[str, Any] = {}
-                if redirect_to:
-                    options["redirect_to"] = redirect_to
-                response = self._client().auth.exchange_code_for_session(
+                oauth_client, _ = self._supabase.create_oauth_client()
+                response = oauth_client.auth.exchange_code_for_session(
                     {
                         "auth_code": code,
+                        "code_verifier": code_verifier,
                         **({"redirect_to": redirect_to} if redirect_to else {}),
                     }
                 )
