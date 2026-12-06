@@ -75,7 +75,18 @@ function OAuthCallbackInner() {
 
       try {
         const redirectTo = `${getClientAppOrigin()}/auth/callback`;
-        const session = await authApi.oauthCallback(code, redirectTo);
+        const codeVerifier = window.sessionStorage.getItem(
+          "qf.oauth.code_verifier",
+        );
+        window.sessionStorage.removeItem("qf.oauth.code_verifier");
+        if (!codeVerifier) {
+          throw new Error("Google sign-in expired. Please try signing in again.");
+        }
+        const session = await authApi.oauthCallback(
+          code,
+          codeVerifier,
+          redirectTo,
+        );
         saveSession(session, { remember: true });
         if (!cancelled) {
           setMessage("Signed in. Redirecting…");
