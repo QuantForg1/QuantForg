@@ -5,7 +5,7 @@
 # Development seed data: supabase/seed.sql (local db reset only).
 # Do NOT put secrets in this file.
 
-project_id = "otqyhlmwaifokrczryrc"
+project_id = "ahfbmjzlkyuqvbhbquoh"
 
 [api]
 enabled = true
