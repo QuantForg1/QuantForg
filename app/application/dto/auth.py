@@ -141,6 +141,7 @@ class OAuthStartCommand:
 @dataclass(frozen=True, slots=True)
 class OAuthCallbackCommand:
     code: str
+    code_verifier: str
     redirect_to: str | None = None
     ip_address: str = ""
     user_agent: str = ""
@@ -151,6 +152,7 @@ class OAuthCallbackCommand:
 class OAuthUrlDTO:
     provider: str
     url: str
+    code_verifier: str
 
 
 @dataclass(frozen=True, slots=True)
