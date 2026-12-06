@@ -167,6 +167,7 @@ class AuthProviderPort(Protocol):
         *,
         code: str,
         redirect_to: str | None = None,
+        flow_id: str | None = None,
     ) -> AuthSession:
         """Exchange an OAuth authorization code for a session."""
         ...
