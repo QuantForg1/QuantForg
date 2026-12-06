@@ -89,6 +89,7 @@ class ChangePasswordRequest(BaseModel):
 
 class OAuthCallbackRequest(BaseModel):
     code: str = Field(min_length=1)
+    code_verifier: str = Field(min_length=43, max_length=128)
     redirect_to: str | None = None
 
 
@@ -118,6 +119,7 @@ class MessageResponse(BaseModel):
 class OAuthUrlResponse(BaseModel):
     provider: str
     url: str
+    code_verifier: str
 
     @field_validator("provider")
     @classmethod
