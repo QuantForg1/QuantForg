@@ -1,11 +1,13 @@
-"""Real-money checkout stays closed until the owner opens it (17 Nov 2026)."""
+"""Real-money checkout stays closed until provider approval and production acceptance."""
 
 from __future__ import annotations
 
 from types import SimpleNamespace
 from uuid import uuid4
 
-import pytest
+import hashlib
+import hmac
+import json
 
 import pytest
 from fastapi import FastAPI
@@ -109,10 +111,6 @@ async def test_signed_ipn_requires_payment_id_and_price(monkeypatch) -> None:
     from app.application.services.billing_service import BillingService
     from app.domain.billing.nowpayments import sort_object
     from app.domain.exceptions.base import ValidationError
-    import hashlib
-    import hmac
-    import json
-
     class _Secret:
         def get_secret_value(self) -> str:
             return "test-ipn-secret"
