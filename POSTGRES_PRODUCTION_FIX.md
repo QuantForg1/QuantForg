@@ -53,7 +53,7 @@ DATABASE_URL=postgresql://postgres.<PROJECT_REF>:<DB_PASSWORD>@aws-0-<REGION>.po
 Example shape (secrets redacted):
 
 ```text
-DATABASE_URL=postgresql://postgres.otqyhlmwaifokrczryrc:********@aws-0-eu-central-1.pooler.supabase.com:5432/postgres
+DATABASE_URL=postgresql://postgres.ahfbmjzlkyuqvbhbquoh:********@aws-1-eu-west-1.pooler.supabase.com:5432/postgres
 ```
 
 Optional (usually unnecessary — app auto-enables TLS for `*.supabase.co` / pooler hosts):
@@ -74,10 +74,10 @@ SUPABASE_DB_PASSWORD=<database password from Supabase Dashboard → Database>
 App composes:
 
 ```text
-postgresql://postgres.<ref>:<password>@aws-0-eu-central-1.pooler.supabase.com:5432/postgres
+postgresql://postgres.<ref>:<password>@aws-1-eu-west-1.pooler.supabase.com:5432/postgres
 ```
 
-**Caveat:** region is currently hard-coded to `aws-0-eu-central-1` in composition. If your pooler host differs, prefer **Option A** with the exact host from the dashboard.
+**Caveat:** region is currently hard-coded to `aws-1-eu-west-1` in composition. If your pooler host differs, prefer **Option A** with the exact host from the dashboard.
 
 ### Do not use (for this app)
 
