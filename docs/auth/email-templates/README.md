@@ -8,7 +8,7 @@ Apply with:
 
 ```bash
 export SUPABASE_ACCESS_TOKEN="…"   # Dashboard → Account → Access Tokens
-export SUPABASE_PROJECT_REF="otqyhlmwaifokrczryrc"
+export SUPABASE_PROJECT_REF="ahfbmjzlkyuqvbhbquoh"
 python scripts/apply_supabase_auth_email_templates.py
 ```
 
