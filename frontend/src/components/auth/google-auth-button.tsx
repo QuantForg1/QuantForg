@@ -21,10 +21,14 @@ export function GoogleAuthButton() {
     try {
       const clientOrigin = getClientAppOrigin();
       const redirectTo = `${clientOrigin}/auth/callback`;
-      const { url } = await authApi.oauthStart("google", redirectTo);
-      if (!url) {
-        throw new Error("Google sign-in did not return a redirect URL.");
+      const { url, code_verifier: codeVerifier } = await authApi.oauthStart(
+        "google",
+        redirectTo,
+      );
+      if (!url || !codeVerifier) {
+        throw new Error("Google sign-in did not return a valid PKCE flow.");
       }
+      window.sessionStorage.setItem("qf.oauth.code_verifier", codeVerifier);
       if (typeof window !== "undefined") {
         assertProductionOAuthOrigins({
           hostname: window.location.hostname,
