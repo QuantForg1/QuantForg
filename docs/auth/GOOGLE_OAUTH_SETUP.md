@@ -18,7 +18,7 @@ Do not invent Client IDs or secrets in the repository. Never put Google client s
    - `https://quantforg.com`
    - local: `http://localhost:3000`
 3. Authorized redirect URIs must include the **Supabase Auth callback**, not only the Next.js page:
-   - `https://otqyhlmwaifokrczryrc.supabase.co/auth/v1/callback`
+   - `https://ahfbmjzlkyuqvbhbquoh.supabase.co/auth/v1/callback`
 4. Copy the Client ID and Client Secret into Supabase (next step). Never commit them.
 
 ## 2. Google Search Console — domain ownership (branding)
