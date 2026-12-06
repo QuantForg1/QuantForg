@@ -710,10 +710,8 @@ class SupabaseAuthAdapter:
         def _call() -> OAuthRedirect:
             try:
                 response = self._client().auth.sign_in_with_oauth(
-                    {
-                        "provider": provider.value,
-                        "options": {"redirect_to": redirect_to},
-                    }
+                    provider.value,
+                    redirect_to=redirect_to,
                 )
                 url = str(getattr(response, "url", "") or "")
                 if not url:
@@ -734,14 +732,14 @@ class SupabaseAuthAdapter:
         *,
         code: str,
         redirect_to: str | None = None,
+        flow_id: str | None = None,
     ) -> AuthSession:
         def _call() -> AuthSession:
             try:
-                options: dict[str, Any] = {}
-                if redirect_to:
-                    options["redirect_to"] = redirect_to
                 response = self._client().auth.exchange_code_for_session(
-                    {"auth_code": code, **({"options": options} if options else {})}
+                    code,
+                    flow_id=flow_id,
+                    redirect_to=redirect_to,
                 )
                 return _session_from_response(response)
             except AuthenticationError:
