@@ -50,10 +50,9 @@ Login can still work for allowed test users while branding verification is pendi
 3. Authentication → URL configuration:
    - **Site URL:** `https://www.quantforg.com` — **never** `http://localhost:*` in production. Localhost belongs only in per-environment Redirect URL allowlists for dev.
    - **Redirect URLs** (add all that apply):
-     - `https://www.quantforg.com/auth/callback?sb_flow_id=*`
-     - `https://quantforg.com/auth/callback?sb_flow_id=*`
-     - `http://localhost:3000/auth/callback?sb_flow_id=*` (dev only — not Site URL)
-   - Keep the `sb_flow_id=*` query wildcard: the backend uses it to match each PKCE login with its own verifier.
+     - `https://www.quantforg.com/auth/callback`
+     - `https://quantforg.com/auth/callback`
+     - `http://localhost:3000/auth/callback` (dev only — not Site URL)
      - password reset: `https://www.quantforg.com/reset-password` (and `/forgot-password` if used)
 
 If Site URL is localhost while users hit `www.quantforg.com`, OAuth authorize links and email confirmations will point at the wrong host.
