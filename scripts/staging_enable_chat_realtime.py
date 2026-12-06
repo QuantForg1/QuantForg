@@ -9,7 +9,7 @@ import psycopg
 SEC = Path.home() / "AppData" / "Local" / "QuantForg" / "secrets" / "staging"
 DSN = (SEC / "database_url_pooler.txt").read_text(encoding="ascii").strip()
 STAGING = "saxsyobktmlyjghumxfz"
-PROD = "otqyhlmwaifokrczryrc"
+PROD = "ahfbmjzlkyuqvbhbquoh"
 
 
 def main() -> int:
