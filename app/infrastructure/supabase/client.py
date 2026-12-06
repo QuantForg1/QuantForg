@@ -11,6 +11,7 @@ from typing import Any
 
 import httpx
 from supabase import Client, ClientOptions, create_client
+from supabase_auth import SyncMemoryStorage
 
 from core.config.settings import Settings
 from core.logging import get_logger
@@ -77,6 +78,26 @@ class SupabaseClient:
             if secret:
                 self._admin_client = create_client(base, secret)
         logger.info("supabase_client_connected", url=self._settings.supabase_url)
+
+    def create_oauth_client(self) -> tuple[Client, SyncMemoryStorage]:
+        """Create an isolated PKCE client for one browser OAuth flow.
+
+        The verifier must not live in the process-wide Supabase client: that
+        client is shared by all users and concurrent OAuth attempts can
+        overwrite its single in-memory verifier.
+        """
+        if not self._settings.supabase_configured:
+            msg = "Supabase is not configured (SUPABASE_URL / API key missing)"
+            raise RuntimeError(msg)
+        api_key = self._settings.supabase_api_key
+        assert api_key is not None
+        storage = SyncMemoryStorage()
+        client = create_client(
+            self._settings.supabase_url.strip(),
+            api_key,
+            options=ClientOptions(storage=storage, flow_type="pkce"),
+        )
+        return client, storage
 
     def disconnect(self) -> None:
         """Drop the client reference (SDK has no explicit close)."""
