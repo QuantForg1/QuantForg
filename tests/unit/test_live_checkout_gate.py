@@ -1,4 +1,4 @@
-"""Real-money checkout stays closed until provider approval and production acceptance."""
+"""Real-money checkout stays closed until provider approval and acceptance."""
 
 from __future__ import annotations
 
@@ -126,7 +126,9 @@ async def test_signed_ipn_requires_payment_id_and_price(monkeypatch) -> None:
         SimpleNamespace(nowpayments_ipn_secret=_Secret())
     )
     payload = {"payment_status": "finished", "order_id": "qf_test"}
-    encoded = json.dumps(sort_object(payload), separators=(",", ":"), ensure_ascii=False)
+    encoded = json.dumps(
+        sort_object(payload), separators=(",", ":"), ensure_ascii=False
+    )
     signature = hmac.new(
         b"test-ipn-secret", encoded.encode(), hashlib.sha512
     ).hexdigest()
