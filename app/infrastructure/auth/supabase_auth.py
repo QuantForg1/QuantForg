@@ -8,7 +8,7 @@ from uuid import UUID
 
 from supabase_auth.constants import STORAGE_KEY
 from supabase_auth.helpers import decode_jwt
-from supabase_auth.types import Session as GoTrueSession
+from supabase_auth.types import CodeExchangeParams, Session as GoTrueSession
 
 from app.application.services.blocking_io_offload import run_auth_io
 from app.domain.exceptions.auth import AuthenticationError
@@ -746,13 +746,12 @@ class SupabaseAuthAdapter:
         def _call() -> AuthSession:
             try:
                 oauth_client, _ = self._supabase.create_oauth_client()
-                response = oauth_client.auth.exchange_code_for_session(
-                    {
-                        "auth_code": code,
-                        "code_verifier": code_verifier,
-                        **({"redirect_to": redirect_to} if redirect_to else {}),
-                    }
-                )
+                params: CodeExchangeParams = {
+                    "auth_code": code,
+                    "code_verifier": code_verifier,
+                    "redirect_to": redirect_to or "",
+                }
+                response = oauth_client.auth.exchange_code_for_session(params)
                 return _session_from_response(response)
             except AuthenticationError:
                 raise

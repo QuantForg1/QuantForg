@@ -1,4 +1,4 @@
-"""Real-money checkout stays closed until provider approval and production acceptance."""
+"""Real-money checkout stays closed until provider approval and acceptance."""
 
 from __future__ import annotations
 
@@ -86,9 +86,7 @@ async def test_invalid_ipn_signature_is_rejected_before_database(monkeypatch) ->
         raise AssertionError("invalid IPN must not reach the database")
 
     monkeypatch.setattr(billing_service, "_uow", unexpected_database_access)
-    service = BillingService(
-        SimpleNamespace(nowpayments_ipn_secret=_Secret())
-    )
+    service = BillingService(SimpleNamespace(nowpayments_ipn_secret=_Secret()))
     with pytest.raises(ValidationError) as exc:
         await service.handle_ipn(
             payload={
@@ -110,6 +108,7 @@ async def test_signed_ipn_requires_payment_id_and_price(monkeypatch) -> None:
     from app.application.services.billing_service import BillingService
     from app.domain.billing.nowpayments import sort_object
     from app.domain.exceptions.base import ValidationError
+
     class _Secret:
         def get_secret_value(self) -> str:
             return "test-ipn-secret"
@@ -122,11 +121,11 @@ async def test_signed_ipn_requires_payment_id_and_price(monkeypatch) -> None:
         raise AssertionError("malformed IPN must not reach the database")
 
     monkeypatch.setattr(billing_service, "_uow", unexpected_database_access)
-    service = BillingService(
-        SimpleNamespace(nowpayments_ipn_secret=_Secret())
-    )
+    service = BillingService(SimpleNamespace(nowpayments_ipn_secret=_Secret()))
     payload = {"payment_status": "finished", "order_id": "qf_test"}
-    encoded = json.dumps(sort_object(payload), separators=(",", ":"), ensure_ascii=False)
+    encoded = json.dumps(
+        sort_object(payload), separators=(",", ":"), ensure_ascii=False
+    )
     signature = hmac.new(
         b"test-ipn-secret", encoded.encode(), hashlib.sha512
     ).hexdigest()
