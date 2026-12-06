@@ -741,7 +741,10 @@ class SupabaseAuthAdapter:
                 if redirect_to:
                     options["redirect_to"] = redirect_to
                 response = self._client().auth.exchange_code_for_session(
-                    {"auth_code": code, **({"options": options} if options else {})}
+                    {
+                        "auth_code": code,
+                        **({"redirect_to": redirect_to} if redirect_to else {}),
+                    }
                 )
                 return _session_from_response(response)
             except AuthenticationError:
