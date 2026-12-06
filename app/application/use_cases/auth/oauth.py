@@ -34,7 +34,11 @@ class StartOAuthUseCase:
             provider=command.provider,
             redirect_to=redirect,
         )
-        return OAuthUrlDTO(provider=result.provider.value, url=result.url)
+        return OAuthUrlDTO(
+            provider=result.provider.value,
+            url=result.url,
+            code_verifier=result.code_verifier,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +51,7 @@ class CompleteOAuthUseCase:
     async def execute(self, command: OAuthCallbackCommand) -> AuthSessionDTO:
         session = await self.auth.exchange_oauth_code(
             code=command.code,
+            code_verifier=command.code_verifier,
             redirect_to=command.redirect_to or self.default_redirect_to,
         )
         identity = session.user
