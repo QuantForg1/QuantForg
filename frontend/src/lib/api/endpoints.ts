@@ -118,10 +118,10 @@ export const authApi = {
     );
   },
   /** Exchange OAuth authorization code for a QuantForg session. */
-  oauthCallback: (code: string, redirect_to?: string) =>
+  oauthCallback: (code: string, redirect_to?: string, flow_id?: string) =>
     apiFetch<AuthSession>("/auth/oauth/callback", {
       method: "POST",
-      body: { code, redirect_to },
+      body: { code, redirect_to, flow_id },
       auth: false,
     }),
 };
