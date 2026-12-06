@@ -24,7 +24,7 @@ async def main() -> None:
             )
         dsn = (
             f"postgresql://postgres.{ref}:{quote(password, safe='')}"
-            f"@aws-0-eu-central-1.pooler.supabase.com:5432/postgres"
+            f"@aws-1-eu-west-1.pooler.supabase.com:5432/postgres"
         )
         os.environ["DATABASE_URL"] = dsn
 
