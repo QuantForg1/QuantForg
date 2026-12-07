@@ -15,8 +15,8 @@ from app.domain.enums.audit import AuditAction, AuditOutcome
 from app.domain.enums.user import UserRole, UserStatus
 from app.domain.exceptions.base import ConflictError
 from app.domain.identity.designated_owner import is_designated_owner_email
-from core.logging import get_logger
 from app.domain.interfaces.auth import AuthUserIdentity
+from core.logging import get_logger
 
 _PRIVILEGED = frozenset({UserRole.OWNER, UserRole.ADMIN})
 logger = get_logger(__name__)
