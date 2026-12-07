@@ -15,9 +15,11 @@ from app.domain.enums.audit import AuditAction, AuditOutcome
 from app.domain.enums.user import UserRole, UserStatus
 from app.domain.exceptions.base import ConflictError
 from app.domain.identity.designated_owner import is_designated_owner_email
+from core.logging import get_logger
 from app.domain.interfaces.auth import AuthUserIdentity
 
 _PRIVILEGED = frozenset({UserRole.OWNER, UserRole.ADMIN})
+logger = get_logger(__name__)
 
 
 async def _privileged_users(repo: Any) -> list[User]:
@@ -95,15 +97,18 @@ async def reconcile_privileged_roles(
         )
         audits = getattr(uow, "audit_logs", None)
         if audits is not None and hasattr(audits, "add"):
-            await audits.add(
-                AuditLog.record(
-                    action=AuditAction.UPDATE,
-                    outcome=AuditOutcome.SUCCESS,
-                    resource_type="user_role",
-                    resource_id=user.id,
-                    actor_user_id=actor_id or user.id,
-                    message=f"privileged role {action}",
-                    metadata={"role_action": action, "role": user.role.value},
+            try:
+                await audits.add(
+                    AuditLog.record(
+                        action=AuditAction.UPDATE,
+                        outcome=AuditOutcome.SUCCESS,
+                        resource_type="user_role",
+                        resource_id=user.id,
+                        actor_user_id=actor_id or user.id,
+                        message=f"privileged role {action}",
+                        metadata={"role_action": action, "role": user.role.value},
+                    )
                 )
-            )
+            except Exception:
+                logger.exception("owner_role_audit_failed")
     return changes
