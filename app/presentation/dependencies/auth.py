@@ -75,17 +75,44 @@ def get_access_token(
     )
 
 
+def _ensure_auth_infrastructure(container: Any) -> Any:
+    """Lazily initialise Supabase identity dependencies before serving auth.
+
+    Railway serves health and core routes before deferred infrastructure boot.
+    Auth must not return HTTP 500 merely because the background startup task
+    has not reached Supabase yet.
+    """
+    if container.supabase is None:
+        if not container.settings.supabase_configured:
+            raise RuntimeError("Supabase Auth is not configured")
+        from app.infrastructure.supabase.client import SupabaseClient
+
+        supabase = SupabaseClient(container.settings)
+        supabase.connect()
+        container.supabase = supabase
+
+    if container.uow_factory is None:
+        from app.infrastructure.persistence.factory import build_persistence_factories
+
+        persistence = build_persistence_factories(
+            container.settings,
+            container.database,
+            supabase=container.supabase,
+        )
+        container.uow_factory = persistence.get("uow_factory")
+
+    if container.uow_factory is None:
+        raise RuntimeError("Identity unit of work is not available")
+    return container
+
+
 def get_uow_factory() -> UnitOfWorkFactory:
-    container = get_container()
-    factory = container.uow_factory
-    if factory is None:
-        msg = "Identity unit of work is not available"
-        raise RuntimeError(msg)
-    return factory  # type: ignore[no-any-return]
+    container = _ensure_auth_infrastructure(get_container())
+    return container.uow_factory  # type: ignore[no-any-return]
 
 
 def get_auth_provider() -> SupabaseAuthAdapter:
-    container = get_container()
+    container = _ensure_auth_infrastructure(get_container())
     return SupabaseAuthAdapter(container.require_supabase())
 
 
