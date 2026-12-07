@@ -104,7 +104,7 @@ class Container:
             self.redis = None
             logger.info("redis_disabled", reason="REDIS_URL not configured")
 
-        if self.settings.supabase_configured:
+        if self.settings.supabase_configured and self.supabase is None:
             try:
                 from app.infrastructure.supabase.client import SupabaseClient
 
