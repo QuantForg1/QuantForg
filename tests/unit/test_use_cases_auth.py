@@ -287,3 +287,46 @@ class TestOAuthAndRBAC:
             await LoginUseCase(auth=provider, uow_factory=factory, audit=audit).execute(
                 LoginCommand(email="bad@quantforg.com", password="wrong-password")
             )
+
+
+@pytest.mark.unit
+class TestAuthSurvivesAuditOutage:
+    class _FailingAudit:
+        async def execute(self, _command) -> None:
+            raise RuntimeError("audit storage unavailable")
+
+    @pytest.mark.asyncio
+    async def test_google_oauth_succeeds_when_audit_storage_fails(self) -> None:
+        factory, provider, _audit = _wire()
+        session = await CompleteOAuthUseCase(
+            auth=provider,
+            uow_factory=factory,
+            audit=self._FailingAudit(),
+            default_redirect_to="https://www.quantforg.com/auth/callback",
+        ).execute(
+            OAuthCallbackCommand(code="oauth:google:oauth.audit-outage@quantforg.com")
+        )
+        assert session.access_token
+        assert session.user.email == "oauth.audit-outage@quantforg.com"
+
+    @pytest.mark.asyncio
+    async def test_email_verification_succeeds_when_audit_storage_fails(self) -> None:
+        factory, provider, audit = _wire(confirm=True)
+        await RegisterWithEmailUseCase(
+            auth=provider, uow_factory=factory, audit=audit
+        ).execute(
+            RegisterEmailCommand(
+                email="verify-audit-outage@quantforg.com",
+                password="securepass1",
+                display_name="Verify Audit Outage",
+            )
+        )
+        session = await VerifyEmailUseCase(
+            auth=provider,
+            uow_factory=factory,
+            audit=self._FailingAudit(),
+        ).execute(
+            VerifyEmailCommand(token_hash="verify:verify-audit-outage@quantforg.com")
+        )
+        assert session.user.status == UserStatus.ACTIVE.value
+        assert session.access_token
