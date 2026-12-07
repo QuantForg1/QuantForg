@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import logging
+from contextlib import suppress
 from dataclasses import dataclass
 
 from app.application.dto.audit import RecordAuditEventCommand
@@ -22,9 +22,6 @@ from app.domain.enums.user import UserStatus
 from app.domain.exceptions.auth import AuthenticationError
 from app.domain.interfaces.auth import AuthProviderPort
 from app.domain.interfaces.unit_of_work import UnitOfWorkFactory
-
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +79,8 @@ class CompleteOAuthUseCase:
             await uow.users.update(user)
             await uow.commit()
 
-        try:
+        # A non-critical audit outage must never invalidate a successful login.
+        with suppress(Exception):
             await self.audit.execute(
                 RecordAuditEventCommand(
                     action=AuditAction.LOGIN,
@@ -96,7 +94,4 @@ class CompleteOAuthUseCase:
                     metadata={"providers": list(identity.providers)},
                 )
             )
-        except Exception:
-            # A non-critical audit outage must never invalidate a successful login.
-            logger.exception("oauth_login_audit_failed")
         return AuthSessionDTO.from_session(session, user)
