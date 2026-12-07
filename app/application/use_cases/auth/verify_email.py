@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from dataclasses import dataclass
 
 from app.application.dto.audit import RecordAuditEventCommand
@@ -66,7 +67,8 @@ class VerifyEmailUseCase:
                 await uow.users.update(user)
             await uow.commit()
 
-        try:
+        # Verification/profile activation must survive an audit-store outage.
+        with suppress(Exception):
             await self.audit.execute(
                 RecordAuditEventCommand(
                     action=AuditAction.ACTIVATE,
@@ -79,7 +81,4 @@ class VerifyEmailUseCase:
                     user_agent=command.user_agent,
                 )
             )
-        except Exception:
-            # Verification/profile activation must survive an audit-store outage.
-            pass
         return AuthSessionDTO.from_session(session, user)
