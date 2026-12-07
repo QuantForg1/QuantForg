@@ -25,6 +25,7 @@ from app.application.use_cases.auth import (
     RefreshSessionUseCase,
     RegisterWithEmailUseCase,
     RequestPasswordResetUseCase,
+    ResendVerificationUseCase,
     StartOAuthUseCase,
     VerifyEmailUseCase,
 )
