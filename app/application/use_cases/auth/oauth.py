@@ -21,6 +21,10 @@ from app.domain.enums.user import UserStatus
 from app.domain.exceptions.auth import AuthenticationError
 from app.domain.interfaces.auth import AuthProviderPort
 from app.domain.interfaces.unit_of_work import UnitOfWorkFactory
+from core.logging import get_logger
+
+
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,17 +82,21 @@ class CompleteOAuthUseCase:
             await uow.users.update(user)
             await uow.commit()
 
-        await self.audit.execute(
-            RecordAuditEventCommand(
-                action=AuditAction.LOGIN,
-                outcome=AuditOutcome.SUCCESS,
-                resource_type="user",
-                resource_id=user.id,
-                actor_user_id=user.id,
-                message="OAuth login",
-                ip_address=command.ip_address,
-                user_agent=command.user_agent,
-                metadata={"providers": list(identity.providers)},
+        try:
+            await self.audit.execute(
+                RecordAuditEventCommand(
+                    action=AuditAction.LOGIN,
+                    outcome=AuditOutcome.SUCCESS,
+                    resource_type="user",
+                    resource_id=user.id,
+                    actor_user_id=user.id,
+                    message="OAuth login",
+                    ip_address=command.ip_address,
+                    user_agent=command.user_agent,
+                    metadata={"providers": list(identity.providers)},
+                )
             )
-        )
+        except Exception:
+            # A non-critical audit outage must never invalidate a successful login.
+            logger.exception("oauth_login_audit_failed")
         return AuthSessionDTO.from_session(session, user)
