@@ -13,6 +13,10 @@ from app.domain.exceptions.auth import AuthenticationError
 from app.domain.exceptions.base import ValidationError
 from app.domain.interfaces.auth import AuthProviderPort
 from app.domain.interfaces.unit_of_work import UnitOfWorkFactory
+from core.logging import get_logger
+
+
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,16 +70,20 @@ class VerifyEmailUseCase:
                 await uow.users.update(user)
             await uow.commit()
 
-        await self.audit.execute(
-            RecordAuditEventCommand(
-                action=AuditAction.ACTIVATE,
-                outcome=AuditOutcome.SUCCESS,
-                resource_type="user",
-                resource_id=user.id,
-                actor_user_id=user.id,
-                message="Email verified",
-                ip_address=command.ip_address,
-                user_agent=command.user_agent,
+        try:
+            await self.audit.execute(
+                RecordAuditEventCommand(
+                    action=AuditAction.ACTIVATE,
+                    outcome=AuditOutcome.SUCCESS,
+                    resource_type="user",
+                    resource_id=user.id,
+                    actor_user_id=user.id,
+                    message="Email verified",
+                    ip_address=command.ip_address,
+                    user_agent=command.user_agent,
+                )
             )
-        )
+        except Exception:
+            # Verification/profile activation must survive an audit-store outage.
+            logger.exception("email_verification_audit_failed")
         return AuthSessionDTO.from_session(session, user)
