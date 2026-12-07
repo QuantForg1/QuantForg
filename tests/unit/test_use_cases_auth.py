@@ -330,3 +330,19 @@ class TestAuthSurvivesAuditOutage:
         )
         assert session.user.status == UserStatus.ACTIVE.value
         assert session.access_token
+
+
+@pytest.mark.unit
+class TestResendVerificationAuditOutage:
+    @pytest.mark.asyncio
+    async def test_resend_verification_succeeds_when_audit_storage_fails(self) -> None:
+        _factory, provider, _audit = _wire(confirm=True)
+
+        class _FailingAudit:
+            async def execute(self, _command) -> None:
+                raise RuntimeError("audit storage unavailable")
+
+        result = await ResendVerificationUseCase(
+            auth=provider, audit=_FailingAudit()
+        ).execute(ResendVerificationCommand(email="resend@quantforg.com"))
+        assert "code has been sent" in result.message.lower()
