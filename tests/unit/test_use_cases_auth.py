@@ -245,7 +245,12 @@ class TestOAuthAndRBAC:
             uow_factory=factory,
             audit=audit,
             default_redirect_to="http://localhost/cb",
-        ).execute(OAuthCallbackCommand(code="oauth:google:oauth.user@quantforg.com"))
+        ).execute(
+            OAuthCallbackCommand(
+                code="oauth:google:oauth.user@quantforg.com",
+                code_verifier=url.code_verifier,
+            )
+        )
         assert session.user.role == UserRole.TRADER.value
         assert session.user.status == UserStatus.ACTIVE.value
 
@@ -306,7 +311,10 @@ class TestAuthSurvivesAuditOutage:
             audit=self._FailingAudit(),
             default_redirect_to="https://www.quantforg.com/auth/callback",
         ).execute(
-            OAuthCallbackCommand(code="oauth:google:oauth.audit-outage@quantforg.com")
+            OAuthCallbackCommand(
+                code="oauth:google:oauth.audit-outage@quantforg.com",
+                code_verifier="test-code-verifier-" + ("x" * 32),
+            )
         )
         assert session.access_token
         assert session.user.email == "oauth.audit-outage@quantforg.com"
