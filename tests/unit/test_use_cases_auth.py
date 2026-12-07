@@ -14,6 +14,7 @@ from app.application.dto.auth import (
     RefreshSessionCommand,
     RegisterEmailCommand,
     RequestPasswordResetCommand,
+    ResendVerificationCommand,
     VerifyEmailCommand,
 )
 from app.application.use_cases.auth import (
