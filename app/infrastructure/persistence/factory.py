@@ -111,13 +111,27 @@ def build_persistence_factories(
             "ops_uow_factory": PostgresOpsUnitOfWorkFactory(database),
             "uow_factory": None,
         }
-        # Identity (public.users + audit_logs) uses the same direct Postgres
-        # session as the rest of the platform. PostgREST is an extra egress
-        # hop and is not required for role/authorization when DATABASE_URL
-        # is healthy. GoTrue (sign-in / JWT) remains the IdP.
-        factories["uow_factory"] = factories["platform_uow_factory"]
+        # Keep identity/profile persistence independent from the platform's
+        # SQLAlchemy pool. Supabase Auth already owns the identity, and the
+        # dedicated PostgREST adapter writes only public.users/audit_logs
+        # with the server-side service-role client. Other platform domains
+        # continue using their existing durable Postgres factories.
+        service_key = getattr(settings, "supabase_service_role_key", None)
+        service_key_present = False
+        if service_key is not None:
+            service_key_present = bool(service_key.get_secret_value().strip())
+        if (
+            supabase is not None
+            and bool(getattr(settings, "supabase_configured", False))
+            and service_key_present
+        ):
+            factories["uow_factory"] = SupabaseIdentityUnitOfWorkFactory(
+                supabase=supabase
+            )
+        else:
+            factories["uow_factory"] = factories["platform_uow_factory"]
 
-    # PostgREST identity is last-resort only: no durable Postgres session.
+    # Last-resort identity persistence when durable Postgres is unavailable.
     if (
         factories.get("uow_factory") is None
         and supabase is not None

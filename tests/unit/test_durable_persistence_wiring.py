@@ -111,7 +111,7 @@ def test_non_testing_durable_true_selects_postgres() -> None:
 
 
 @pytest.mark.trading_core
-def test_identity_uow_prefers_postgres_over_postgrest() -> None:
+def test_identity_uow_uses_service_role_postgrest_when_available() -> None:
     from app.infrastructure.persistence.factory import build_persistence_factories
     from app.infrastructure.persistence.postgres_platform import (
         PostgresPlatformUnitOfWorkFactory,
@@ -124,8 +124,30 @@ def test_identity_uow_prefers_postgres_over_postgrest() -> None:
         app_env=AppEnvironment.DEVELOPMENT,
         durable_persistence=True,
         supabase_url="https://example.supabase.co",
+        supabase_publishable_key="sb_publishable_test",
+        supabase_service_role_key="service-role-test",
+        _env_file=None,
+    )
+    factories = build_persistence_factories(settings, MagicMock(), supabase=MagicMock())
+    assert isinstance(factories["uow_factory"], SupabaseIdentityUnitOfWorkFactory)
+    assert isinstance(
+        factories["platform_uow_factory"], PostgresPlatformUnitOfWorkFactory
+    )
+
+
+@pytest.mark.trading_core
+def test_identity_uow_keeps_postgres_when_service_role_missing() -> None:
+    from app.infrastructure.persistence.factory import build_persistence_factories
+    from app.infrastructure.persistence.postgres_platform import (
+        PostgresPlatformUnitOfWorkFactory,
+    )
+
+    settings = Settings(
+        app_env=AppEnvironment.DEVELOPMENT,
+        durable_persistence=True,
+        supabase_url="https://example.supabase.co",
+        supabase_publishable_key="sb_publishable_test",
         _env_file=None,
     )
     factories = build_persistence_factories(settings, MagicMock(), supabase=MagicMock())
     assert isinstance(factories["uow_factory"], PostgresPlatformUnitOfWorkFactory)
-    assert not isinstance(factories["uow_factory"], SupabaseIdentityUnitOfWorkFactory)
