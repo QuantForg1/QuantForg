@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from app.application.dto.audit import RecordAuditEventCommand
@@ -21,10 +22,9 @@ from app.domain.enums.user import UserStatus
 from app.domain.exceptions.auth import AuthenticationError
 from app.domain.interfaces.auth import AuthProviderPort
 from app.domain.interfaces.unit_of_work import UnitOfWorkFactory
-from core.logging import get_logger
 
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
