@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 
 from app.application.dto.audit import RecordAuditEventCommand
@@ -14,9 +13,6 @@ from app.domain.exceptions.auth import AuthenticationError
 from app.domain.exceptions.base import ValidationError
 from app.domain.interfaces.auth import AuthProviderPort
 from app.domain.interfaces.unit_of_work import UnitOfWorkFactory
-
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,5 +81,5 @@ class VerifyEmailUseCase:
             )
         except Exception:
             # Verification/profile activation must survive an audit-store outage.
-            logger.exception("email_verification_audit_failed")
+            pass
         return AuthSessionDTO.from_session(session, user)
