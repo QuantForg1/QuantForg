@@ -699,7 +699,15 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                 ),
             )
             runtime = getattr(container, "ite_runtime", None)
-            if runtime is not None:
+            # Owner pause switch: QF_BACKGROUND_PAUSED=true keeps the API, AI
+            # assistant and payments up but starts no robot/research/shadow loops
+            # (they drive most Supabase + Railway usage). Remove it to resume.
+            background_paused = str(
+                os.environ.get("QF_BACKGROUND_PAUSED") or ""
+            ).strip().lower() in {"1", "true", "yes", "on"}
+            if background_paused:
+                logger.warning("background_loops_paused", reason="QF_BACKGROUND_PAUSED")
+            if runtime is not None and not background_paused:
 
                 async def _ite_watchdog() -> None:
                     """Restart ITE loop if it exits or hangs (never leave AUTO dead)."""
@@ -837,25 +845,26 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                         logger.exception("operator_watch_start_failed")
             # Research analysis worker — distinct from live-trading robot.
             # Refreshes market-universe research snapshot only; never OMS.
-            try:
-                from app.application.services.research_analysis_worker import (
-                    research_analysis_loop,
-                )
+            if not background_paused:
+                try:
+                    from app.application.services.research_analysis_worker import (
+                        research_analysis_loop,
+                    )
 
-                research_task = asyncio.create_task(
-                    research_analysis_loop(),
-                    name="research-analysis-worker",
-                )
-                logger.info(
-                    "research_analysis_worker_task_started",
-                    authorizes_trade=False,
-                    second_scanner=False,
-                )
-            except Exception:
-                logger.exception("research_analysis_worker_start_failed")
+                    research_task = asyncio.create_task(
+                        research_analysis_loop(),
+                        name="research-analysis-worker",
+                    )
+                    logger.info(
+                        "research_analysis_worker_task_started",
+                        authorizes_trade=False,
+                        second_scanner=False,
+                    )
+                except Exception:
+                    logger.exception("research_analysis_worker_start_failed")
             # Shadow Signal Evaluator: hypothetical outcomes of every recorded
             # signal (accepted and blocked). Read-only; never touches LIVE.
-            if not settings.is_testing:
+            if not settings.is_testing and not background_paused:
                 try:
                     from app.application.services.shadow_signals import (
                         shadow_evaluation_loop,
