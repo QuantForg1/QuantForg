@@ -30,6 +30,7 @@ from app.domain.billing.plans import (
     plans_public,
 )
 from app.domain.exceptions.base import (
+    DomainError,
     NotFoundError,
     ServiceUnavailableError,
     ValidationError,
@@ -112,6 +113,16 @@ def billing_provider_status(settings: Settings) -> dict[str, Any]:
         # Internal processor id for operators/logs — UI must not render this label.
         "processor": "nowpayments" if configured else None,
     }
+
+
+class CheckoutStepError(RuntimeError):
+    """Unexpected checkout failure, tagged with the step that failed."""
+
+    def __init__(self, step: str, exc: BaseException) -> None:
+        super().__init__(f"{step}: {type(exc).__name__}: {str(exc)[:240]}")
+        self.step = step
+        self.error_type = type(exc).__name__
+        self.error = str(exc)[:240]
 
 
 class BillingService:
@@ -571,6 +582,31 @@ class BillingService:
         success_url: str | None = None,
         cancel_url: str | None = None,
     ) -> dict[str, Any]:
+        steps: list[str] = ["start"]
+        try:
+            return await self._create_checkout(
+                steps,
+                user_id=user_id,
+                plan_id=plan_id,
+                pay_currency=pay_currency,
+                success_url=success_url,
+                cancel_url=cancel_url,
+            )
+        except DomainError:
+            raise
+        except Exception as exc:
+            raise CheckoutStepError(steps[-1], exc) from exc
+
+    async def _create_checkout(
+        self,
+        steps: list[str],
+        *,
+        user_id: UUID,
+        plan_id: str,
+        pay_currency: str | None = None,
+        success_url: str | None = None,
+        cancel_url: str | None = None,
+    ) -> dict[str, Any]:
         plan = get_plan(plan_id)
         if plan is None:
             raise ValidationError(
@@ -578,6 +614,7 @@ class BillingService:
                 code="UNKNOWN_PLAN",
                 details={"plan_id": plan_id},
             )
+        steps.append("provider_config")
         client = self._client()
         app_url = (self.settings.public_app_url or "https://www.quantforg.com").rstrip(
             "/"
@@ -589,9 +626,11 @@ class BillingService:
         success = success_url or f"{app_url}/billing/return?status=return"
         cancel = cancel_url or f"{app_url}/billing/return?status=cancel"
 
+        steps.append("db_connect")
         uow = await _uow()
         try:
             session = uow._require_session()
+            steps.append("find_pending_invoice")
             # Idempotent reuse of a fresh pending invoice for the same plan.
             existing = (
                 (
@@ -627,6 +666,7 @@ class BillingService:
                     "mode": "live",
                 }
 
+            steps.append("create_order")
             code = _order_code()
             invoice_number = (
                 f"INV-{datetime.now(UTC).strftime('%Y%m%d')}-"
@@ -666,6 +706,7 @@ class BillingService:
             except Exception:
                 await session.rollback()
 
+            steps.append("create_invoice")
             body: dict[str, Any] = {
                 "price_amount": float(plan.amount_usd),
                 "price_currency": "usd",
@@ -705,6 +746,7 @@ class BillingService:
                     details={"error": str(exc)},
                 ) from exc
 
+            steps.append("save_invoice")
             invoice_id = str(invoice.get("id") or invoice.get("invoice_id") or "")
             invoice_url = str(invoice.get("invoice_url") or "")
             if not invoice_url:

@@ -94,7 +94,9 @@ function CheckoutInner() {
         else if (e.code === "CRYPTO_INVOICE_FAILED" || e.code === "NOWPAYMENTS_INVOICE_FAILED")
           msg = "Unable to create a Crypto Payment invoice. Please retry in a moment.";
         else if (e.code === "CHECKOUT_TEMPORARILY_UNAVAILABLE" || e.status === 500)
-          msg = "We couldn't open the payment page just now. Please press Continue again in a minute.";
+          msg = e.message && e.message.includes("owner diagnostics")
+            ? e.message
+            : "We couldn't open the payment page just now. Please press Continue again in a minute.";
         else if (e.code === "NOWPAYMENTS_NOT_CONFIGURED" || e.status === 503)
           msg = "Crypto Payment is not available right now. Please try again later.";
         else if (e.status === 401) msg = "Your session expired. Sign in again to continue checkout.";

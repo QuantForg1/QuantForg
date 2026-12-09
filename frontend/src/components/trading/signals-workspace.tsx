@@ -9,6 +9,8 @@ import { mt5Api, signalCenterApi } from "@/lib/api/endpoints";
 import { asRecord, num } from "@/lib/desk";
 import { cn } from "@/lib/utils";
 import { SignalsLockedView } from "@/components/billing/feature-locked";
+import { PageHeader } from "@/components/layout/page-header";
+import { DeskSkeleton } from "@/components/desk/primitives";
 import { isSubscriptionRequiredError } from "@/lib/billing/feature-access";
 import { isGoldSymbol, TRADING_SYMBOL } from "@/lib/trading/gold-only";
 import {
@@ -108,6 +110,15 @@ export function SignalsWorkspace() {
 
   if (isSubscriptionRequiredError(signalsQ.error)) {
     return <SignalsLockedView />;
+  }
+  // Until the server has answered, show nothing that could flash before a lock.
+  if (signalsQ.isLoading && !signalsQ.data) {
+    return (
+      <div className="qf-desk min-w-0 space-y-5">
+        <PageHeader eyebrow="Research" title="Signals" description="Checking your plan…" />
+        <DeskSkeleton />
+      </div>
+    );
   }
 
   return (
