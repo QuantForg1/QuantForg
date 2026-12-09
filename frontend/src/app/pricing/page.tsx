@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PlanPrice } from "@/components/billing/plan-price";
 import Link from "next/link";
 import { Check, Shield } from "lucide-react";
 import { BrandMark } from "@/components/brand/brand-logo";
@@ -13,7 +14,6 @@ import {
   ANNUAL_BILLING_SUPPORTED,
   BILLING_PLANS,
   BILLING_PROVIDER,
-  formatUsd,
   PAYMENT_METHOD_LABEL,
   PLAN_COMPARISON_ROWS,
   UNPAID_ACCESS,
@@ -101,11 +101,8 @@ export default function PricingPage() {
                 <p className="mt-2 min-h-[3.2rem] text-sm leading-relaxed text-[var(--fg-muted)]">
                   {plan.positioning}
                 </p>
-                <p className="mt-5 flex items-baseline gap-1">
-                  <span className="qf-num-lg text-4xl font-semibold">
-                    {formatUsd(plan.monthlyPriceUsd)}
-                  </span>
-                  <span className="text-sm text-[var(--fg-subtle)]">/ month</span>
+                <p className="mt-5">
+                  <PlanPrice plan={plan} />
                 </p>
                 <p className="mt-1 text-xs text-[var(--fg-subtle)]">
                   Monthly USD price · paid via {PAYMENT_METHOD_LABEL}

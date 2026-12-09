@@ -547,9 +547,7 @@ export function BrokerConfigWorkspace() {
     staleTime: 15_000,
   });
   const planRequired =
-    !planQ.isLoading &&
-    !planQ.isError &&
-    asRecord(asRecord(planQ.data).robot_access).allowed !== true;
+    !planQ.isLoading && asRecord(asRecord(planQ.data).robot_access).allowed !== true;
   /** Customers without a plan never see broker, gateway or terminal status. */
   const hideInternals = planRequired;
   const subscribeCardRef = useRef<HTMLDivElement | null>(null);
@@ -962,6 +960,10 @@ export function BrokerConfigWorkspace() {
     connectMut.isPending || disconnectMut.isPending || saveMut.isPending;
 
   const onConnect = () => {
+    if (planQ.isLoading) {
+      toast.message("Checking your plan…", { description: "Try again in a moment." });
+      return;
+    }
     if (hideInternals) {
       toast.message("Subscription required", {
         description: "Subscribe to connect your broker and activate the robot.",

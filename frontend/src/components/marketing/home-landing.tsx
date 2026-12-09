@@ -679,6 +679,11 @@ export function HomeLanding() {
                   <h3>{plan.name}</h3>
                   <p>{plan.positioning}</p>
                   <p className={styles.priceAmount}>
+                    {plan.listPriceUsd ? (
+                      <s className="mr-2 text-[0.55em] font-medium opacity-60 decoration-[#f25c05] decoration-2">
+                        {formatUsd(plan.listPriceUsd)}
+                      </s>
+                    ) : null}
                     <strong>{formatUsd(plan.monthlyPriceUsd)}</strong>
                     <span>/ month</span>
                   </p>

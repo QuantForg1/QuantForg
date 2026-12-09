@@ -14,9 +14,10 @@ export function usePlanAccess(): { loading: boolean; planRequired: boolean } {
   const q = useQuery({
     queryKey: ["billing-me"],
     queryFn: () => billingApi.me(),
-    retry: 1,
+    retry: 2,
     staleTime: 15_000,
   });
   const allowed = asRecord(asRecord(q.data).robot_access).allowed === true;
-  return { loading: q.isLoading, planRequired: !q.isLoading && !q.isError && !allowed };
+  // Unknown counts as no plan: robot and broker status show only with a confirmed plan.
+  return { loading: q.isLoading, planRequired: !q.isLoading && !allowed };
 }

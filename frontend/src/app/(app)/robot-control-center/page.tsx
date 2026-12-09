@@ -181,6 +181,8 @@ export default function RobotControlCenterPage() {
   const plan = usePlanAccess();
   /** No plan: customers see one subscribe card, never broker or terminal status. */
   const locked = plan.planRequired || subscriptionInactive;
+  /** While the plan is still being checked, show no robot or broker status either. */
+  const concealed = locked || plan.loading;
 
   const primary = accounts[0] ?? null;
   const primaryStatus = asRecord(primary?.status);
@@ -255,10 +257,12 @@ export default function RobotControlCenterPage() {
           <span className="mt-1 h-6 w-1 shrink-0 rounded-full bg-[var(--accent)]" aria-hidden />
           <div className="min-w-0">
             <h1 className="text-base font-semibold tracking-tight text-[var(--fg)] sm:text-lg">
-              Monitor your robot, broker connection, and risk settings
+              {locked ? "Your robot and risk settings" : "Monitor your robot, broker connection, and risk settings"}
             </h1>
             <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[var(--fg-muted)] sm:text-sm">
-              Status comes from the server for each broker account. Controls never close open positions.
+              {locked
+                ? "Set your risk limits now. Subscribe to activate the robot on your account."
+                : "Status comes from the server for each broker account. Controls never close open positions."}
             </p>
           </div>
         </div>
@@ -287,7 +291,7 @@ export default function RobotControlCenterPage() {
         </div>
       ) : null}
       <PageMotion className="space-y-4">
-        {locked ? null : (
+        {concealed ? null : (
         <section
           aria-label="Robot operating summary"
           className="grid grid-cols-2 items-stretch gap-2 sm:gap-3 xl:grid-cols-4"
@@ -317,7 +321,7 @@ export default function RobotControlCenterPage() {
           })}
         </section>
         )}
-        {evidence === "unavailable" && !locked ? (
+        {evidence === "unavailable" && !concealed ? (
           <div
             role="status"
             className="flex items-start gap-2 rounded-[var(--radius-os)] border border-[var(--warning)] bg-[var(--warning-soft)] px-3 py-2 text-xs text-[var(--fg)]"
@@ -331,7 +335,8 @@ export default function RobotControlCenterPage() {
           </div>
         ) : null}
 
-        <div className="grid items-stretch gap-4 lg:grid-cols-2">
+        <div className={concealed ? "grid items-stretch gap-4" : "grid items-stretch gap-4 lg:grid-cols-2"}>
+          {concealed ? null : (
           <section
             className="qf-overview-panel qf-overview-enter order-1 flex min-w-0 flex-col self-stretch overflow-hidden lg:order-2"
             style={{ animationDelay: "80ms" }}
@@ -351,15 +356,15 @@ export default function RobotControlCenterPage() {
                   <Skeleton className="h-20 w-full" />
                   <Skeleton className="h-28 w-full" />
                 </div>
-              ) : accountsQ.isError && locked ? (
+              ) : accountsQ.isError && concealed ? (
                 <p className="text-sm text-[var(--fg-muted)]">
                   Subscribe to activate the robot on your account.
                 </p>
               ) : accountsQ.isError ? (
                 <div className="space-y-2 text-xs">
-                  <p className="text-[var(--danger)]">
-                    Robot state could not be loaded ({errorText(accountsQ.error)}).
-                    New entries stay blocked until it can be read.
+                  <p className="text-[var(--fg-muted)]">
+                    Your robot status is refreshing. No new trades open until it is
+                    confirmed.
                   </p>
                   <Button size="sm" variant="secondary" onClick={() => void accountsQ.refetch()}>
                     Retry
@@ -444,7 +449,7 @@ export default function RobotControlCenterPage() {
                             {str(status.label, "Status not confirmed")}
                           </Badge>
                         </div>
-                        {locked ? (
+                        {concealed ? (
                           <p className="mt-4 text-sm text-[var(--fg-muted)]">
                             Your broker account is saved. Subscribe to activate the robot on
                             this account.
@@ -470,7 +475,7 @@ export default function RobotControlCenterPage() {
                           })}
                         </div>
                         )}
-                        {str(conn.detail, "") && !locked ? (
+                        {str(conn.detail, "") && !concealed ? (
                           <p className="mt-2 text-xs text-[var(--warning)]">{str(conn.detail, "")}</p>
                         ) : null}
                         <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -508,9 +513,10 @@ export default function RobotControlCenterPage() {
               )}
             </div>
           </section>
+          )}
           <RiskSettingsCard />
         </div>
-        {locked ? null : <PositionsCard />}
+        {concealed ? null : <PositionsCard />}
       </PageMotion>
 
       <Dialog open={subscribeOpen} onOpenChange={setSubscribeOpen}>
@@ -808,9 +814,12 @@ function RiskSettingsCard() {
         {q.isLoading ? (
           <Skeleton className="h-24 w-full" />
         ) : q.isError ? (
-          <p className="text-xs text-[var(--danger)]">
-            Risk settings could not be loaded.
-          </p>
+          <div className="flex flex-col items-start gap-2 text-sm text-[var(--fg-muted)]">
+            <p>Your risk settings are being prepared. Try again in a moment.</p>
+            <Button type="button" size="sm" variant="secondary" onClick={() => void q.refetch()}>
+              Try again
+            </Button>
+          </div>
         ) : (
           <form
             className="flex flex-1 flex-col gap-1"

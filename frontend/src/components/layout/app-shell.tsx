@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { CommandPalette } from "@/components/layout/command-palette";
-import { isCustomerRoute, isPrivilegedRole } from "@/lib/navigation/customer-routes";
+import { isCustomerRoute } from "@/lib/navigation/customer-routes";
 import { MobileTabBar } from "@/components/layout/mobile-tab-bar";
 import { useAuth } from "@/providers/auth-provider";
 import { BrandMark } from "@/components/brand/brand-logo";
@@ -123,8 +123,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     !loading &&
     isAuthenticated &&
     !adminPortal &&
-    !isPrivilegedRole(user?.role) &&
+    !canAccessIteOps(user) &&
     !isCustomerRoute(pathname || "/");
+  // Admin portal: only the designated owner account (server enforces it too).
+  const adminDenied = !loading && isAuthenticated && adminPortal && !canAccessIteOps(user);
+  useEffect(() => {
+    if (adminDenied) router.replace("/dashboard");
+  }, [adminDenied, router]);
   useEffect(() => {
     if (customerBlocked) router.replace("/dashboard");
   }, [customerBlocked, router]);
@@ -191,6 +196,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   if (adminPortal) {
+    if (adminDenied) return null;
     return <AdminShell>{children}</AdminShell>;
   }
 

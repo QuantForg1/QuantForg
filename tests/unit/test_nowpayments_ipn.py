@@ -28,7 +28,7 @@ def test_plans_catalog() -> None:
     assert len(plans) == 3
     assert get_plan("premium") is not None
     assert get_plan("premium").license_tier == "enterprise"
-    assert float(get_plan("starter").amount_usd) == 199.0
+    assert float(get_plan("starter").amount_usd) == 99.0
 
 
 @pytest.mark.unit

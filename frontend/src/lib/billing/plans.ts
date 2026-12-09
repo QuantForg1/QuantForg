@@ -16,6 +16,8 @@ export type BillingPlan = {
   licenseTier: "starter" | "professional" | "enterprise";
   name: string;
   monthlyPriceUsd: number;
+  /** Previous monthly price, shown struck through as the launch discount. */
+  listPriceUsd?: number;
   positioning: string;
   highlighted?: boolean;
   entitlements: string[];
@@ -132,7 +134,8 @@ export const BILLING_PLANS: BillingPlan[] = [
     id: "starter",
     licenseTier: "starter",
     name: "Starter",
-    monthlyPriceUsd: 199,
+    monthlyPriceUsd: 99,
+    listPriceUsd: 199,
     positioning: "For individual traders starting with automated trading.",
     ctaLabel: "Choose Starter",
     entitlements: [
@@ -151,7 +154,8 @@ export const BILLING_PLANS: BillingPlan[] = [
     id: "professional",
     licenseTier: "professional",
     name: "Professional",
-    monthlyPriceUsd: 399,
+    monthlyPriceUsd: 199,
+    listPriceUsd: 399,
     positioning: "For active traders who need expanded trading intelligence.",
     highlighted: true,
     ctaLabel: "Choose Professional",
@@ -168,7 +172,8 @@ export const BILLING_PLANS: BillingPlan[] = [
     id: "premium",
     licenseTier: "enterprise",
     name: "Premium",
-    monthlyPriceUsd: 799,
+    monthlyPriceUsd: 399,
+    listPriceUsd: 799,
     positioning: "For advanced operators who want every eligible tool.",
     ctaLabel: "Choose Premium",
     entitlements: [
@@ -211,3 +216,9 @@ export function formatBillingDate(iso: string | null | undefined): string {
 
 /** Annual billing is not offered until a recurring provider supports it. */
 export const ANNUAL_BILLING_SUPPORTED = false;
+
+/** Percentage saved versus the struck-through price, e.g. 50. */
+export function discountPercent(plan: Pick<BillingPlan, "monthlyPriceUsd" | "listPriceUsd">): number {
+  if (!plan.listPriceUsd || plan.listPriceUsd <= plan.monthlyPriceUsd) return 0;
+  return Math.round((1 - plan.monthlyPriceUsd / plan.listPriceUsd) * 100);
+}
