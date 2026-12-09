@@ -14,6 +14,8 @@ class BillingPlan:
     amount_usd: Decimal
     positioning: str
     entitlements: tuple[str, ...]
+    # Previous price, shown struck through next to the discounted price.
+    list_price_usd: Decimal | None = None
 
 
 BILLING_PLANS: dict[str, BillingPlan] = {
@@ -21,7 +23,8 @@ BILLING_PLANS: dict[str, BillingPlan] = {
         plan_id="starter",
         license_tier="starter",
         name="Starter",
-        amount_usd=Decimal("199.00"),
+        amount_usd=Decimal("99.00"),
+        list_price_usd=Decimal("199.00"),
         positioning="For individual traders starting with automated trading.",
         entitlements=(
             "QuantForg dashboard",
@@ -39,7 +42,8 @@ BILLING_PLANS: dict[str, BillingPlan] = {
         plan_id="professional",
         license_tier="professional",
         name="Professional",
-        amount_usd=Decimal("399.00"),
+        amount_usd=Decimal("199.00"),
+        list_price_usd=Decimal("399.00"),
         positioning="For active traders who need expanded trading intelligence.",
         entitlements=(
             "Everything in Starter",
@@ -54,7 +58,8 @@ BILLING_PLANS: dict[str, BillingPlan] = {
         plan_id="premium",
         license_tier="enterprise",
         name="Premium",
-        amount_usd=Decimal("799.00"),
+        amount_usd=Decimal("399.00"),
+        list_price_usd=Decimal("799.00"),
         positioning="For advanced operators who want every eligible tool.",
         entitlements=(
             "Everything in Professional",
@@ -179,6 +184,9 @@ def plans_public() -> list[dict[str, object]]:
             "license_tier": p.license_tier,
             "name": p.name,
             "monthly_price_usd": float(p.amount_usd),
+            "list_price_usd": (
+                float(p.list_price_usd) if p.list_price_usd is not None else None
+            ),
             "positioning": p.positioning,
             "entitlements": list(p.entitlements),
         }

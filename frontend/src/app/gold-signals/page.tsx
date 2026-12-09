@@ -1,10 +1,11 @@
 "use client";
 
 import Image from "next/image";
+import { PlanPrice } from "@/components/billing/plan-price";
 import Link from "next/link";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
-import { BILLING_PLANS, formatUsd } from "@/lib/billing/plans";
+import { BILLING_PLANS } from "@/lib/billing/plans";
 
 const TELEGRAM_URL = "https://t.me/QuantForgSignals";
 const JIMVIO_URL = "https://www.jimvio.com/communities/quantforg/spaces/quantforg-signals-mtiyh5zc";
@@ -99,9 +100,8 @@ export default function GoldSignalsPage() {
                 }`}
               >
                 <h3 className="font-semibold">{plan.name}</h3>
-                <p className="mt-2 text-2xl font-semibold tabular-nums">
-                  {formatUsd(plan.monthlyPriceUsd)}
-                  <span className="text-sm font-normal text-[var(--fg-muted)]"> / month</span>
+                <p className="mt-2">
+                  <PlanPrice plan={plan} />
                 </p>
                 <p className="mt-2 text-sm text-[var(--fg-muted)]">{plan.positioning}</p>
                 <Link

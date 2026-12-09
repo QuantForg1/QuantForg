@@ -135,7 +135,7 @@ const nextConfig: NextConfig = {
   async rewrites() {
     const railwayOrigin =
       process.env.QUANTFORG_RAILWAY_ORIGIN?.replace(/\/$/, "") ||
-      "https://quantforg-production.up.railway.app";
+      "https://quantforg-production-a5773849.up.railway.app";
     return [
       {
         source: "/qf-api/:path*",

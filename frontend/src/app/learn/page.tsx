@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
+import { PlanPrice } from "@/components/billing/plan-price";
 import Link from "next/link";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
 import { LEARN_PAGES, LEARN_UPDATED, learnPath } from "@/lib/marketing/learn-catalog";
 import {
   BILLING_PLANS,
-  formatUsd,
   FREE_TRIAL_AVAILABLE,
   PAYMENT_METHOD_LABEL,
 } from "@/lib/billing/plans";
@@ -70,7 +70,7 @@ export default function LearnIndexPage() {
             {BILLING_PLANS.map((plan) => (
               <li key={plan.id} className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
                 <span className="font-medium text-[var(--fg)]">{plan.name}</span>
-                <span className="text-[var(--fg-muted)]">{formatUsd(plan.monthlyPriceUsd)} / month</span>
+                <PlanPrice plan={plan} size="sm" />
               </li>
             ))}
           </ul>

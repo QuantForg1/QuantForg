@@ -150,15 +150,32 @@ async def billing_checkout(
         raise
     except Exception as exc:
         # Never a bare 500 at checkout: log the cause, give the customer a retry.
+        step = getattr(exc, "step", "unknown")
+        error_type = getattr(exc, "error_type", type(exc).__name__)
+        error_text = getattr(exc, "error", str(exc)[:240])
         logger.exception(
             "billing_checkout_unexpected_error",
             user_id=str(user.id),
             plan_id=body.plan_id,
-            error_type=type(exc).__name__,
+            step=step,
+            error_type=error_type,
         )
+        privileged = str(getattr(user, "role", "")).lower().endswith(("owner", "admin"))
+        message = "Checkout could not be opened. Please try again in a minute."
+        if privileged:
+            # Owner/admin only: the failing step, so production issues are fixable.
+            message = (
+                f"{message} [owner diagnostics: step={step}, "
+                f"{error_type}: {error_text}]"
+            )
         raise ServiceUnavailableError(
-            "Checkout could not be opened. Please try again in a minute.",
+            message,
             code="CHECKOUT_TEMPORARILY_UNAVAILABLE",
+            details=(
+                {"step": step}
+                if not privileged
+                else {"step": step, "error_type": error_type}
+            ),
         ) from exc
 
 

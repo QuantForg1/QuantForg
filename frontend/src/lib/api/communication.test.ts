@@ -39,7 +39,7 @@ const CANONICAL = "XAUUSD_i";
 {
   assert.equal(isValidApiBaseUrl(PRODUCTION_API_BASE_URL), true);
   assert.equal(
-    normalizeApiBaseUrl("https://quantforg-production.up.railway.app"),
+    normalizeApiBaseUrl("https://quantforg-production-a5773849.up.railway.app"),
     PRODUCTION_API_BASE_URL,
   );
   assert.equal(isValidApiBaseUrl(""), false);

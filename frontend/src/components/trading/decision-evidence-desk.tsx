@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Scale } from "lucide-react";
 import { SignalsLockedView } from "@/components/billing/feature-locked";
+import { PageHeader } from "@/components/layout/page-header";
 import { DeskSkeleton } from "@/components/desk/primitives";
 import { decisionEvidenceApi } from "@/lib/api/endpoints";
 import { isSubscriptionRequiredError } from "@/lib/billing/feature-access";
@@ -108,6 +109,14 @@ export function DecisionEvidenceDesk() {
 
   if (isSubscriptionRequiredError(reportQ.error) || isSubscriptionRequiredError(historyQ.error)) {
     return <SignalsLockedView />;
+  }
+  if (reportQ.isLoading && !reportQ.data) {
+    return (
+      <div className="qf-desk min-w-0 space-y-5">
+        <PageHeader eyebrow="Intelligence" title="Decision evidence" description="Checking your plan…" />
+        <DeskSkeleton />
+      </div>
+    );
   }
 
   const live = asRecord(reportQ.data);
