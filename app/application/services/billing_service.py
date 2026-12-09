@@ -619,9 +619,14 @@ class BillingService:
         app_url = (self.settings.public_app_url or "https://www.quantforg.com").rstrip(
             "/"
         )
-        api_public = (self.settings.public_api_url or "").rstrip(
-            "/"
-        ) or "https://quantforg-production.up.railway.app/api/v1"
+        railway_domain = str(
+            getattr(self.settings, "railway_public_domain", "") or ""
+        ).strip()
+        api_public = (
+            (self.settings.public_api_url or "").rstrip("/")
+            or (f"https://{railway_domain}/api/v1" if railway_domain else "")
+            or "https://quantforg-production-a5773849.up.railway.app/api/v1"
+        )
         ipn_url = f"{api_public}/billing/ipn/nowpayments"
         success = success_url or f"{app_url}/billing/return?status=return"
         cancel = cancel_url or f"{app_url}/billing/return?status=cancel"

@@ -3,7 +3,7 @@
  */
 
 export const PRODUCTION_API_ORIGIN =
-  "https://quantforg-production.up.railway.app";
+  "https://quantforg-production-a5773849.up.railway.app";
 export const PRODUCTION_API_BASE_URL = `${PRODUCTION_API_ORIGIN}/api/v1`;
 
 export function normalizeApiBaseUrl(raw: string): string {
