@@ -551,7 +551,7 @@ export function BrokerConfigWorkspace() {
     !planQ.isError &&
     asRecord(asRecord(planQ.data).robot_access).allowed !== true;
   /** Customers without a plan never see broker, gateway or terminal status. */
-  const hideInternals = planRequired && !isOperator;
+  const hideInternals = planRequired;
   const subscribeCardRef = useRef<HTMLDivElement | null>(null);
   const queuedRef = useRef(false);
   useEffect(() => {
@@ -1299,77 +1299,13 @@ export function BrokerConfigWorkspace() {
           <p className="mt-2 max-w-lg text-sm text-[var(--fg-muted)]">
             {hideInternals
               ? "One active MetaTrader 5 account per user. Choose your broker and server, then subscribe to activate the robot."
-              : "One active MetaTrader 5 account per user. Connection figures below come from the session and gateway health checks."}
+              : "One active MetaTrader 5 account per user. Choose your broker and server, then sign in with your MT5 login."}
           </p>
         </header>
 
         {hideInternals ? (
           <SubscribeRequiredCard ref={subscribeCardRef} title={subscribeTitle} className="mb-6" />
-        ) : (
-        <section
-          aria-label="Connection health"
-          className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4"
-        >
-          {(
-            [
-              [
-                "Gateway",
-                healthQ.isError
-                  ? "Unavailable"
-                  : healthQ.isLoading
-                    ? "Checking"
-                    : gatewayOnline
-                      ? "Connected"
-                      : "Disconnected",
-              ],
-              [
-                "MT5",
-                mt5Q.isError
-                  ? "Unavailable"
-                  : mt5Q.isLoading
-                    ? "Checking"
-                    : gatewayMt5Attached
-                      ? "Connected"
-                      : "Disconnected",
-              ],
-              [
-                "Market data",
-                tradingSessionQ.isError
-                  ? "Unavailable"
-                  : tradingSessionQ.isLoading
-                    ? "Checking"
-                    : layersEarly.marketData
-                      ? "Live"
-                      : "Unavailable",
-              ],
-              [
-                "Execution",
-                tradingSessionQ.isError
-                  ? "Unavailable"
-                  : tradingSessionQ.isLoading
-                    ? "Checking"
-                    : layersEarly.dispatchReady
-                      ? "Ready"
-                      : verifying
-                        ? "Pending verification"
-                        : "Blocked",
-              ],
-            ] as const
-          ).map(([label, value]) => (
-            <article
-              key={label}
-              className="min-w-0 rounded-[var(--radius-os)] border border-[var(--border)] bg-[var(--bg)] px-3 py-3 text-left"
-            >
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--fg-subtle)]">
-                {label}
-              </p>
-              <p className="mt-1 truncate text-sm font-semibold text-[var(--fg)]">
-                {value}
-              </p>
-            </article>
-          ))}
-        </section>
-        )}
+        ) : null}
 
         {hideInternals ? null : <BrokerSubscribeNotice />}
 

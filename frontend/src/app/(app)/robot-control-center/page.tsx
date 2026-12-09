@@ -43,8 +43,7 @@ import { asList, asRecord, str } from "@/lib/desk";
 import { formatRelativeTime } from "@/lib/utils";
 import { SubscribeRequiredCard } from "@/components/billing/subscribe-required-card";
 import { usePlanAccess } from "@/lib/billing/use-plan-access";
-import { canAccessIteOps } from "@/lib/auth/ite-ops-access";
-import { useAuth } from "@/providers/auth-provider";
+
 import {
   connectionStateLabel,
   connectionStateTone,
@@ -179,10 +178,9 @@ export default function RobotControlCenterPage() {
     },
   });
   const subscriptionInactive = data.subscription_active === false;
-  const { user } = useAuth();
   const plan = usePlanAccess();
   /** No plan: customers see one subscribe card, never broker or terminal status. */
-  const locked = plan.planRequired || (subscriptionInactive && !canAccessIteOps(user));
+  const locked = plan.planRequired || subscriptionInactive;
 
   const primary = accounts[0] ?? null;
   const primaryStatus = asRecord(primary?.status);
