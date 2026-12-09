@@ -11,10 +11,17 @@ from pydantic import BaseModel, Field
 from app.application.dto.auth import AuthUserDTO
 from app.application.services.billing_service import BillingService
 from app.domain.enums.user import UserRole
-from app.domain.exceptions.base import ValidationError
+from app.domain.exceptions.base import (
+    DomainError,
+    ServiceUnavailableError,
+    ValidationError,
+)
 from app.domain.identity.designated_owner import is_designated_owner_email
 from app.presentation.dependencies.auth import CurrentUser, require_roles
 from core.config.settings import Settings, get_settings
+from core.logging import get_logger
+
+logger = get_logger(__name__)
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
@@ -131,13 +138,28 @@ async def billing_checkout(
                 "message": "Paid plans open soon. You can start the free trial now.",
             },
         )
-    return await svc.create_checkout(
-        user_id=user.id,
-        plan_id=body.plan_id,
-        pay_currency=body.pay_currency,
-        success_url=body.success_url,
-        cancel_url=body.cancel_url,
-    )
+    try:
+        return await svc.create_checkout(
+            user_id=user.id,
+            plan_id=body.plan_id,
+            pay_currency=body.pay_currency,
+            success_url=body.success_url,
+            cancel_url=body.cancel_url,
+        )
+    except (DomainError, HTTPException):
+        raise
+    except Exception as exc:
+        # Never a bare 500 at checkout: log the cause, give the customer a retry.
+        logger.exception(
+            "billing_checkout_unexpected_error",
+            user_id=str(user.id),
+            plan_id=body.plan_id,
+            error_type=type(exc).__name__,
+        )
+        raise ServiceUnavailableError(
+            "Checkout could not be opened. Please try again in a minute.",
+            code="CHECKOUT_TEMPORARILY_UNAVAILABLE",
+        ) from exc
 
 
 @router.post("/cancel")

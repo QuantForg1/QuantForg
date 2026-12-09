@@ -650,8 +650,10 @@ class BillingService:
                     "amount_usd": str(plan.amount_usd),
                 },
             )
-            # Optional column from 20261108193000 — ignore if migration not yet applied.
-            with contextlib.suppress(Exception):
+            await session.commit()
+            # Optional column from 20261108193000. Its own transaction, so a missing
+            # column can never poison the order insert above.
+            try:
                 await session.execute(
                     text("""
                         UPDATE billing_orders
@@ -660,7 +662,9 @@ class BillingService:
                         """),
                     {"invoice_number": invoice_number, "order_code": code},
                 )
-            await session.commit()
+                await session.commit()
+            except Exception:
+                await session.rollback()
 
             body: dict[str, Any] = {
                 "price_amount": float(plan.amount_usd),
@@ -675,8 +679,15 @@ class BillingService:
                 body["pay_currency"] = pay_currency.strip().lower()
 
             try:
-                invoice = client.create_invoice(body)
-            except RuntimeError as exc:
+                # Blocking HTTP call: keep it off the event loop.
+                invoice = await asyncio.to_thread(client.create_invoice, body)
+            except Exception as exc:
+                logger.warning(
+                    "billing_invoice_create_failed",
+                    order_code=code,
+                    error_type=type(exc).__name__,
+                    error=str(exc)[:300],
+                )
                 await session.execute(
                     text("""
                         UPDATE billing_orders

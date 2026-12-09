@@ -146,9 +146,17 @@ class NowPaymentsLiveClient:
         except URLError as exc:
             logger.warning("nowpayments_network_error", path=path, error=str(exc))
             raise RuntimeError("NOWPayments network error") from exc
+        except (TimeoutError, OSError) as exc:
+            # A read timeout or reset is not a URLError; keep it a handled failure.
+            logger.warning("nowpayments_network_error", path=path, error=str(exc))
+            raise RuntimeError("NOWPayments network error") from exc
         if not raw:
             return {}
-        parsed = json.loads(raw)
+        try:
+            parsed = json.loads(raw)
+        except ValueError as exc:
+            logger.warning("nowpayments_bad_response", path=path, body=raw[:200])
+            raise RuntimeError("NOWPayments returned an invalid response") from exc
         if not isinstance(parsed, dict):
             return {"data": parsed}
         return parsed
