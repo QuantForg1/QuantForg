@@ -220,5 +220,6 @@ export const ANNUAL_BILLING_SUPPORTED = false;
 /** Percentage saved versus the struck-through price, e.g. 50. */
 export function discountPercent(plan: Pick<BillingPlan, "monthlyPriceUsd" | "listPriceUsd">): number {
   if (!plan.listPriceUsd || plan.listPriceUsd <= plan.monthlyPriceUsd) return 0;
-  return Math.round((1 - plan.monthlyPriceUsd / plan.listPriceUsd) * 100);
+  // Exact saving, rounded down so the badge never overstates it (199 -> 99 is 50.25% -> 50%).
+  return Math.floor((1 - plan.monthlyPriceUsd / plan.listPriceUsd) * 100);
 }

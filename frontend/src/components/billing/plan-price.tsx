@@ -38,7 +38,7 @@ export function PlanPrice({
       {suffix ? <span className="text-sm font-normal text-[var(--fg-muted)]">{suffix}</span> : null}
       {off > 0 ? (
         <span className="rounded-full bg-[color-mix(in_srgb,#f25c05_14%,transparent)] px-2 py-0.5 text-[11px] font-semibold text-[#ff8a1f]">
-          Save {off}%
+          Save {formatUsd((plan.listPriceUsd ?? 0) - plan.monthlyPriceUsd)} ({off}% off)
         </span>
       ) : null}
     </span>

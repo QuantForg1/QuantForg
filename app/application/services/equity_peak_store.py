@@ -87,7 +87,14 @@ def _memory_observe(equity: Decimal) -> tuple[Decimal | None, bool]:
         return current, True
 
 
+_SCHEMA_READY = False
+
+
 def ensure_equity_peak_schema() -> None:
+    """Create/lock down the peak table once per process (it ran every ITE cycle)."""
+    global _SCHEMA_READY
+    if _SCHEMA_READY:
+        return
     from app.infrastructure.persistence.direct_postgres import (
         direct_postgres_available,
         execute,
@@ -97,6 +104,7 @@ def ensure_equity_peak_schema() -> None:
         return
     execute(_CREATE_PEAK)
     execute(_PEAK_LOCKDOWN)
+    _SCHEMA_READY = True
 
 
 def observe_equity_peak(equity: Decimal) -> tuple[Decimal | None, bool]:

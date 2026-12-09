@@ -76,7 +76,9 @@ def configure_logging(settings: Settings) -> None:
     root_logger.setLevel(log_level)
 
     # Quiet noisy third-party loggers in production.
-    for noisy in ("uvicorn.access", "sqlalchemy.engine"):
+    # httpx/httpcore log every outbound request (gateway, Telegram polling,
+    # PostgREST) at INFO, which floods Railway logs.
+    for noisy in ("uvicorn.access", "sqlalchemy.engine", "httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(
             logging.WARNING if not settings.debug else logging.DEBUG
         )
