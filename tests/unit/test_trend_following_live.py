@@ -461,3 +461,28 @@ def test_high_impact_news_blocks_new_entries(executor):
     diag = ex.run_once()
     assert diag["reason"] == "HIGH_IMPACT_NEWS"
     assert port.calls == []
+
+
+def test_h1_requires_trend_strength():
+    from app.domain.institutional_trading.trend_following import engine as eng
+
+    bars = _trend_bars()
+    assert latest_signal(bars, timeframe="M15") is not None
+    closes = [b.close for b in bars]
+    gap = abs(ema(closes, 50)[-1] - ema(closes, 200)[-1])
+    a = atr(bars)[-1]
+    expected = gap >= eng.MIN_TREND_SEPARATION_ATR["H1"] * a
+    assert (latest_signal(bars, timeframe="H1") is not None) == expected
+
+
+def test_cycle_error_classification():
+    assert (
+        tle.classify_cycle_error(
+            RuntimeError("CLOUDFLARE_ORIGIN_UNREACHABLE: Gateway /health failed")
+        )
+        == "GATEWAY_UNREACHABLE"
+    )
+    assert tle.classify_cycle_error(RuntimeError("gold symbol not found")) == (
+        "SYMBOL_UNAVAILABLE"
+    )
+    assert tle.classify_cycle_error(ValueError("x")) == "CYCLE_ERROR:ValueError"

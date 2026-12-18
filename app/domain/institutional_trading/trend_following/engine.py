@@ -2,7 +2,8 @@
 
 Rules (fixed before the 2026-12-18 study, see docs/production/QUANTFORG_2_0.md):
 
-* Regime: EMA(50) above EMA(200) is an up-trend, below is a down-trend.
+* Regime: EMA(50) above EMA(200) is an up-trend, below is a down-trend; on
+  H1 the two must be at least 1 x ATR apart (trend-strength filter).
 * Entry signal on a CLOSED bar: in an up-trend the close breaks above the
   highest high of the previous 20 bars (long); in a down-trend the close breaks
   below the lowest low of the previous 20 bars (short).
@@ -28,6 +29,10 @@ STOP_ATR = 2.0
 TARGET_R = 2.0
 SLIPPAGE = 0.10
 MIN_BARS = EMA_SLOW + 10
+# Trend-strength filter: |EMA50 - EMA200| must be at least this many ATRs.
+# 2026-12-18 follow-up study: on H1 it lifted PF 1.60 -> 1.77 and R/trade
+# +0.24 -> +0.30 with lower drawdown; on M15 it was mixed, so M15 keeps 0.
+MIN_TREND_SEPARATION_ATR: dict[str, float] = {"H1": 1.0, "M15": 0.0}
 # Time stop in bars per timeframe (None = no time stop).
 TIME_STOP_BARS: dict[str, int | None] = {"M15": 96, "H1": None}
 
@@ -138,6 +143,8 @@ def signal_at(
     lo = min(b.low for b in window)
     close = bars[index].close
     stop = STOP_ATR * a
+    if abs(fast - slow) < MIN_TREND_SEPARATION_ATR.get(timeframe, 0.0) * a:
+        return None
     if fast > slow and close > hi:
         return TrendSignal(timeframe, 1, bars[index].open_time, stop, TARGET_R, "UP", a)
     if fast < slow and close < lo:
