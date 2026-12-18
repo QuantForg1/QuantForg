@@ -115,12 +115,16 @@ def regime(bars: Sequence[Bar]) -> str:
 
 
 def signal_at(
-    bars: Sequence[Bar], index: int, *, timeframe: str, _cache: dict | None = None
+    bars: Sequence[Bar],
+    index: int,
+    *,
+    timeframe: str,
+    _cache: dict[str, list[float]] | None = None,
 ) -> TrendSignal | None:
     """Signal on closed bar ``index`` (needs MIN_BARS of history), else None."""
     if index < MIN_BARS - 1 or index >= len(bars):
         return None
-    cache = _cache if _cache is not None else {}
+    cache: dict[str, list[float]] = _cache if _cache is not None else {}
     if "fast" not in cache:
         closes = [b.close for b in bars]
         cache["fast"] = ema(closes, EMA_FAST)

@@ -226,8 +226,9 @@ class TrendLiveExecutor:
                     _dec(getattr(d, "profit", 0) or 0)
                     + _dec(getattr(d, "commission", 0) or 0)
                     + _dec(getattr(d, "swap", 0) or 0)
-                )
-                for d in mine
+                    for d in mine
+                ),
+                _D0,
             )
             risk = trade.planned_risk_usd or _D0
             r_mult = (profit / risk).quantize(Decimal("0.001")) if risk > 0 else None
