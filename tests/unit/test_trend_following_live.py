@@ -486,3 +486,20 @@ def test_cycle_error_classification():
         "SYMBOL_UNAVAILABLE"
     )
     assert tle.classify_cycle_error(ValueError("x")) == "CYCLE_ERROR:ValueError"
+
+
+def test_m15_needs_h1_agreement():
+    from app.domain.institutional_trading.trend_following.engine import (
+        higher_timeframe_agrees,
+    )
+
+    sig = latest_signal(_trend_bars(), timeframe="M15")
+    assert sig is not None and sig.side == 1
+    up = _trend_bars(breakout=False)
+    down = [
+        Bar(b.open_time, -b.open + 7000, -b.low + 7000, -b.high + 7000, -b.close + 7000)
+        for b in up
+    ]
+    assert higher_timeframe_agrees(sig, up)
+    assert not higher_timeframe_agrees(sig, down)
+    assert not higher_timeframe_agrees(sig, up[:50])

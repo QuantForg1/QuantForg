@@ -45,6 +45,7 @@ from app.domain.institutional_trading.trend_following.engine import (
     TARGET_R,
     Bar,
     atr,
+    higher_timeframe_agrees,
     latest_signal,
     timeframe_for_equity,
 )
@@ -518,6 +519,9 @@ class TrendLiveExecutor:
         if sig is None:
             diag["reason"] = "NO_SIGNAL"
             return diag
+        if not higher_timeframe_agrees(sig, h1):
+            diag["reason"] = "H1_TREND_DISAGREES"
+            return diag
         side = "buy" if sig.side == 1 else "sell"
         key = signal_key(timeframe, sig.signal_bar_time, side)
         diag["signal"] = {"key": key, "side": side, "stop": round(sig.stop_distance, 3)}
@@ -684,6 +688,7 @@ class TrendLiveExecutor:
                 "h1_trend_strength": "|EMA50 - EMA200| >= 1 x ATR",
                 "breakeven": "H1 at +1R",
                 "time_stop": "M15 24h",
+                "m15_confirmation": "H1 EMA50/200 regime must agree",
                 "target": f"{TARGET_R}R",
             },
             "health": strategy_health(self.store.closed_r_multiples(50)),

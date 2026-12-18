@@ -154,6 +154,18 @@ def signal_at(
     return None
 
 
+def higher_timeframe_agrees(signal: TrendSignal, htf_bars: Sequence[Bar]) -> bool:
+    """M15 confirmation: the closed-H1 regime must point the same way.
+
+    2026-12-18 study: PF 1.14 -> 1.23, R/trade +0.10 -> +0.16 and max drawdown
+    34.5% -> 26.7% on M15. Not applied to H1 signals.
+    """
+    if signal.timeframe != "M15":
+        return True
+    htf = regime(htf_bars)
+    return (htf == "UP" and signal.side == 1) or (htf == "DOWN" and signal.side == -1)
+
+
 def latest_signal(bars: Sequence[Bar], *, timeframe: str) -> TrendSignal | None:
     """Signal on the last closed bar of ``bars`` (all bars must be closed)."""
     return signal_at(bars, len(bars) - 1, timeframe=timeframe)
