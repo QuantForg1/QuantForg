@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { LiveTradingControlPanel } from "@/components/ops/live-trading-control-panel";
+import { TrendStrategyPanel } from "@/components/ops/trend-strategy-panel";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -450,6 +451,8 @@ export default function AdminControlPage() {
           </ul>
         </CardContent>
       </Card>
+
+      <TrendStrategyPanel />
 
       <LiveTradingControlPanel />
     </div>

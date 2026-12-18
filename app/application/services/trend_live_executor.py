@@ -45,6 +45,7 @@ from app.domain.institutional_trading.trend_following.engine import (
     TARGET_R,
     Bar,
     atr,
+    higher_timeframe_agrees,
     latest_signal,
     timeframe_for_equity,
 )
@@ -66,6 +67,27 @@ BREAKEVEN_TRIGGER_R: dict[str, Decimal | None] = {"H1": Decimal("1"), "M15": Non
 BREAKEVEN_BUFFER = Decimal("0.05")
 TIME_STOP_HOURS: dict[str, int | None] = {"M15": 24, "H1": None}
 _D0 = Decimal("0")
+
+
+def classify_cycle_error(exc: BaseException) -> str:
+    """Short operator-facing reason for a failed cycle (no orders were sent)."""
+    text = f"{type(exc).__name__}: {exc}".lower()
+    if any(
+        k in text
+        for k in (
+            "cloudflare",
+            "origin_unreachable",
+            "circuit open",
+            "gateway",
+            "connection refused",
+            "timed out",
+            "not connected",
+        )
+    ):
+        return "GATEWAY_UNREACHABLE"
+    if "symbol" in text:
+        return "SYMBOL_UNAVAILABLE"
+    return f"CYCLE_ERROR:{type(exc).__name__}"
 
 
 def trend_live_enabled() -> bool:
@@ -497,6 +519,9 @@ class TrendLiveExecutor:
         if sig is None:
             diag["reason"] = "NO_SIGNAL"
             return diag
+        if not higher_timeframe_agrees(sig, h1):
+            diag["reason"] = "H1_TREND_DISAGREES"
+            return diag
         side = "buy" if sig.side == 1 else "sell"
         key = signal_key(timeframe, sig.signal_bar_time, side)
         diag["signal"] = {"key": key, "side": side, "stop": round(sig.stop_distance, 3)}
@@ -660,6 +685,10 @@ class TrendLiveExecutor:
                 "trend": "EMA50 vs EMA200",
                 "entry": "close beyond 20-bar high/low on a closed bar",
                 "stop": f"{STOP_ATR} x ATR({ATR_PERIOD})",
+                "h1_trend_strength": "|EMA50 - EMA200| >= 1 x ATR",
+                "breakeven": "H1 at +1R",
+                "time_stop": "M15 24h",
+                "m15_confirmation": "H1 EMA50/200 regime must agree",
                 "target": f"{TARGET_R}R",
             },
             "health": strategy_health(self.store.closed_r_multiples(50)),
@@ -699,10 +728,17 @@ async def trend_live_loop(runtime: Any) -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            reason = classify_cycle_error(exc)
             executor.last_diag = {
                 "at": datetime.now(UTC).isoformat(),
                 "action": "none",
-                "reason": f"CYCLE_ERROR:{type(exc).__name__}",
+                "reason": reason,
+                "detail": str(exc)[:240],
             }
-            logger.warning("trend_cycle_failed", error_type=type(exc).__name__)
+            logger.warning(
+                "trend_cycle_failed",
+                reason=reason,
+                error_type=type(exc).__name__,
+                detail=str(exc)[:240],
+            )
         await asyncio.sleep(max(1.0, interval - (time.monotonic() - started)))

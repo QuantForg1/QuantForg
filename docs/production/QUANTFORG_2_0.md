@@ -22,8 +22,11 @@ connected gateway. A user's saved risk profile overrides the defaults.
 
 ## Rules (pre-registered, `app/domain/institutional_trading/trend_following/engine.py`)
 
-- Trend: EMA(50) vs EMA(200). Entry: a closed bar's close beyond the previous
+- Trend: EMA(50) vs EMA(200); on H1 they must be >= 1 x ATR apart
+  (trend-strength filter, PF 1.60 -> 1.77 in the follow-up study). Entry: a closed bar's close beyond the previous
   20-bar high (long) / low (short).
+- M15 entries need the closed-H1 EMA50/200 regime to agree (PF 1.14 -> 1.23,
+  R +0.10 -> +0.16, max DD 34.5% -> 26.7% in the study).
 - Stop 2 x ATR(14) of the timeframe, target 2R. Net RR after spread >= policy floor.
 - Timeframe: H1 when one minimum lot fits the per-trade budget at H1 stops,
   otherwise M15.
@@ -50,6 +53,12 @@ Scripts: `scripts/research/xauusd_trend_backtest.py`,
 live results will differ.
 
 ## Monitoring
+
+- Admin -> Control: "Trend strategy (live)" card (status, last cycle reason,
+  health, recent trades).
+- Telegram (private operator chat, send-only): trade opened/closed, gateway
+  offline, daily stop, daily summary — runs in trend mode even when other
+  background loops are paused.
 
 `GET /api/v1/ite/reliability/trend-strategy` (operator): health, last cycle
 diagnostics and the journal (`public.trend_live_trades`).

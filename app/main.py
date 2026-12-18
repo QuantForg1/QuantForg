@@ -727,6 +727,23 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                     task=trend_task.get_name(),
                     legacy_orchestrator=False,
                 )
+                # Private operator alerts (Telegram, send-only) watch broker
+                # truth: trade opened/closed, gateway offline, daily stop,
+                # daily summary. Light enough to run even when other
+                # background loops are paused.
+                watch_adapter = getattr(container, "mt5_adapter", None)
+                if watch_adapter is not None:
+                    try:
+                        from app.application.services.operator_alerts import (
+                            run_operator_watch,
+                        )
+
+                        operator_task = asyncio.create_task(
+                            run_operator_watch(watch_adapter, settings),
+                            name="operator-alerts",
+                        )
+                    except Exception:
+                        logger.exception("operator_watch_start_failed")
             if runtime is not None and not background_paused and not trend_mode:
 
                 async def _ite_watchdog() -> None:
