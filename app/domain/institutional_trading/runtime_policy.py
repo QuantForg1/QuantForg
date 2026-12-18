@@ -52,6 +52,8 @@ from app.domain.institutional_trading.owner_live_limits import (
 _POLICY: ContextVar[dict[str, Any] | None] = ContextVar(
     "qf_runtime_policy", default=None
 )
+# Per-cycle multiplier on the per-trade risk percent (drawdown throttle).
+_RISK_SCALE: ContextVar[Decimal] = ContextVar("qf_risk_scale", default=Decimal("1"))
 
 FORBIDDEN_KEYS = frozenset(
     {
@@ -141,11 +143,55 @@ def _bounded(value: Decimal, *, default: Decimal, ceiling: Decimal) -> Decimal:
     return value
 
 
+def drawdown_risk_scale(
+    equity: Decimal | None, peak_equity: Decimal | None, *, peak_known: bool
+) -> Decimal:
+    """Risk multiplier for the current drawdown from the recorded peak.
+
+    Returns ``OWNER_DRAWDOWN_THROTTLE_SCALE`` once equity is at least
+    ``OWNER_DRAWDOWN_THROTTLE_PCT`` below a known peak, else 1. An unknown
+    peak never throttles (fails open to the configured percent, which is
+    already the capital-first default).
+    """
+    from app.domain.institutional_trading.owner_live_limits import (
+        OWNER_DRAWDOWN_THROTTLE_PCT,
+        OWNER_DRAWDOWN_THROTTLE_SCALE,
+    )
+
+    try:
+        eq = Decimal(str(equity or 0))
+        peak = Decimal(str(peak_equity or 0))
+    except (InvalidOperation, ValueError):
+        return Decimal("1")
+    if not peak_known or eq <= 0 or peak <= 0 or eq >= peak:
+        return Decimal("1")
+    drawdown_pct = (peak - eq) / peak * Decimal("100")
+    if drawdown_pct >= OWNER_DRAWDOWN_THROTTLE_PCT:
+        return OWNER_DRAWDOWN_THROTTLE_SCALE
+    return Decimal("1")
+
+
+def set_risk_scale(scale: Decimal) -> None:
+    """Install the drawdown multiplier for this cycle (clamped to (0, 1])."""
+    value = Decimal(str(scale))
+    if not value.is_finite() or value <= 0 or value > 1:
+        value = Decimal("1")
+    _RISK_SCALE.set(value)
+
+
+def active_risk_scale() -> Decimal:
+    return _RISK_SCALE.get()
+
+
 def active_max_planned_risk_pct() -> Decimal:
     value = _active_decimal("max_planned_risk_pct", OWNER_MAX_PLANNED_RISK_PCT)
-    return _bounded(
+    bounded = _bounded(
         value, default=OWNER_MAX_PLANNED_RISK_PCT, ceiling=SYSTEM_MAX_PLANNED_RISK_PCT
     )
+    scale = _RISK_SCALE.get()
+    if scale >= 1:
+        return bounded
+    return (bounded * scale).quantize(Decimal("0.01"))
 
 
 def active_daily_loss_pct() -> Decimal:

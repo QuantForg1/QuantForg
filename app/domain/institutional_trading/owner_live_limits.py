@@ -72,21 +72,27 @@ def _now() -> datetime:
 # non-overridable platform bounds that no profile may exceed (validation and
 # runtime clamps). Broker specifications stay authoritative on top of both.
 # ---------------------------------------------------------------------------
-OWNER_MAX_LOT = Decimal("0.50")
+# QuantForg 2.0 (owner 2026-12-18): production sets capital-first defaults for
+# a $1,000 account through QF_DEFAULT_* variables (risk 1%, book 2%, daily 3%,
+# 2 positions, max lot 0.03, spread 0.80). Code defaults keep the historical
+# values. Every value is still clamped by the SYSTEM_* bounds below.
+OWNER_MAX_LOT = _env_decimal("QF_DEFAULT_MAX_LOT", "0.50")
 SYSTEM_MAX_LOT = Decimal("5.00")
 # Starting reference capital (configurable). Live equity is the risk reference;
 # this value is the documented starting point and the $-figures shown at rest.
 OWNER_RISK_REFERENCE_USD = _env_decimal("OWNER_RISK_REFERENCE_USD", "50")
-OWNER_MAX_PLANNED_RISK_PCT = Decimal("15.0")
+OWNER_MAX_PLANNED_RISK_PCT = _env_decimal("QF_DEFAULT_RISK_PCT", "15.0")
 SYSTEM_MAX_PLANNED_RISK_PCT = Decimal("25.0")
 # Shared book cap for one user: combined remaining risk of that user's open
 # positions and pending orders. Never multiplied by the position count.
-OWNER_MAX_AGGREGATE_OPEN_RISK_PCT = Decimal("20.0")
+OWNER_MAX_AGGREGATE_OPEN_RISK_PCT = _env_decimal(
+    "QF_DEFAULT_AGGREGATE_RISK_PCT", "20.0"
+)
 SYSTEM_MAX_AGGREGATE_OPEN_RISK_PCT = Decimal("50.0")
 # Daily stop: percent of the UTC day's starting equity. Enforced twice: as a
 # halt once loss is above the cap, and as a pre-trade budget (loss so far +
 # floating loss + the new entry's planned risk must fit inside the cap).
-OWNER_DAILY_LOSS_PCT = Decimal("30.0")
+OWNER_DAILY_LOSS_PCT = _env_decimal("QF_DEFAULT_DAILY_LOSS_PCT", "30.0")
 SYSTEM_MAX_DAILY_LOSS_PCT = Decimal("50.0")
 # Weekly / monthly / drawdown halts default OFF (0). A user may turn them on.
 OWNER_WEEKLY_LOSS_PCT = Decimal("0")
@@ -104,7 +110,7 @@ OWNER_EXPERIMENTAL_REWARD_RISK: tuple[Decimal, ...] = ()
 OWNER_MIN_REWARD_RISK_FLOOR = OWNER_MIN_REWARD_RISK
 # Default spread ceiling (USD per oz). A user may tighten it, or widen it up to
 # the system bound.
-OWNER_MAX_SPREAD = Decimal("1.00")
+OWNER_MAX_SPREAD = _env_decimal("QF_DEFAULT_MAX_SPREAD", "1.00")
 SYSTEM_MAX_SPREAD = Decimal("2.00")
 # Default schedule 24/5: new entries Monday-Friday, all day (UTC). Broker
 # sessions, weekend closure, holidays and maintenance remain an additional
@@ -136,9 +142,14 @@ OWNER_SL_ATR_TIMEFRAME = (
 )
 if OWNER_SL_ATR_TIMEFRAME not in {"M1", "M5"}:
     OWNER_SL_ATR_TIMEFRAME = "M1"
-OWNER_MAX_OPEN_POSITIONS = 5
+OWNER_MAX_OPEN_POSITIONS = int(_env_decimal("QF_DEFAULT_MAX_POSITIONS", "5"))
 SYSTEM_MAX_OPEN_POSITIONS = 10
 OWNER_MAX_ENTRIES_PER_CYCLE = 1
+# Drawdown throttle (QuantForg 2.0): once equity is this percent below its
+# recorded peak, the per-trade risk percent is multiplied by the scale below
+# until equity recovers. QF_DRAWDOWN_THROTTLE_PCT=100 effectively disables it.
+OWNER_DRAWDOWN_THROTTLE_PCT = _env_decimal("QF_DRAWDOWN_THROTTLE_PCT", "10")
+OWNER_DRAWDOWN_THROTTLE_SCALE = Decimal("0.5")
 # Consecutive-loss pause removed (owner 2026-10-23): 0 = disabled.
 OWNER_MAX_CONSECUTIVE_LOSSES = 0
 # Unused while the pause is disabled; kept for the shared config shape.

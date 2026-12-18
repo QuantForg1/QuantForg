@@ -1593,6 +1593,20 @@ async def build_ite_cycle_market_context(
         logger.warning("equity_peak_observe_failed", error_type=type(exc).__name__)
         peak_equity_known = False
 
+    try:
+        from app.domain.institutional_trading.runtime_policy import (
+            drawdown_risk_scale,
+            set_risk_scale,
+        )
+
+        risk_scale = drawdown_risk_scale(
+            equity, peak_equity, peak_known=peak_equity_known
+        )
+        set_risk_scale(risk_scale)
+        diag["drawdown_risk_scale"] = str(risk_scale)
+    except Exception as exc:
+        logger.warning("drawdown_risk_scale_failed", error_type=type(exc).__name__)
+
     account = AccountRiskState(
         equity=equity,
         peak_equity=peak_equity if peak_equity > 0 else equity,
