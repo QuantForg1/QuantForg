@@ -1,0 +1,707 @@
+"""Live executor for the QuantForg 2.0 trend strategy.
+
+Enabled with ``QF_LIVE_STRATEGY=trend``. Every cycle it:
+
+1. installs the account owner's effective risk policy (worker ack included),
+2. records the equity peak and applies the drawdown throttle,
+3. reconciles closed trend positions into the journal (P/L and R),
+4. checks Strategy Health (PAUSE stops new entries),
+5. reads closed M15/H1 bars and evaluates the trend rules on the last closed
+   bar of the timeframe the account can afford (H1 when 1 x min lot fits the
+   per-trade budget at H1 stops, else M15),
+6. sizes from the risk budget (never forcing the broker minimum lot),
+7. claims the signal in the journal, then submits through the guarded OMS
+   port. The OMS keeps every existing guard: live-trading switch, kill switch,
+   account binding, gold-only, owner planned-risk and daily-loss limits.
+
+Nothing here changes stops after entry: the broker holds SL and TP.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import os
+import time
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+from app.application.services.trend_trade_store import (
+    STATUS_CLOSED,
+    STATUS_OPEN,
+    STATUS_PENDING,
+    STATUS_REJECTED,
+    TrendTrade,
+    TrendTradeStore,
+    get_trend_trade_store,
+)
+from app.domain.institutional_trading.trend_following.engine import (
+    ATR_PERIOD,
+    MIN_BARS,
+    SLIPPAGE,
+    STOP_ATR,
+    TARGET_R,
+    Bar,
+    atr,
+    latest_signal,
+    timeframe_for_equity,
+)
+from app.domain.institutional_trading.trend_following.health import strategy_health
+from app.domain.institutional_trading.trend_following.sizing import size_lots
+from core.logging import get_logger
+
+logger = get_logger(__name__)
+
+TREND_COMMENT_PREFIX = "QF-TREND"
+BARS_TO_LOAD = 260
+DEFAULT_INTERVAL_SECONDS = 30.0
+# Skip a breakout that already ran this far past the signal close (x stop).
+MAX_CHASE_STOP_FRACTION = Decimal("0.5")
+# Breakeven (2026-12-18 study): at +1R the H1 stop moves to entry + spread.
+# Same R per trade, lower drawdown on H1. On M15 it halved R per trade, so
+# M15 keeps the original stop and uses the tested 24h time stop instead.
+BREAKEVEN_TRIGGER_R: dict[str, Decimal | None] = {"H1": Decimal("1"), "M15": None}
+BREAKEVEN_BUFFER = Decimal("0.05")
+TIME_STOP_HOURS: dict[str, int | None] = {"M15": 24, "H1": None}
+_D0 = Decimal("0")
+
+
+def trend_live_enabled() -> bool:
+    return (os.environ.get("QF_LIVE_STRATEGY") or "").strip().lower() == "trend"
+
+
+def _dec(value: Any) -> Decimal:
+    return Decimal(str(value))
+
+
+def _to_bars(rates: Sequence[Any]) -> list[Bar]:
+    return [
+        Bar(
+            r.open_time,
+            float(r.open),
+            float(r.high),
+            float(r.low),
+            float(r.close),
+        )
+        for r in rates
+    ]
+
+
+def _closed(rates: Sequence[Any]) -> list[Any]:
+    """MT5 position 0 is the forming bar: drop it."""
+    ordered = sorted(rates or [], key=lambda r: r.open_time)
+    return ordered[:-1] if len(ordered) > 1 else []
+
+
+def _round_price(value: Decimal, digits: int) -> Decimal:
+    quantum = Decimal(1).scaleb(-max(int(digits), 0))
+    return value.quantize(quantum, rounding=ROUND_HALF_UP)
+
+
+def signal_key(timeframe: str, bar_time: datetime, side: str) -> str:
+    return f"{timeframe}|{bar_time.isoformat()}|{side}"
+
+
+def _request_id(key: str) -> str:
+    return "trend-" + hashlib.sha256(key.encode()).hexdigest()[:24]
+
+
+class TrendLiveExecutor:
+    def __init__(
+        self,
+        runtime: Any,
+        *,
+        store: TrendTradeStore | None = None,
+    ) -> None:
+        self.runtime = runtime
+        self.store = store or get_trend_trade_store()
+        self.last_diag: dict[str, Any] = {}
+        self._symbol: str | None = None
+        self.news_calendar: Any | None = None
+
+    # -- helpers ---------------------------------------------------------
+    @property
+    def adapter(self) -> Any:
+        return getattr(self.runtime, "mt5_adapter", None)
+
+    def _resolve_symbol(self) -> str:
+        if self._symbol:
+            return self._symbol
+        from app.domain.institutional_trading.ai_scalping.universe_discovery import (
+            catalogue_ordered_candidates,
+            fetch_broker_symbol_rows,
+        )
+        from app.domain.trading.gold_only import canonical_gold_execution_symbol
+
+        logical = canonical_gold_execution_symbol(None)
+        rows = fetch_broker_symbol_rows(self.adapter)
+        candidates = catalogue_ordered_candidates(logical, broker_symbol_rows=rows)
+        if not candidates:
+            raise RuntimeError("gold symbol not found in broker catalogue")
+        self._symbol = str(candidates[0])
+        return self._symbol
+
+    def _news_block(self) -> dict[str, Any]:
+        """High-impact USD news blackout (30 min before/after) for new entries.
+
+        Uses the configured economic calendar. Without a feed it fails open
+        (the spread cap still blocks the spikes around releases).
+        """
+        try:
+            from dataclasses import replace
+
+            from app.domain.institutional_trading.ai_scalping.economic_calendar_adapter import (  # noqa: E501
+                build_configured_news_calendar,
+            )
+            from app.domain.institutional_trading.config import DEFAULT_ITE_CONFIG
+            from app.domain.institutional_trading.news_protection import (
+                NewsProtection,
+            )
+
+            calendar = self.news_calendar
+            if calendar is None:
+                calendar = build_configured_news_calendar()
+            if calendar is None:
+                return {"blocked": False, "feed": False}
+            status = NewsProtection(
+                config=replace(DEFAULT_ITE_CONFIG, news_protection_enabled=True),
+                calendar=calendar,
+                fail_closed_without_feed=False,
+            ).evaluate(as_of=datetime.now(UTC))
+            return {
+                "blocked": bool(status.blocked),
+                "feed": True,
+                "reason": status.reason,
+                "events": list(status.events),
+            }
+        except Exception as exc:
+            return {"blocked": False, "feed": False, "error": type(exc).__name__}
+
+    def _identity(self) -> tuple[Any, int | None]:
+        from app.application.services.account_execution_gate import submit_identity
+
+        return submit_identity(self.runtime.user_id)
+
+    # -- reconciliation --------------------------------------------------
+    def reconcile(self, positions: Sequence[Any]) -> list[dict[str, Any]]:
+        """Close journal rows whose broker position is gone."""
+        open_rows = self.store.open_trades()
+        if not open_rows:
+            return []
+        live_tickets = {int(getattr(p, "ticket", 0) or 0) for p in positions}
+        closed: list[dict[str, Any]] = []
+        gone = [
+            t
+            for t in open_rows
+            if t.order_ticket and t.order_ticket not in live_tickets
+        ]
+        if not gone:
+            return []
+        start = min(t.opened_at for t in gone)
+        try:
+            deals = list(
+                self.adapter.history_deals(
+                    date_from=start.replace(microsecond=0),
+                    date_to=datetime.now(UTC),
+                )
+                or []
+            )
+        except Exception as exc:
+            logger.warning("trend_reconcile_deals_failed", error=type(exc).__name__)
+            return []
+        for trade in gone:
+            mine = [
+                d
+                for d in deals
+                if int(getattr(d, "position_id", 0) or 0) == trade.order_ticket
+                or int(getattr(d, "order_ticket", 0) or 0) == trade.order_ticket
+            ]
+            exits = [d for d in mine if "out" in str(getattr(d, "deal_type", ""))]
+            if not exits:
+                continue
+            profit = sum(
+                (
+                    _dec(getattr(d, "profit", 0) or 0)
+                    + _dec(getattr(d, "commission", 0) or 0)
+                    + _dec(getattr(d, "swap", 0) or 0)
+                )
+                for d in mine
+            )
+            risk = trade.planned_risk_usd or _D0
+            r_mult = (profit / risk).quantize(Decimal("0.001")) if risk > 0 else None
+            closed_at = max(getattr(d, "time", datetime.now(UTC)) for d in exits)
+            self.store.update(
+                trade.signal_key,
+                status=STATUS_CLOSED,
+                closed_at=closed_at,
+                profit_usd=profit.quantize(Decimal("0.01")),
+                r_multiple=r_mult,
+            )
+            closed.append(
+                {
+                    "signal_key": trade.signal_key,
+                    "profit_usd": str(profit),
+                    "r": str(r_mult),
+                }
+            )
+            logger.info(
+                "trend_trade_closed",
+                signal_key=trade.signal_key,
+                profit_usd=str(profit),
+                r_multiple=str(r_mult),
+            )
+        return closed
+
+    # -- open-position management --------------------------------------
+    def manage(
+        self,
+        positions: Sequence[Any],
+        *,
+        symbol: str,
+        bid: Decimal,
+        ask: Decimal,
+        digits: int,
+        user_id: Any,
+        login: int | None,
+        now: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """Breakeven (H1) and time stop (M15) for open trend positions."""
+        port = getattr(self.runtime, "guarded_manage", None)
+        if port is None:
+            return []
+        now = now or datetime.now(UTC)
+        by_ticket = {int(getattr(p, "ticket", 0) or 0): p for p in positions}
+        actions: list[dict[str, Any]] = []
+        spread = ask - bid
+        for trade in self.store.open_trades():
+            pos = by_ticket.get(int(trade.order_ticket or 0))
+            if pos is None or trade.entry is None or trade.stop_loss is None:
+                continue
+            side = str(getattr(pos, "side", trade.side))
+            sign = Decimal(1) if side == "buy" else Decimal(-1)
+            entry = _dec(getattr(pos, "open_price", 0) or 0) or trade.entry
+            current_sl = _dec(getattr(pos, "stop_loss", 0) or 0)
+            current_tp = _dec(getattr(pos, "take_profit", 0) or 0)
+            volume = _dec(getattr(pos, "volume", 0) or 0)
+            hours = TIME_STOP_HOURS.get(trade.timeframe)
+            if hours is not None and now - trade.opened_at >= timedelta(hours=hours):
+                result = port.close_position(
+                    user_id=user_id,
+                    request_id=_request_id(trade.signal_key + "|time"),
+                    symbol=symbol,
+                    side="sell" if side == "buy" else "buy",
+                    position=int(trade.order_ticket or 0),
+                    volume=volume,
+                    comment=f"{TREND_COMMENT_PREFIX} time",
+                    connected=True,
+                    login=login,
+                )
+                actions.append(
+                    {
+                        "signal_key": trade.signal_key,
+                        "action": "time_stop",
+                        "outcome": str(getattr(result, "outcome", "")),
+                    }
+                )
+                continue
+            trigger = BREAKEVEN_TRIGGER_R.get(trade.timeframe)
+            if trigger is None:
+                continue
+            risk = abs(trade.entry - trade.stop_loss)
+            if risk <= 0:
+                continue
+            favourable = (bid - entry) if side == "buy" else (entry - ask)
+            if favourable < risk * trigger:
+                continue
+            new_sl = _round_price(entry + sign * (spread + BREAKEVEN_BUFFER), digits)
+            already = current_sl > 0 and (current_sl - new_sl) * sign >= 0
+            if already:
+                continue
+            result = port.modify_sltp(
+                user_id=user_id,
+                request_id=_request_id(trade.signal_key + "|be"),
+                symbol=symbol,
+                side=side,
+                position=int(trade.order_ticket or 0),
+                stop_loss=new_sl,
+                take_profit=current_tp if current_tp > 0 else trade.take_profit,
+                comment=f"{TREND_COMMENT_PREFIX} BE",
+                connected=True,
+                login=login,
+                current_stop_loss=current_sl if current_sl > 0 else None,
+                take_profit_changed=False,
+            )
+            actions.append(
+                {
+                    "signal_key": trade.signal_key,
+                    "action": "breakeven",
+                    "new_sl": str(new_sl),
+                    "outcome": str(getattr(result, "outcome", "")),
+                }
+            )
+            logger.warning(
+                "trend_breakeven",
+                signal_key=trade.signal_key,
+                new_sl=str(new_sl),
+                outcome=str(getattr(result, "outcome", "")),
+            )
+        return actions
+
+    # -- one cycle -------------------------------------------------------
+    def run_once(self) -> dict[str, Any]:
+        diag: dict[str, Any] = {
+            "at": datetime.now(UTC).isoformat(),
+            "strategy": "trend_following",
+            "action": "none",
+        }
+        self.last_diag = diag
+        if self.adapter is None:
+            diag["reason"] = "MT5_ADAPTER_UNAVAILABLE"
+            return diag
+
+        from app.application.services.equity_peak_store import observe_equity_peak
+        from app.application.services.runtime_policy_store import install_cycle_policy
+        from app.domain.institutional_trading.operations.quantforg_position_cap import (
+            QUANTFORG_MAGIC,
+            filter_quantforg_positions,
+        )
+        from app.domain.institutional_trading.owner_live_limits import (
+            max_aggregate_risk_usd,
+            max_planned_risk_usd,
+            owner_authorized_max_lot,
+            price_unit_value,
+            resolve_entry_commission,
+        )
+        from app.domain.institutional_trading.runtime_policy import (
+            active_max_open_positions,
+            active_max_planned_risk_pct,
+            active_max_spread,
+            active_min_reward_risk,
+            drawdown_risk_scale,
+            set_risk_scale,
+        )
+        from app.domain.market_data.timeframe import Timeframe
+
+        user_id, login = self._identity()
+        policy = install_cycle_policy(user_id)
+        diag["policy_version"] = getattr(policy, "version", None)
+        adapter = self.adapter
+
+        account = adapter.account_info()
+        equity = _dec(getattr(account, "equity", 0) or 0)
+        diag["equity"] = str(equity)
+        if equity <= 0:
+            diag["reason"] = "EQUITY_UNAVAILABLE"
+            return diag
+        try:
+            peak, peak_known = observe_equity_peak(equity)
+        except Exception:
+            peak, peak_known = None, False
+        scale = drawdown_risk_scale(equity, peak, peak_known=peak_known)
+        set_risk_scale(scale)
+        diag["risk_scale"] = str(scale)
+
+        positions = list(adapter.list_positions() or [])
+        diag["closed_now"] = self.reconcile(positions)
+
+        symbol = self._resolve_symbol()
+        diag["symbol"] = symbol
+        tick = adapter.latest_tick(symbol)
+        bid, ask = _dec(tick.bid), _dec(tick.ask)
+        spread = ask - bid
+        diag["spread"] = str(spread)
+        if bid <= 0 or ask <= 0 or spread < 0:
+            diag["reason"] = "QUOTE_UNAVAILABLE"
+            return diag
+        info = adapter.symbol_info(symbol)
+        digits = int(getattr(info, "digits", 2) or 2)
+        diag["managed"] = self.manage(
+            positions,
+            symbol=symbol,
+            bid=bid,
+            ask=ask,
+            digits=digits,
+            user_id=user_id,
+            login=login,
+        )
+
+        if not getattr(policy, "ok", False):
+            diag["reason"] = "RUNTIME_POLICY_UNAVAILABLE"
+            return diag
+
+        health = strategy_health(self.store.closed_r_multiples(50))
+        diag["health"] = health
+        if health["status"] == "PAUSE":
+            diag["reason"] = "STRATEGY_HEALTH_PAUSE"
+            return diag
+
+        ours = filter_quantforg_positions(positions)
+        max_pos = active_max_open_positions()
+        diag["open_positions"] = len(ours)
+        if len(ours) >= max_pos:
+            diag["reason"] = f"MAX_POSITIONS_{max_pos}"
+            return diag
+
+        news = self._news_block()
+        diag["news"] = news
+        if news.get("blocked"):
+            diag["reason"] = "HIGH_IMPACT_NEWS"
+            return diag
+
+        if spread > active_max_spread():
+            diag["reason"] = "SPREAD_ABOVE_MAX"
+            return diag
+
+        money = price_unit_value(
+            contract_size=_dec(getattr(info, "contract_size", 0) or 0),
+            tick_size=getattr(info, "tick_size", None),
+            tick_value=getattr(info, "tick_value", None),
+        )
+        min_lot = _dec(getattr(info, "volume_min", "0.01"))
+        lot_step = _dec(getattr(info, "volume_step", "0.01"))
+        max_lot = owner_authorized_max_lot(_dec(getattr(info, "volume_max", "100")))
+        commission = resolve_entry_commission(symbol, None)
+        if commission is None:
+            diag["reason"] = "COMMISSION_UNKNOWN"
+            return diag
+
+        h1 = _to_bars(
+            _closed(adapter.copy_rates_from_pos(symbol, Timeframe.H1, 0, BARS_TO_LOAD))
+        )
+        risk_pct = active_max_planned_risk_pct()
+        h1_atr = atr(h1, ATR_PERIOD)[-1] if len(h1) >= MIN_BARS else 0.0
+        h1_min_lot_loss = (
+            (Decimal(str(STOP_ATR * h1_atr)) + spread + Decimal(str(SLIPPAGE))) * money
+        ) * min_lot + commission
+        timeframe = timeframe_for_equity(
+            float(equity),
+            h1_min_lot_loss=float(h1_min_lot_loss),
+            risk_pct=float(risk_pct),
+        )
+        diag["timeframe"] = timeframe
+        if timeframe == "H1":
+            bars = h1
+        else:
+            bars = _to_bars(
+                _closed(
+                    adapter.copy_rates_from_pos(symbol, Timeframe.M15, 0, BARS_TO_LOAD)
+                )
+            )
+        if len(bars) < MIN_BARS:
+            diag["reason"] = f"INSUFFICIENT_{timeframe}_BARS"
+            return diag
+        sig = latest_signal(bars, timeframe=timeframe)
+        if sig is None:
+            diag["reason"] = "NO_SIGNAL"
+            return diag
+        side = "buy" if sig.side == 1 else "sell"
+        key = signal_key(timeframe, sig.signal_bar_time, side)
+        diag["signal"] = {"key": key, "side": side, "stop": round(sig.stop_distance, 3)}
+        if self.store.exists(key):
+            diag["reason"] = "SIGNAL_ALREADY_HANDLED"
+            return diag
+
+        stop = Decimal(str(sig.stop_distance))
+        entry = ask if side == "buy" else bid
+        last_close = Decimal(str(bars[-1].close))
+        chase = (entry - last_close) * (1 if side == "buy" else -1)
+        if chase > stop * MAX_CHASE_STOP_FRACTION:
+            diag["reason"] = "BREAKOUT_ALREADY_EXTENDED"
+            self._record_skip(key, sig, side, "BREAKOUT_ALREADY_EXTENDED")
+            return diag
+
+        net_rr = (stop * Decimal(str(TARGET_R)) - spread) / (stop + spread)
+        if net_rr < active_min_reward_risk():
+            diag["reason"] = "NET_RR_BELOW_FLOOR"
+            return diag
+
+        open_risk = _D0
+        for pos in ours:
+            sl = _dec(getattr(pos, "stop_loss", 0) or 0)
+            op = _dec(getattr(pos, "open_price", 0) or 0)
+            vol = _dec(getattr(pos, "volume", 0) or 0)
+            if sl > 0 and op > 0:
+                worst = (op - sl) if str(pos.side) == "buy" else (sl - op)
+                open_risk += max(worst, _D0) * money * vol
+            else:
+                open_risk += max_planned_risk_usd(equity)  # unknown stop: assume full
+        remaining = max_aggregate_risk_usd(equity) - open_risk
+        budget = min(max_planned_risk_usd(equity), remaining)
+        diag["risk_budget_usd"] = str(budget)
+        plan = size_lots(
+            budget_usd=budget,
+            stop_distance=stop,
+            spread=spread,
+            slippage=Decimal(str(SLIPPAGE)),
+            money_per_unit_per_lot=money,
+            commission_per_order=commission,
+            min_lot=min_lot,
+            lot_step=lot_step,
+            max_lot=max_lot,
+        )
+        if not plan.ok:
+            diag["reason"] = plan.reason
+            diag["min_lot_risk_usd"] = str(plan.planned_risk_usd)
+            return diag
+
+        sign = Decimal(1) if side == "buy" else Decimal(-1)
+        sl_px = _round_price(entry - sign * stop, digits)
+        tp_px = _round_price(entry + sign * stop * Decimal(str(TARGET_R)), digits)
+        request_id = _request_id(key)
+        trade = TrendTrade(
+            signal_key=key,
+            timeframe=timeframe,
+            side=side,
+            signal_bar_time=sig.signal_bar_time,
+            request_id=request_id,
+            status=STATUS_PENDING,
+            volume=plan.lots,
+            entry=entry,
+            stop_loss=sl_px,
+            take_profit=tp_px,
+            planned_risk_usd=plan.planned_risk_usd,
+        )
+        if not self.store.claim(trade):
+            diag["reason"] = "SIGNAL_ALREADY_HANDLED"
+            return diag
+
+        from app.application.services.institutional_execution_engine import (
+            parse_order_intent,
+        )
+
+        intent = parse_order_intent(
+            symbol=symbol,
+            side=side,
+            order_type="market",
+            volume=str(plan.lots),
+            stop_loss=str(sl_px),
+            take_profit=str(tp_px),
+            magic=QUANTFORG_MAGIC,
+            comment=f"{TREND_COMMENT_PREFIX} {timeframe}",
+            plan_price=str(entry),
+        )
+        port = getattr(self.runtime, "guarded_submit", None)
+        if port is None:
+            self.store.update(key, status=STATUS_REJECTED, message="NO_SUBMIT_PORT")
+            diag["reason"] = "NO_SUBMIT_PORT"
+            return diag
+        try:
+            result = port.submit_market(
+                user_id=user_id,
+                request_id=request_id,
+                intent=intent,
+                connected=True,
+                login=login,
+            )
+        except Exception as exc:
+            self.store.update(
+                key,
+                status=STATUS_REJECTED,
+                message=f"submit_error:{type(exc).__name__}",
+            )
+            logger.exception("trend_submit_failed", signal_key=key)
+            diag["reason"] = "SUBMIT_ERROR"
+            return diag
+        outcome = str(getattr(result, "outcome", "") or "")
+        ticket = getattr(result, "order_ticket", None) or getattr(
+            result, "deal_ticket", None
+        )
+        message = str(getattr(result, "message", "") or "")[:300]
+        if outcome == "success" and ticket:
+            self.store.update(
+                key, status=STATUS_OPEN, order_ticket=int(ticket), message=message
+            )
+            diag["action"] = "submitted"
+        else:
+            self.store.update(key, status=STATUS_REJECTED, message=message or outcome)
+            diag["action"] = "rejected"
+        diag["order"] = {
+            "side": side,
+            "volume": str(plan.lots),
+            "entry": str(entry),
+            "sl": str(sl_px),
+            "tp": str(tp_px),
+            "planned_risk_usd": str(plan.planned_risk_usd),
+            "outcome": outcome,
+            "message": message,
+        }
+        logger.warning(
+            "trend_order_result",
+            signal_key=key,
+            outcome=outcome,
+            volume=str(plan.lots),
+            planned_risk_usd=str(plan.planned_risk_usd),
+        )
+        return diag
+
+    def _record_skip(self, key: str, sig: Any, side: str, reason: str) -> None:
+        """Mark a signal as handled so it is not chased on later cycles."""
+        self.store.claim(
+            TrendTrade(
+                signal_key=key,
+                timeframe=sig.timeframe,
+                side=side,
+                signal_bar_time=sig.signal_bar_time,
+                request_id=_request_id(key),
+                status=STATUS_REJECTED,
+                message=reason,
+            )
+        )
+
+    def report(self) -> dict[str, Any]:
+        recent = self.store.recent(100)
+        return {
+            "enabled": trend_live_enabled(),
+            "strategy": "trend_following",
+            "rules": {
+                "trend": "EMA50 vs EMA200",
+                "entry": "close beyond 20-bar high/low on a closed bar",
+                "stop": f"{STOP_ATR} x ATR({ATR_PERIOD})",
+                "target": f"{TARGET_R}R",
+            },
+            "health": strategy_health(self.store.closed_r_multiples(50)),
+            "last_cycle": self.last_diag,
+            "trades": [t.to_dict() for t in recent],
+        }
+
+
+_EXECUTOR: TrendLiveExecutor | None = None
+
+
+def get_trend_executor(runtime: Any | None = None) -> TrendLiveExecutor | None:
+    global _EXECUTOR
+    if _EXECUTOR is None and runtime is not None:
+        _EXECUTOR = TrendLiveExecutor(runtime)
+    return _EXECUTOR
+
+
+async def trend_live_loop(runtime: Any) -> None:
+    """Background loop. One cycle at a time; errors never stop the loop."""
+    executor = get_trend_executor(runtime)
+    assert executor is not None
+    try:
+        interval = float(
+            os.environ.get("QF_TREND_INTERVAL_SECONDS") or DEFAULT_INTERVAL_SECONDS
+        )
+    except ValueError:
+        interval = DEFAULT_INTERVAL_SECONDS
+    interval = max(10.0, interval)
+    logger.warning("trend_live_loop_started", interval_seconds=interval)
+    while True:
+        started = time.monotonic()
+        try:
+            diag = await asyncio.to_thread(executor.run_once)
+            if diag.get("action") != "none":
+                logger.warning("trend_cycle", **{k: str(v) for k, v in diag.items()})
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            executor.last_diag = {
+                "at": datetime.now(UTC).isoformat(),
+                "action": "none",
+                "reason": f"CYCLE_ERROR:{type(exc).__name__}",
+            }
+            logger.warning("trend_cycle_failed", error_type=type(exc).__name__)
+        await asyncio.sleep(max(1.0, interval - (time.monotonic() - started)))

@@ -1,0 +1,463 @@
+"""QuantForg 2.0 trend strategy: engine, sizing, health and live executor."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
+from uuid import uuid4
+
+import pytest
+
+from app.application.services import trend_live_executor as tle
+from app.application.services.trend_trade_store import (
+    STATUS_CLOSED,
+    STATUS_OPEN,
+    TrendTradeStore,
+)
+from app.domain.institutional_trading import runtime_policy as rp
+from app.domain.institutional_trading.trend_following.engine import (
+    MIN_BARS,
+    Bar,
+    atr,
+    ema,
+    latest_signal,
+    timeframe_for_equity,
+)
+from app.domain.institutional_trading.trend_following.health import strategy_health
+from app.domain.institutional_trading.trend_following.sizing import size_lots
+from app.domain.market_data.timeframe import Timeframe
+
+T0 = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def _trend_bars(n: int = 300, *, step: float = 0.5, breakout: bool = True) -> list[Bar]:
+    """Rising market with noise, last bar closes above the prior 20-bar high."""
+    bars = []
+    price = 3000.0
+    for i in range(n):
+        wiggle = 3.0 if i % 2 else -3.0
+        o = price
+        c = price + step + wiggle * 0.2
+        bars.append(
+            Bar(T0 + timedelta(minutes=15 * i), o, max(o, c) + 2, min(o, c) - 2, c)
+        )
+        price = c
+    if breakout:
+        last = bars[-1]
+        hi = max(b.high for b in bars[-21:-1])
+        bars[-1] = Bar(last.open_time, last.open, hi + 6, last.low, hi + 5)
+    else:
+        last = bars[-1]
+        bars[-1] = Bar(
+            last.open_time, last.open, last.open + 0.1, last.open - 30, last.open - 29
+        )
+    return bars
+
+
+# -- engine ---------------------------------------------------------------
+
+
+def test_ema_seeds_with_first_value():
+    assert ema([10, 10, 10], 5) == [10.0, 10.0, 10.0]
+    out = ema([0, 10], 3)
+    assert out[1] == pytest.approx(5.0)
+
+
+def test_atr_first_value_is_range():
+    bars = [Bar(T0, 1, 3, 1, 2), Bar(T0, 2, 2.5, 1.5, 2)]
+    assert atr(bars)[0] == 2
+
+
+def test_long_signal_on_breakout_in_uptrend():
+    sig = latest_signal(_trend_bars(), timeframe="M15")
+    assert sig is not None and sig.side == 1 and sig.regime == "UP"
+    assert sig.stop_distance > 0 and sig.target_r == 2.0
+
+
+def test_no_signal_without_breakout_or_history():
+    assert latest_signal(_trend_bars(breakout=False), timeframe="M15") is None
+    assert latest_signal(_trend_bars()[-(MIN_BARS - 1) :], timeframe="M15") is None
+
+
+def test_timeframe_follows_affordability():
+    assert timeframe_for_equity(1000, h1_min_lot_loss=35, risk_pct=1) == "M15"
+    assert timeframe_for_equity(4000, h1_min_lot_loss=35, risk_pct=1) == "H1"
+
+
+# -- sizing ---------------------------------------------------------------
+
+
+def _size(budget, stop, *, commission="0", max_lot="0.03"):
+    return size_lots(
+        budget_usd=Decimal(budget),
+        stop_distance=Decimal(stop),
+        spread=Decimal("0.4"),
+        slippage=Decimal("0.1"),
+        money_per_unit_per_lot=Decimal("100"),
+        commission_per_order=Decimal(commission),
+        min_lot=Decimal("0.01"),
+        lot_step=Decimal("0.01"),
+        max_lot=Decimal(max_lot),
+    )
+
+
+def test_min_lot_above_budget_is_a_skip_not_a_forced_trade():
+    plan = _size("10", "17")
+    assert not plan.ok and plan.reason == "MIN_LOT_ABOVE_RISK_BUDGET"
+    assert plan.planned_risk_usd == Decimal("17.50")
+
+
+def test_fits_one_min_lot_and_never_exceeds_budget():
+    plan = _size("10", "8")
+    assert plan.ok and plan.lots == Decimal("0.01")
+    assert plan.planned_risk_usd <= Decimal("10")
+
+
+def test_max_lot_caps_large_accounts():
+    plan = _size("500", "5")
+    assert plan.lots == Decimal("0.03")
+
+
+def test_commission_reduces_the_lot():
+    assert _size("20", "8").lots == Decimal("0.02")
+    assert _size("20", "8", commission="5").lots == Decimal("0.01")
+
+
+# -- health ---------------------------------------------------------------
+
+
+def test_health_statuses():
+    assert strategy_health([1.0] * 5)["status"] == "INSUFFICIENT_DATA"
+    assert strategy_health([2.0, -1.0] * 15)["status"] == "ACTIVE"
+    assert strategy_health([1.0, -1.0] * 15)["status"] == "WATCH"
+    assert strategy_health([0.5, -1.0] * 15)["status"] == "PAUSE"
+    assert strategy_health([-1.0] * 20 + [5.0] * 10)["status"] == "PAUSE"
+
+
+# -- executor -------------------------------------------------------------
+
+
+@dataclass
+class _Rate:
+    open_time: datetime
+    open: Decimal
+    high: Decimal
+    low: Decimal
+    close: Decimal
+
+
+@dataclass
+class _Adapter:
+    bars: list[Bar]
+    equity: Decimal = Decimal("1000")
+    positions: list[Any] = field(default_factory=list)
+    deals: list[Any] = field(default_factory=list)
+
+    def account_info(self):
+        return SimpleNamespace(equity=self.equity, balance=self.equity)
+
+    def list_positions(self):
+        return list(self.positions)
+
+    def latest_tick(self, _symbol):
+        last = self.bars[-1].close
+        return SimpleNamespace(
+            bid=Decimal(str(last)), ask=Decimal(str(last)) + Decimal("0.4")
+        )
+
+    def symbol_info(self, _symbol):
+        return SimpleNamespace(
+            contract_size=Decimal("100"),
+            tick_size=Decimal("0.01"),
+            tick_value=Decimal("1"),
+            volume_min=Decimal("0.01"),
+            volume_step=Decimal("0.01"),
+            volume_max=Decimal("100"),
+            digits=2,
+        )
+
+    def copy_rates_from_pos(self, _symbol, timeframe, _pos, count):
+        rows = [
+            _Rate(
+                b.open_time,
+                Decimal(str(b.open)),
+                Decimal(str(b.high)),
+                Decimal(str(b.low)),
+                Decimal(str(b.close)),
+            )
+            for b in self.bars
+        ]
+        forming = _Rate(
+            self.bars[-1].open_time + timedelta(minutes=15),
+            rows[-1].close,
+            rows[-1].close,
+            rows[-1].close,
+            rows[-1].close,
+        )
+        return [*rows, forming][-count:]
+
+    def history_deals(self, *, date_from=None, date_to=None):
+        return list(self.deals)
+
+
+class _Port:
+    def __init__(self, outcome="success"):
+        self.calls: list[dict[str, Any]] = []
+        self.outcome = outcome
+
+    def submit_market(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(outcome=self.outcome, order_ticket=555, message="ok")
+
+
+class _Manage:
+    def __init__(self):
+        self.calls: list[dict[str, Any]] = []
+
+    def modify_sltp(self, **kwargs):
+        self.calls.append({"method": "modify_sltp", **kwargs})
+        return SimpleNamespace(outcome="success")
+
+    def close_position(self, **kwargs):
+        self.calls.append({"method": "close_position", **kwargs})
+        return SimpleNamespace(outcome="success")
+
+
+@pytest.fixture
+def executor(monkeypatch):
+    rp.set_risk_scale(Decimal("1"))
+    token = rp.use_runtime_policy(
+        {
+            "max_planned_risk_pct": "1.0",
+            "max_aggregate_open_risk_pct": "2.0",
+            "max_concurrent_positions": 2,
+            "max_lot": "0.03",
+            "max_spread": "0.80",
+            "min_reward_risk": "1.50",
+        }
+    )
+    monkeypatch.setattr(
+        "app.application.services.runtime_policy_store.install_cycle_policy",
+        lambda _uid: SimpleNamespace(ok=True, version=7),
+    )
+    monkeypatch.setattr(
+        "app.application.services.equity_peak_store.observe_equity_peak",
+        lambda eq: (eq, True),
+    )
+    monkeypatch.setattr(
+        "app.domain.institutional_trading.owner_live_limits.resolve_entry_commission",
+        lambda _s, _v: Decimal("0"),
+    )
+    # $1,500 so one 0.01 lot (~$10.5 at this ATR) fits the 1% budget on M15.
+    bars = _trend_bars(step=0.3)
+    adapter = _Adapter(bars=bars, equity=Decimal("1500"))
+    port = _Port()
+    runtime = SimpleNamespace(
+        mt5_adapter=adapter,
+        guarded_submit=port,
+        guarded_manage=_Manage(),
+        user_id=uuid4(),
+    )
+    ex = tle.TrendLiveExecutor(runtime, store=TrendTradeStore(memory_only=True))
+    ex._symbol = "XAUUSD"
+    monkeypatch.setattr(ex, "_identity", lambda: (runtime.user_id, 123))
+    yield ex, adapter, port
+    rp.reset_runtime_policy(token)
+    rp.set_risk_scale(Decimal("1"))
+
+
+def test_executor_submits_once_per_signal(executor):
+    ex, _adapter, port = executor
+    diag = ex.run_once()
+    assert diag["action"] == "submitted", diag
+    assert diag["timeframe"] in {"M15", "H1"}
+    assert len(port.calls) == 1
+    intent = port.calls[0]["intent"]
+    assert intent.side.value == "buy"
+    assert intent.stop_loss is not None and intent.take_profit is not None
+    assert intent.comment.startswith("QF-TREND")
+    assert Decimal(diag["order"]["planned_risk_usd"]) <= Decimal("15")
+    again = ex.run_once()
+    assert again["reason"] == "SIGNAL_ALREADY_HANDLED"
+    assert len(port.calls) == 1
+
+
+def test_executor_respects_max_positions(executor):
+    ex, adapter, port = executor
+    pos = SimpleNamespace(
+        ticket=1,
+        symbol="XAUUSD",
+        side="buy",
+        volume=Decimal("0.01"),
+        open_price=Decimal("3100"),
+        stop_loss=Decimal("3090"),
+        magic=260720,
+        comment="QF-TREND M15",
+    )
+    adapter.positions = [pos, SimpleNamespace(**{**pos.__dict__, "ticket": 2})]
+    diag = ex.run_once()
+    assert diag["reason"].startswith("MAX_POSITIONS") or port.calls == []
+    assert port.calls == []
+
+
+def test_executor_blocks_on_wide_spread(executor, monkeypatch):
+    ex, adapter, port = executor
+    monkeypatch.setattr(
+        adapter,
+        "latest_tick",
+        lambda _s: SimpleNamespace(bid=Decimal("3000"), ask=Decimal("3001.5")),
+    )
+    assert ex.run_once()["reason"] == "SPREAD_ABOVE_MAX"
+    assert port.calls == []
+
+
+def test_executor_health_pause_stops_entries(executor):
+    ex, _adapter, port = executor
+    for i in range(30):
+        key = f"k{i}"
+        from app.application.services.trend_trade_store import TrendTrade
+
+        ex.store.claim(TrendTrade(key, "M15", "buy", T0, key))
+        ex.store.update(
+            key,
+            status=STATUS_CLOSED,
+            r_multiple=Decimal("-1"),
+            closed_at=T0 + timedelta(hours=i),
+        )
+    assert ex.run_once()["reason"] == "STRATEGY_HEALTH_PAUSE"
+    assert port.calls == []
+
+
+def test_rejected_submit_is_journaled(executor):
+    ex, _adapter, port = executor
+    port.outcome = "rejected"
+    assert ex.run_once()["action"] == "rejected"
+    assert ex.store.recent(1)[0].status == "REJECTED"
+
+
+def test_reconcile_closes_trade_with_r_multiple(executor):
+    ex, adapter, _port = executor
+    assert ex.run_once()["action"] == "submitted"
+    row = ex.store.open_trades()[0]
+    assert row.status == STATUS_OPEN and row.order_ticket == 555
+    adapter.deals = [
+        SimpleNamespace(
+            position_id=555,
+            order_ticket=555,
+            deal_type="entry_in",
+            profit=Decimal("0"),
+            commission=Decimal("0"),
+            swap=Decimal("0"),
+            time=T0,
+        ),
+        SimpleNamespace(
+            position_id=555,
+            order_ticket=556,
+            deal_type="entry_out",
+            profit=row.planned_risk_usd * 2,
+            commission=Decimal("0"),
+            swap=Decimal("0"),
+            time=T0 + timedelta(hours=3),
+        ),
+    ]
+    closed = ex.reconcile([])
+    assert len(closed) == 1
+    assert ex.store.closed_r_multiples() == [2.0]
+
+
+def test_trend_mode_flag(monkeypatch):
+    monkeypatch.setenv("QF_LIVE_STRATEGY", "trend")
+    assert tle.trend_live_enabled()
+    monkeypatch.setenv("QF_LIVE_STRATEGY", "")
+    assert not tle.trend_live_enabled()
+
+
+def test_closed_drops_forming_bar():
+    rows = [SimpleNamespace(open_time=T0 + timedelta(minutes=i)) for i in range(3)]
+    assert [r.open_time for r in tle._closed(rows)] == [T0, T0 + timedelta(minutes=1)]
+    assert Timeframe.M15.duration == timedelta(minutes=15)
+
+
+def _open_trade(ex, *, tf, opened_at, entry="3000", sl="2990", tp="3020"):
+    from app.application.services.trend_trade_store import TrendTrade
+
+    key = f"{tf}|x|buy"
+    ex.store.claim(
+        TrendTrade(
+            key,
+            tf,
+            "buy",
+            T0,
+            key,
+            entry=Decimal(entry),
+            stop_loss=Decimal(sl),
+            take_profit=Decimal(tp),
+            planned_risk_usd=Decimal("10"),
+            opened_at=opened_at,
+        )
+    )
+    ex.store.update(key, status=STATUS_OPEN, order_ticket=777)
+    return SimpleNamespace(
+        ticket=777,
+        side="buy",
+        open_price=Decimal(entry),
+        stop_loss=Decimal(sl),
+        take_profit=Decimal(tp),
+        volume=Decimal("0.01"),
+    )
+
+
+def _manage(ex, pos, bid, now):
+    return ex.manage(
+        [pos],
+        symbol="XAUUSD",
+        bid=Decimal(bid),
+        ask=Decimal(bid) + Decimal("0.4"),
+        digits=2,
+        user_id=uuid4(),
+        login=1,
+        now=now,
+    )
+
+
+def test_h1_breakeven_moves_stop_once_at_one_r(executor):
+    ex, _a, _p = executor
+    port = ex.runtime.guarded_manage
+    pos = _open_trade(ex, tf="H1", opened_at=T0)
+    assert _manage(ex, pos, "3009", T0 + timedelta(hours=1)) == []
+    acts = _manage(ex, pos, "3010.5", T0 + timedelta(hours=1))
+    assert acts and acts[0]["action"] == "breakeven"
+    call = port.calls[-1]
+    assert call["stop_loss"] == Decimal("3000.45")
+    assert call["take_profit"] == Decimal("3020")
+    moved = SimpleNamespace(**{**pos.__dict__, "stop_loss": Decimal("3000.45")})
+    assert _manage(ex, moved, "3011", T0 + timedelta(hours=2)) == []
+
+
+def test_m15_has_no_breakeven_but_a_24h_time_stop(executor):
+    ex, _a, _p = executor
+    port = ex.runtime.guarded_manage
+    pos = _open_trade(ex, tf="M15", opened_at=T0)
+    assert _manage(ex, pos, "3015", T0 + timedelta(hours=2)) == []
+    acts = _manage(ex, pos, "3001", T0 + timedelta(hours=24))
+    assert acts[0]["action"] == "time_stop"
+    assert port.calls[-1]["method"] == "close_position"
+    assert port.calls[-1]["side"] == "sell"
+
+
+def test_high_impact_news_blocks_new_entries(executor):
+    from app.domain.institutional_trading.news_protection import NewsEvent
+
+    ex, _a, port = executor
+
+    class _Cal:
+        def events_near(self, *, as_of, minutes_before, minutes_after):
+            return [NewsEvent("NFP", "Non-Farm Payrolls", as_of, "high")]
+
+    ex.news_calendar = _Cal()
+    diag = ex.run_once()
+    assert diag["reason"] == "HIGH_IMPACT_NEWS"
+    assert port.calls == []

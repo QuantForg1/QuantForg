@@ -1,0 +1,200 @@
+"""Trend-following strategy (QuantForg 2.0) — pure, deterministic rules.
+
+Rules (fixed before the 2026-12-18 study, see docs/production/QUANTFORG_2_0.md):
+
+* Regime: EMA(50) above EMA(200) is an up-trend, below is a down-trend.
+* Entry signal on a CLOSED bar: in an up-trend the close breaks above the
+  highest high of the previous 20 bars (long); in a down-trend the close breaks
+  below the lowest low of the previous 20 bars (short).
+* Fill: the open of the next bar (buy at ask = bid + spread) plus slippage.
+* Stop: 2 x ATR(14, Wilder) of the signal timeframe. Target: 2R.
+* Exits are checked on later closed bars; a bar that touches both levels is a
+  stop (conservative). An optional time stop closes at the bar close.
+
+Bars are bid prices. Nothing here places orders.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+
+EMA_FAST = 50
+EMA_SLOW = 200
+BREAKOUT_BARS = 20
+ATR_PERIOD = 14
+STOP_ATR = 2.0
+TARGET_R = 2.0
+SLIPPAGE = 0.10
+MIN_BARS = EMA_SLOW + 10
+# Time stop in bars per timeframe (None = no time stop).
+TIME_STOP_BARS: dict[str, int | None] = {"M15": 96, "H1": None}
+
+
+@dataclass(frozen=True, slots=True)
+class Bar:
+    open_time: datetime
+    open: float
+    high: float
+    low: float
+    close: float
+
+
+@dataclass(frozen=True, slots=True)
+class TrendSignal:
+    timeframe: str
+    side: int  # +1 long, -1 short
+    signal_bar_time: datetime
+    stop_distance: float
+    target_r: float
+    regime: str
+    atr: float
+
+
+@dataclass(frozen=True, slots=True)
+class PaperFill:
+    entry_time: datetime
+    entry: float
+    stop: float
+    target: float
+    risk_per_unit: float  # loss per ounce at the stop, costs included
+
+
+@dataclass(frozen=True, slots=True)
+class PaperExit:
+    exit_time: datetime
+    exit: float
+    reason: str  # STOP | TARGET | TIME
+    r_multiple: float
+    pnl_per_unit: float
+
+
+def ema(values: Sequence[float], span: int) -> list[float]:
+    """Exponential moving average, seeded with the first value (adjust=False)."""
+    if not values:
+        return []
+    alpha = 2.0 / (span + 1.0)
+    out = [float(values[0])]
+    for v in values[1:]:
+        out.append(alpha * float(v) + (1.0 - alpha) * out[-1])
+    return out
+
+
+def atr(bars: Sequence[Bar], period: int = ATR_PERIOD) -> list[float]:
+    """Wilder ATR (EWM with alpha 1/period), first true range = high - low."""
+    if not bars:
+        return []
+    alpha = 1.0 / period
+    trs: list[float] = []
+    prev_close: float | None = None
+    for b in bars:
+        if prev_close is None:
+            tr = b.high - b.low
+        else:
+            tr = max(b.high - b.low, abs(b.high - prev_close), abs(b.low - prev_close))
+        trs.append(tr)
+        prev_close = b.close
+    out = [trs[0]]
+    for tr in trs[1:]:
+        out.append(alpha * tr + (1.0 - alpha) * out[-1])
+    return out
+
+
+def regime(bars: Sequence[Bar]) -> str:
+    """UP / DOWN / NONE from EMA50 vs EMA200 on the last closed bar."""
+    if len(bars) < MIN_BARS:
+        return "NONE"
+    closes = [b.close for b in bars]
+    fast, slow = ema(closes, EMA_FAST)[-1], ema(closes, EMA_SLOW)[-1]
+    if fast > slow:
+        return "UP"
+    if fast < slow:
+        return "DOWN"
+    return "NONE"
+
+
+def signal_at(
+    bars: Sequence[Bar], index: int, *, timeframe: str, _cache: dict | None = None
+) -> TrendSignal | None:
+    """Signal on closed bar ``index`` (needs MIN_BARS of history), else None."""
+    if index < MIN_BARS - 1 or index >= len(bars):
+        return None
+    cache = _cache if _cache is not None else {}
+    if "fast" not in cache:
+        closes = [b.close for b in bars]
+        cache["fast"] = ema(closes, EMA_FAST)
+        cache["slow"] = ema(closes, EMA_SLOW)
+        cache["atr"] = atr(bars)
+    fast, slow, a = cache["fast"][index], cache["slow"][index], cache["atr"][index]
+    if a <= 0:
+        return None
+    window = bars[index - BREAKOUT_BARS : index]
+    hi = max(b.high for b in window)
+    lo = min(b.low for b in window)
+    close = bars[index].close
+    stop = STOP_ATR * a
+    if fast > slow and close > hi:
+        return TrendSignal(timeframe, 1, bars[index].open_time, stop, TARGET_R, "UP", a)
+    if fast < slow and close < lo:
+        return TrendSignal(
+            timeframe, -1, bars[index].open_time, stop, TARGET_R, "DOWN", a
+        )
+    return None
+
+
+def latest_signal(bars: Sequence[Bar], *, timeframe: str) -> TrendSignal | None:
+    """Signal on the last closed bar of ``bars`` (all bars must be closed)."""
+    return signal_at(bars, len(bars) - 1, timeframe=timeframe)
+
+
+def fill(signal: TrendSignal, next_bar: Bar, *, spread: float) -> PaperFill:
+    """Paper fill at the next bar's open, costs included."""
+    side = signal.side
+    entry = next_bar.open + (spread if side == 1 else 0.0) + side * SLIPPAGE
+    stop = entry - side * signal.stop_distance
+    target = entry + side * signal.stop_distance * signal.target_r
+    risk = signal.stop_distance + spread + 2 * SLIPPAGE
+    return PaperFill(next_bar.open_time, entry, stop, target, risk)
+
+
+def check_exit(
+    side: int,
+    position: PaperFill,
+    bar: Bar,
+    *,
+    spread: float,
+    bars_held: int,
+    time_stop_bars: int | None,
+) -> PaperExit | None:
+    """Exit on ``bar`` if the stop, target or time stop is reached."""
+    if side == 1:
+        hit_stop = bar.low <= position.stop
+        hit_target = bar.high >= position.target
+    else:  # a short closes at the ask
+        hit_stop = bar.high + spread >= position.stop
+        hit_target = bar.low + spread <= position.target
+    if hit_stop:
+        px, reason = position.stop - side * SLIPPAGE, "STOP"
+    elif hit_target:
+        px, reason = position.target - side * SLIPPAGE, "TARGET"
+    elif time_stop_bars is not None and bars_held >= time_stop_bars:
+        close_px = bar.close if side == 1 else bar.close + spread
+        px, reason = close_px - side * SLIPPAGE, "TIME"
+    else:
+        return None
+    pnl = (px - position.entry) * side
+    return PaperExit(bar.open_time, px, reason, pnl / position.risk_per_unit, pnl)
+
+
+def min_lot_loss_usd(signal: TrendSignal, *, spread: float, ounces: float) -> float:
+    """Dollar loss at the stop for ``ounces`` (0.01 lot of XAUUSD = 1 oz)."""
+    return (signal.stop_distance + spread + 2 * SLIPPAGE) * ounces
+
+
+def timeframe_for_equity(
+    equity: float, *, h1_min_lot_loss: float, risk_pct: float
+) -> str:
+    """H1 when 1 x min lot fits the per-trade budget at H1 stops, else M15."""
+    budget = equity * risk_pct / 100.0
+    return "H1" if h1_min_lot_loss > 0 and budget >= h1_min_lot_loss else "M15"

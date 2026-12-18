@@ -2921,6 +2921,29 @@ class InstitutionalIteRuntime:
         from dataclasses import replace as _dc_replace
         from decimal import Decimal as _Dec
 
+        from app.application.services.trend_live_executor import trend_live_enabled
+
+        if trend_live_enabled():
+            # QuantForg 2.0: the trend executor owns live entries. The legacy
+            # scalping stack never opens a position while it is selected.
+            from app.domain.institutional_trading.decision_models import (
+                DecisionAction as _DA_trend,
+            )
+
+            diagnostics["execution_blocked"] = "LIVE_STRATEGY_TREND"
+            blocked = _dc_replace(
+                decision,
+                action=_DA_trend.NO_TRADE,
+                reasons=(
+                    *decision.reasons,
+                    "LIVE_STRATEGY_TREND: legacy entries disabled",
+                ),
+            )
+            return (
+                self.execution.bridge.handle(blocked, ctx, trace_id=tid),
+                diagnostics,
+            )
+
         from app.domain.institutional_trading.operations.batch_execution import (
             submit_position_plan_batch,
         )

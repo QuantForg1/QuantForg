@@ -620,12 +620,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     shadow_task: asyncio.Task[Any] | None = None
     research_task: asyncio.Task[Any] | None = None
     operator_task: asyncio.Task[Any] | None = None
+    trend_task: asyncio.Task[Any] | None = None
     billing_reconcile_task: asyncio.Task[Any] | None = None
     shadow_eval_task: asyncio.Task[Any] | None = None
     boot_task: asyncio.Task[Any] | None = None
 
     async def _deferred_boot() -> None:
         nonlocal shadow_task, research_task, operator_task, billing_reconcile_task
+        nonlocal trend_task
         nonlocal shadow_eval_task
         # Finish mounting non-core routers after listen (production path).
         pending = tuple(getattr(_app.state, "pending_router_specs", ()) or ())
@@ -707,7 +709,25 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             ).strip().lower() in {"1", "true", "yes", "on"}
             if background_paused:
                 logger.warning("background_loops_paused", reason="QF_BACKGROUND_PAUSED")
-            if runtime is not None and not background_paused:
+            from app.application.services.trend_live_executor import (
+                trend_live_enabled,
+                trend_live_loop,
+            )
+
+            # QuantForg 2.0: with QF_LIVE_STRATEGY=trend the trend executor is
+            # the only live entry path. The legacy scalping orchestrator (and
+            # its position manager, which would move trend stops) stays off.
+            trend_mode = trend_live_enabled()
+            if runtime is not None and trend_mode:
+                trend_task = asyncio.create_task(
+                    trend_live_loop(runtime), name="trend-live-executor"
+                )
+                logger.warning(
+                    "trend_live_executor_started",
+                    task=trend_task.get_name(),
+                    legacy_orchestrator=False,
+                )
+            if runtime is not None and not background_paused and not trend_mode:
 
                 async def _ite_watchdog() -> None:
                     """Restart ITE loop if it exits or hangs (never leave AUTO dead)."""
@@ -988,6 +1008,10 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             research_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await research_task
+        if trend_task is not None:
+            trend_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await trend_task
         if operator_task is not None:
             operator_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):

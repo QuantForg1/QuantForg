@@ -61,6 +61,31 @@ def dashboard(_user: OperatorUser) -> dict[str, Any]:
     return get_reliability_platform().operational_dashboard()
 
 
+@router.get("/trend-strategy")
+def trend_strategy_report(_user: OperatorUser) -> dict[str, Any]:
+    """QuantForg 2.0 trend strategy: health, last cycle and recent trades."""
+    from app.application.services.trend_live_executor import (
+        get_trend_executor,
+        trend_live_enabled,
+    )
+    from app.application.services.trend_trade_store import get_trend_trade_store
+    from app.domain.institutional_trading.trend_following.health import (
+        strategy_health,
+    )
+
+    executor = get_trend_executor()
+    if executor is not None:
+        return executor.report()
+    store = get_trend_trade_store()
+    return {
+        "enabled": trend_live_enabled(),
+        "strategy": "trend_following",
+        "health": strategy_health(store.closed_r_multiples(50)),
+        "last_cycle": None,
+        "trades": [t.to_dict() for t in store.recent(100)],
+    }
+
+
 @router.get("/production-hardening")
 def production_hardening_dashboard(_user: OperatorUser) -> dict[str, Any]:
     """v6 Production Hardening — health, performance, lifecycle, learning, secrets audit."""  # noqa: E501
