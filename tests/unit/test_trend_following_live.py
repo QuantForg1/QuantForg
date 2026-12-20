@@ -503,3 +503,29 @@ def test_m15_needs_h1_agreement():
     assert higher_timeframe_agrees(sig, up)
     assert not higher_timeframe_agrees(sig, down)
     assert not higher_timeframe_agrees(sig, up[:50])
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("", set(range(24))),
+        ("7-12", {7, 8, 9, 10, 11}),
+        ("0-2,17-19", {0, 1, 17, 18}),
+        ("22-2", {22, 23, 0, 1}),
+        ("5", {5}),
+        ("bad", set(range(24))),
+        ("25", set(range(24))),
+    ],
+)
+def test_trading_hours_parsing(monkeypatch, raw, expected):
+    monkeypatch.setenv("QF_TREND_TRADING_HOURS_UTC", raw)
+    assert tle.allowed_trading_hours_utc() == expected
+
+
+def test_outside_trading_hours_blocks_entries_only(executor, monkeypatch):
+    ex, _a, port = executor
+    now_h = datetime.now(UTC).hour
+    other = (now_h + 3) % 24
+    monkeypatch.setenv("QF_TREND_TRADING_HOURS_UTC", str(other))
+    assert ex.run_once()["reason"] == "OUTSIDE_TRADING_HOURS"
+    assert port.calls == []

@@ -69,6 +69,39 @@ TIME_STOP_HOURS: dict[str, int | None] = {"M15": 24, "H1": None}
 _D0 = Decimal("0")
 
 
+def allowed_trading_hours_utc() -> set[int]:
+    """UTC hours in which NEW trend entries may open (default: all 24).
+
+    ``QF_TREND_TRADING_HOURS_UTC`` takes ranges and single hours, e.g.
+    ``0-12,17-21`` or ``7-12`` (end exclusive). Open positions are always
+    managed. 2026-12-20 study: all hours gave the most total profit
+    (237R vs 192-198R when skipping 12-17 UTC, 77R for London only).
+    """
+    raw = (os.environ.get("QF_TREND_TRADING_HOURS_UTC") or "").strip()
+    if not raw:
+        return set(range(24))
+    hours: set[int] = set()
+    try:
+        for part in raw.split(","):
+            part = part.strip()
+            if not part:
+                continue
+            if "-" in part:
+                a, b = (int(x) for x in part.split("-", 1))
+                if not (0 <= a <= 23 and 1 <= b <= 24):
+                    raise ValueError(part)
+                hours.update(range(a, b) if a < b else [*range(a, 24), *range(0, b)])
+            else:
+                h = int(part)
+                if not 0 <= h <= 23:
+                    raise ValueError(part)
+                hours.add(h)
+    except ValueError:
+        logger.warning("trend_trading_hours_invalid", value=raw)
+        return set(range(24))
+    return hours or set(range(24))
+
+
 def classify_cycle_error(exc: BaseException) -> str:
     """Short operator-facing reason for a failed cycle (no orders were sent)."""
     text = f"{type(exc).__name__}: {exc}".lower()
@@ -467,6 +500,10 @@ class TrendLiveExecutor:
             diag["reason"] = f"MAX_POSITIONS_{max_pos}"
             return diag
 
+        if datetime.now(UTC).hour not in allowed_trading_hours_utc():
+            diag["reason"] = "OUTSIDE_TRADING_HOURS"
+            return diag
+
         news = self._news_block()
         diag["news"] = news
         if news.get("blocked"):
@@ -689,6 +726,7 @@ class TrendLiveExecutor:
                 "breakeven": "H1 at +1R",
                 "time_stop": "M15 24h",
                 "m15_confirmation": "H1 EMA50/200 regime must agree",
+                "trading_hours_utc": sorted(allowed_trading_hours_utc()),
                 "target": f"{TARGET_R}R",
             },
             "health": strategy_health(self.store.closed_r_multiples(50)),

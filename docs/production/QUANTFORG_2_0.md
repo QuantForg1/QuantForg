@@ -84,3 +84,11 @@ cloudflared tasks/services (via `deploy_production_vps.ps1`).
 | H1 trailing stop 3 x ATR after +1R, no target | R/trade +0.30 -> +0.43 but fewer trades; total 136R -> 122R |
 | H1 trailing 3 x ATR + 4R target | total 134R, DD 19.5% (vs 17.5%) |
 | M15 trailing 3 x ATR | DD 26.7% -> 33.3%, last half negative |
+
+## Trading hours (2026-12-20)
+
+`QF_TREND_TRADING_HOURS_UTC` (unset = all hours) limits when NEW entries open,
+e.g. `7-12` or `0-12,17-21`; open positions are always managed. Study on the
+live M15 rules: all hours 1,474 trades, PF 1.23, 237R, DD 26.7%; skipping
+12-17 UTC 192R, DD 31.1%; skipping 12-17 and 21-23 UTC 198R, DD 28.4%;
+London only (07-12 UTC) PF 1.36, 77R, DD 19.3%. Production keeps all hours.
