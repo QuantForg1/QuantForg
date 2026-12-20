@@ -321,6 +321,35 @@ async def assistant_chat(
         raise _assistant_http_error(exc) from exc
 
 
+async def _trend_strategy_context() -> dict[str, Any] | None:
+    """Current setup of the live trend strategy, or None (never raises)."""
+    try:
+        from app.application.services.trend_signal_feed import (
+            get_trend_signal_feed,
+        )
+
+        snap = await asyncio.wait_for(
+            asyncio.to_thread(get_trend_signal_feed().snapshot), timeout=8.0
+        )
+    except Exception:
+        return None
+    setup = snap.get("setup")
+    out: dict[str, Any] = {"h1_trend": snap.get("h1_regime")}
+    if isinstance(setup, dict):
+        out["latest_setup"] = {
+            "side": "BUY" if setup.get("side") == 1 else "SELL",
+            "timeframe": setup.get("timeframe"),
+            "signal_time_utc": setup.get("signal_time"),
+            "entry": round(float(setup["entry"]), 2),
+            "stop_loss": round(float(setup["stop_loss"]), 2),
+            "take_profit": round(float(setup["take_profit"]), 2),
+            "status": setup.get("status"),
+        }
+    else:
+        out["latest_setup"] = None
+    return out
+
+
 @router.post("/assistant/stream")
 async def assistant_stream(
     body: AssistantChatBody,
@@ -347,11 +376,15 @@ async def assistant_stream(
     history = ma.clean_history([ma.ChatTurn(t.role, t.content) for t in body.history])
 
     async def snapshot_provider() -> dict[str, Any]:
-        snap = await ma.cached_market_snapshot(feed=feed, news=news)
+        # Copy: the cached snapshot is shared between users.
+        snap = dict(await ma.cached_market_snapshot(feed=feed, news=news))
         risk = await asyncio.to_thread(_risk_settings_for, user.id)
         if risk:
             snap["user_risk_settings"] = risk
         _attach_scorecard(snap)
+        trend = await _trend_strategy_context()
+        if trend:
+            snap["quantforg_trend_strategy"] = trend
         return snap
 
     return StreamingResponse(
@@ -361,6 +394,7 @@ async def assistant_stream(
             message=message,
             images=images,
             snapshot_provider=snapshot_provider,
+            user_key=str(user.id),
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
