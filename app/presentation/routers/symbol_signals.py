@@ -232,14 +232,20 @@ async def get_signals(
     on /signals/intelligence/history and get_signal.
     """
     _ = user
-    return signal_center_service.list_live_signals(
-        q=q,
-        direction=direction,
-        asset_class=asset_class,
-        strong_only=strong_only,
-        high_confidence=high_confidence,
-        enabled_only=enabled_only,
-        active_only=active_only,
+    import asyncio
+    from functools import partial
+
+    return await asyncio.to_thread(
+        partial(
+            signal_center_service.list_live_signals,
+            q=q,
+            direction=direction,
+            asset_class=asset_class,
+            strong_only=strong_only,
+            high_confidence=high_confidence,
+            enabled_only=enabled_only,
+            active_only=active_only,
+        )
     )
 
 

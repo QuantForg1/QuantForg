@@ -62,3 +62,25 @@ live results will differ.
 
 `GET /api/v1/ite/reliability/trend-strategy` (operator): health, last cycle
 diagnostics and the journal (`public.trend_live_trades`).
+
+## Signals page (trend mode)
+
+`GET /api/v1/signals` returns the trend strategy's current XAUUSD setup
+(`app/application/services/trend_signal_feed.py`): same rules as the executor,
+bars from Twelve Data so the page works while the trading PC is offline.
+About 120 Twelve Data calls a day (one per closed M15 bar and per closed hour).
+
+## Trading PC setup (owner's PC)
+
+Run once as Administrator: `deploy/mt5_gateway/setup_trading_pc.ps1`. It keeps
+the PC awake on mains power, blocks automatic Windows Update reboots while
+signed in, pulls main and registers the MT5 terminal, gateway, watchdog and
+cloudflared tasks/services (via `deploy_production_vps.ps1`).
+
+## Studied and not applied (2026-12-20)
+
+| Variant | Result |
+| --- | --- |
+| H1 trailing stop 3 x ATR after +1R, no target | R/trade +0.30 -> +0.43 but fewer trades; total 136R -> 122R |
+| H1 trailing 3 x ATR + 4R target | total 134R, DD 19.5% (vs 17.5%) |
+| M15 trailing 3 x ATR | DD 26.7% -> 33.3%, last half negative |
