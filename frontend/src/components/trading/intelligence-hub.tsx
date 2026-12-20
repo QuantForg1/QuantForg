@@ -136,6 +136,7 @@ export function IntelligenceHub({ assistantOnly = false }: { assistantOnly?: boo
   const [attachments, setAttachments] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const skipScroll = useRef(true);
@@ -308,6 +309,14 @@ export function IntelligenceHub({ assistantOnly = false }: { assistantOnly?: boo
     }
   }
 
+  // Grow the composer with its text (up to ~6 lines), shrink back after send.
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [input]);
+
   function onComposerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
@@ -329,7 +338,7 @@ export function IntelligenceHub({ assistantOnly = false }: { assistantOnly?: boo
   return (
     <div className="qf-overview mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4">
       {assistantOnly ? (
-        <header className="qf-overview-enter flex items-center gap-3">
+        <header className="qf-overview-enter hidden items-center gap-3 sm:flex">
           <span className="qf-ai-orb relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl" aria-hidden>
             <Sparkles className="h-5 w-5" />
           </span>
@@ -406,7 +415,7 @@ export function IntelligenceHub({ assistantOnly = false }: { assistantOnly?: boo
         className={cn(
           "qf-overview-panel flex flex-col",
           assistantOnly
-            ? "h-[calc(100dvh-15rem)] min-h-[26rem] sm:h-[calc(100dvh-12rem)]"
+            ? "h-[calc(100dvh-11.5rem)] min-h-[24rem] sm:h-[calc(100dvh-12rem)]"
             : "min-h-[36rem] lg:min-h-[calc(100dvh-18rem)]",
           dragging && desk === "assistant" && "ring-2 ring-[var(--accent)]",
         )}
@@ -418,7 +427,7 @@ export function IntelligenceHub({ assistantOnly = false }: { assistantOnly?: boo
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[color-mix(in_srgb,var(--accent)_16%,var(--border))] px-4 py-3 sm:px-5">
+        <div className="flex items-center justify-between gap-3 border-b border-[color-mix(in_srgb,var(--accent)_16%,var(--border))] px-3 py-2 sm:items-start sm:px-5 sm:py-3">
           <div className="flex min-w-0 items-start gap-3">
             <span className="qf-overview-icon qf-overview-icon-sm" aria-hidden>
               <ActiveIcon className="h-4 w-4" />
@@ -428,7 +437,7 @@ export function IntelligenceHub({ assistantOnly = false }: { assistantOnly?: boo
                 <h2 className="text-sm font-semibold tracking-tight sm:text-base">{active.label}</h2>
                 <Badge tone={liveState.tone}>{liveState.label}</Badge>
               </div>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--fg-muted)] sm:text-sm">{DESK_NOTE[desk]}</p>
+              <p className="mt-1 hidden text-xs leading-relaxed text-[var(--fg-muted)] sm:block sm:text-sm">{DESK_NOTE[desk]}</p>
             </div>
           </div>
           {desk === "assistant" && messages.length > 0 ? (
@@ -445,7 +454,7 @@ export function IntelligenceHub({ assistantOnly = false }: { assistantOnly?: boo
           ) : null}
         </div>
 
-        <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
+        <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-6 sm:py-6">
           {desk === "assistant" ? (
             messages.length === 0 && !busy ? (
               <AssistantEmpty />
@@ -544,8 +553,13 @@ export function IntelligenceHub({ assistantOnly = false }: { assistantOnly?: boo
         </div>
 
         {desk === "assistant" ? (
-          <div className="border-t border-[color-mix(in_srgb,var(--accent)_16%,var(--border))] px-3 py-3 sm:px-5 sm:py-4">
-            <div className="mb-3 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="border-t border-[color-mix(in_srgb,var(--accent)_16%,var(--border))] px-2.5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-4">
+            <div
+              className={cn(
+                "mb-3 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                messages.length > 0 && "max-sm:hidden",
+              )}
+            >
               {PROMPTS.map((prompt) => (
                 <button
                   key={prompt}
@@ -581,7 +595,7 @@ export function IntelligenceHub({ assistantOnly = false }: { assistantOnly?: boo
               </div>
             ) : null}
             <form
-              className="flex items-end gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 focus-within:border-[var(--accent)]"
+              className="flex items-end gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-1.5 focus-within:border-[var(--accent)] sm:gap-2 sm:px-3 sm:py-2"
               onSubmit={(event: FormEvent) => {
                 event.preventDefault();
                 void send(input);
@@ -613,12 +627,17 @@ export function IntelligenceHub({ assistantOnly = false }: { assistantOnly?: boo
                 Message to QuantForg AI
               </label>
               <textarea
+                ref={composerRef}
                 id="intel-composer"
                 value={input}
                 rows={1}
                 disabled={busy}
-                placeholder="Ask anything, or paste a chart screenshot…"
-                className="max-h-32 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-base leading-relaxed text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:outline-none disabled:opacity-60"
+                enterKeyHint="send"
+                autoComplete="off"
+                autoCorrect="on"
+                spellCheck
+                placeholder="Ask about gold or paste a chart…"
+                className="max-h-40 min-h-11 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-6 text-[var(--fg)] placeholder:truncate placeholder:text-[var(--fg-subtle)] focus:outline-none disabled:opacity-60"
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={onComposerKey}
                 onPaste={onPaste}

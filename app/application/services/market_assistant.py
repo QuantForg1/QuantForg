@@ -769,6 +769,31 @@ INSTRUCTIONS = "\n".join(
         "- Simple questions: answer in 2-5 lines, no headings.",
         "- Price questions: lead with price, trend, key support and resistance.",
         "",
+        "GOLD ONLY",
+        "- QuantForg trades and analyses XAUUSD (gold) only. If a screenshot",
+        "  shows another instrument, say so in one line, give no trade idea",
+        "  for it, and offer the current gold analysis instead.",
+        "",
+        "SCREENSHOT PROTOCOL (always, before any analysis)",
+        "- Begin with a '### Chart read' section listing only what is legible:",
+        "  instrument, timeframe, broker/platform if shown, the time of the",
+        "  last candle, last price on the axis, indicators drawn and their",
+        "  values. Write 'not visible' for anything you cannot read.",
+        "- Then compare: last price on the chart vs the live price (say how",
+        "  old the screenshot looks), and the chart's timeframe trend vs the",
+        "  live M15/H1/H4 trend.",
+        "",
+        "TODAY'S CONTEXT",
+        "- LIVE_DATA.today_earlier_analyses lists what you told this user",
+        "  earlier today (UTC time, question, bottom line, price then).",
+        "  Connect the new answer to it: say what has changed since then,",
+        "  whether earlier levels held or broke, and whether the earlier view",
+        "  still stands. Never contradict it silently.",
+        "- LIVE_DATA.quantforg_trend_strategy is the setup of QuantForg's own",
+        "  live trend strategy (EMA50/200 trend, 20-bar breakout on a closed",
+        "  bar, stop 2 x ATR, target 2R). Mention it when relevant: agree or",
+        "  explain the difference with your read. Quote its levels exactly.",
+        "",
         "CHART SCREENSHOTS",
         "When an image is attached, cover: instrument and timeframe (if",
         "readable), structure and trend, key levels visible on the chart,",
@@ -1079,6 +1104,7 @@ async def stream_chat(
     snapshot: dict[str, Any] | None = None,
     snapshot_provider: Any | None = None,
     streamer: Any | None = None,
+    user_key: str | None = None,
 ) -> Any:
     """Server-sent events, in order:
 
@@ -1104,6 +1130,28 @@ async def stream_chat(
             snapshot = {}
     for st in analysis_stages(snapshot):
         yield _sse("stage", {**st, "status": "done"})
+    snapshot = dict(snapshot or {})
+    if user_key:
+        try:
+            from app.application.services.assistant_day_journal import (
+                get_assistant_day_journal,
+            )
+
+            earlier = await asyncio.to_thread(
+                get_assistant_day_journal().today, user_key
+            )
+            if earlier:
+                snapshot["today_earlier_analyses"] = earlier
+                yield _sse(
+                    "stage",
+                    {
+                        "key": "journal",
+                        "label": f"Linking {len(earlier)} earlier analyses from today",
+                        "status": "done",
+                    },
+                )
+        except Exception:
+            logger.warning("assistant_journal_read_failed")
     if images:
         yield _sse(
             "stage",
@@ -1131,6 +1179,7 @@ async def stream_chat(
     first_ms: int | None = None
     chars = 0
     thinking_chars = 0
+    answer_parts: list[str] = []
     try:
         async for ev in stream(
             client,
@@ -1169,6 +1218,7 @@ async def stream_chat(
                     {"key": "write", "label": "Writing the answer", "status": "done"},
                 )
             chars += len(text)
+            answer_parts.append(text)
             yield _sse("delta", {"text": text})
     except OpenAIProviderError as exc:
         logger.warning("assistant_provider_error", code=exc.code)
@@ -1207,4 +1257,23 @@ async def stream_chat(
             },
         )
         return
+    if user_key:
+        try:
+            from app.application.services.assistant_day_journal import (
+                get_assistant_day_journal,
+            )
+
+            quote = snapshot.get("quote") if isinstance(snapshot, dict) else None
+            bid = _f((quote or {}).get("bid")) if isinstance(quote, dict) else None
+            ask = _f((quote or {}).get("ask")) if isinstance(quote, dict) else None
+            await asyncio.to_thread(
+                get_assistant_day_journal().record,
+                user_key,
+                question=message,
+                answer="".join(answer_parts),
+                had_chart=bool(images),
+                price=round((bid + ask) / 2, 2) if bid and ask else None,
+            )
+        except Exception:
+            logger.warning("assistant_journal_write_failed")
     yield _sse("done", {"assistant": "QuantForg AI", "ms": total_ms})
