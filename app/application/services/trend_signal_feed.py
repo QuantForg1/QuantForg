@@ -220,8 +220,9 @@ def signal_center_payload(now: datetime | None = None) -> dict[str, Any]:
     snap = get_trend_signal_feed().snapshot(now)
     setup = snap.get("setup")
     as_of = snap["as_of"]
-    active = bool(setup and setup["status"] == "ACTIVE")
-    direction = ("BUY" if setup["side"] == 1 else "SELL") if active else "WAIT"
+    direction = "WAIT"
+    if isinstance(setup, dict) and setup.get("status") == "ACTIVE":
+        direction = "BUY" if setup["side"] == 1 else "SELL"
     item: dict[str, Any] = {
         "symbol": "XAUUSD",
         "canonical_symbol": "XAUUSD",
