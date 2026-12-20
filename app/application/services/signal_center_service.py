@@ -1980,6 +1980,24 @@ def list_live_signals(
     enabled_only: bool = True,
     active_only: bool = False,
 ) -> dict[str, Any]:
+    from app.application.services.trend_live_executor import trend_live_enabled
+
+    if trend_live_enabled():
+        # QuantForg 2.0: the Signals page shows the live trend strategy.
+        try:
+            from app.application.services.trend_signal_feed import (
+                signal_center_payload,
+            )
+
+            payload = signal_center_payload()
+            if direction and payload.get("items"):
+                wanted = direction.strip().upper()
+                payload["items"] = [
+                    i for i in payload["items"] if i.get("direction") == wanted
+                ]
+            return payload
+        except Exception:
+            logger.exception("trend_signal_center_failed")
     scan = get_last_multi_asset_scan() or {}
     prefs = load_preferences()
     enabled = set(enabled_symbols_ordered(prefs)) if enabled_only else set()
