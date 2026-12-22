@@ -575,7 +575,7 @@ def test_h1_trail_moves_stop_beyond_breakeven(executor, monkeypatch):
 
 
 def test_h1_trades_small_account_with_adaptive_stop(executor, monkeypatch):
-    ex, adapter, port = executor
+    ex, adapter, _port = executor
     adapter.equity = Decimal("1000")
     monkeypatch.setenv("QF_TREND_EXTRA_TIMEFRAMES", "H1,M15")
     diag = ex.run_once()
@@ -587,7 +587,7 @@ def test_h1_trades_small_account_with_adaptive_stop(executor, monkeypatch):
 
 
 def test_h1_skipped_when_even_one_atr_does_not_fit(executor, monkeypatch):
-    ex, adapter, port = executor
+    ex, adapter, _port = executor
     adapter.equity = Decimal("300")
     monkeypatch.setenv("QF_TREND_EXTRA_TIMEFRAMES", "H1")
     diag = ex.run_once()
