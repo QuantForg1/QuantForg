@@ -149,3 +149,98 @@ trades (robot starves: halved budget < one min lot); with the min-lot floor
 $2,838 / 34.4%; reduce-after-2-losses + floor $3,135 / 29.5% (best).
 At $1,000, 0.5% risk funds one 0.01 lot only when the stop is under ~$5
 (48 trades in 2 years); 0.25% never.
+
+## Completion phase (2026-12-22, PR after #515)
+
+### Min-lot policy (changed from #514)
+Default is now **reject**: when a protection reduces risk and one 0.01 lot
+costs more than the reduced budget, the trade is skipped
+(`MIN_LOT_ABOVE_RISK_BUDGET`). `QF_TREND_MIN_LOT_FLOOR=on` (Admin Portal) is
+an explicit alternative policy: one 0.01 lot only if it fits the full
+configured maximum risk per trade. Nothing ever exceeds the configured
+maximum. Consequence (harness, test year, $1,000, 2% + pause + MA30): with
+the floor off the account can stall (64 trades/year); that is the honest
+broker-minimum limit of a $1,000 account, not a bug to hide.
+
+### Broker minimum lot vs $1,000
+One 0.01 lot (1 oz) of the 2R core risks a median **$14.34** (2xATR stop +
+spread + slippage; 1,474 trades). A trade can only be taken when
+equity x risk% >= that amount: 0.5% needs about $2,900, 1% about $1,450,
+2% about $720. At $1,000: 0.25% and 0.5% are effectively impossible
+(Monte Carlo: 16 of 740 trades taken at 0.5%); 1% takes about 43% of signals.
+
+### M1 micro-scalping audit (`scripts/research/m1_micro_audit.py`)
+Production `m1_micro.detect_setup` + cost gate run on every closed M1 bar,
+5 Oct - 26 Nov 2026 (52 days, the only M1 data available), M15 EMA50/200 bias,
+next-bar entry, stop first when both touch, $0.05 slippage each side.
+- 3,798 trades (511 per week), win 45.3%, PF 0.70, **-0.168R per trade**
+  (95% CI -0.198..-0.138), -637R. Every setup and every session negative.
+- Without any spread or slippage: PF 1.02, +0.008R: no gross edge; the
+  median cost is 17% of the median stop, so costs decide the result.
+- Stricter cost gate (target >= 4x cost): still PF 0.79.
+- Same period, 2R core: 160 trades, PF 1.29, +0.172R, +27.5R.
+- Duplicate control is weak (signal id = side + close price).
+Verdict: not profitable, too frequent, and it would compete with the core
+for the shared position cap. Live submit stays OFF (it already defaults off);
+no M1 change is promoted. Re-test only with real tick data.
+
+### Monte Carlo (`scripts/research/monte_carlo_risk.py`, module
+`trend_following/monte_carlo.py`)
+2R core trade list (1,474 trades, avg +0.161R), block bootstrap (20-trade
+blocks), 2,000 one-year paths of 740 trades, seed 7, real 0.01-lot minimum
+per trade, daily stop as listed. Raw risk only: the loss-streak pause and
+equity-curve rules are not in these paths (they lowered drawdown in the
+historical replay). Bar data, no ticks, no commission/swap.
+
+| Start | Risk / daily | Trades taken | Median end | 5% worst end | Median max DD | 95% max DD | P(DD>30%) | P(-50%) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| $1,000 | 0.5% / 3% | 16 | $1,004 | $976 | 2.3% | 4.2% | 0% | 0% |
+| $1,000 | 1% / 3% | 318 | $1,562 | $928 | 19.1% | 31.6% | 7% | 0% |
+| $1,000 | 1.5% / 4% | 555 | $3,547 | $866 | 33.0% | 50.8% | 65% | 0.6% |
+| $1,000 | **2% / 6% (current)** | 663 | $6,441 | $965 | **44.6%** | **64.9%** | **97%** | **3.8%** |
+| $1,000 | 3% / 6% | 687 | $21,010 | $1,440 | 59.6% | 79.2% | 100% | 11% |
+| $5,000 | 0.5% / 3% | 699 | $8,400 | $5,728 | 13.3% | 22.0% | 0.4% | 0% |
+| $5,000 | 1% / 3% | 730 | $15,075 | $6,578 | 26.2% | 41.7% | 33% | 0.2% |
+| $1,000 | 1%, edge -0.10R | 251 | $1,188 | $771 | 22.0% | 36.0% | 16% | 0% |
+| $1,000 | 2%, edge -0.10R | 558 | $1,620 | $443 | 53.9% | 74.2% | 100% | 17% |
+| $1,000 | 2%, edge gone | 475 | $792 | $347 | 60.0% | 76.9% | 100% | 36% |
+
+95th-percentile longest losing streak: 19-25 trades. 95th-percentile time
+under water: 430-720 trades (most of a year).
+
+**Recommendation (capital preservation first): 1% risk per trade, 3% daily
+stop.** At $1,000 this skips signals whose single 0.01 lot does not fit
+(about 57%); from about $1,500 equity it takes nearly all of them. The
+current 2% has a 97% chance of a drawdown above 30% within a year and a 3.8%
+chance of halving the account, rising to 17% if the edge shrinks by 0.10R.
+Changing the owner's 2% is the owner's decision; nothing was changed.
+
+### Strategy Health v2 (`trend_following/health.py`, executor, Admin)
+Rolling (50) and all-time: win rate, PF, expectancy with 95% CI, average
+win/loss, max drawdown, current and maximum losing streak; by timeframe,
+session (Asia 0-6, London 7-11, New York 12-16, Late 17-23 UTC) and H1
+regime; average spread at entry and slippage (new journal columns `regime`,
+`spread_at_entry`, `fill_price`, `slippage`, added with `ADD COLUMN IF NOT
+EXISTS`). Lifecycle, derived from closed trades so it survives restarts:
+INSUFFICIENT_DATA (< 20 trades, no automatic action) -> ACTIVE -> WATCH
+(PF < 1.2: risk x0.5) -> PAUSE (PF < 1 or DD > 15%: no entries) ->
+PROBATION after `QF_TREND_HEALTH_COOLDOWN_DAYS` (default 5) with one trade at
+a time at half risk, re-evaluated after each result. This fixes a deadlock:
+the old PAUSE could never lift because no new trades could close. Status
+changes send a Telegram operator alert. All scaling multiplies into the same
+risk budget the OMS enforces.
+
+### Restart and failure safety (audit)
+- Daily loss: recomputed from broker deal history on every order; if the
+  history cannot be read, new entries are blocked (`DEAL_HISTORY_UNAVAILABLE`).
+- Duplicate orders: journal claim on `signal_key` (primary key) before submit.
+- Health, loss-streak pause, equity curve: derived from the Postgres journal.
+- Known limit: the peak-equity file for the drawdown throttle lives on the
+  container disk (`QUANTFORG_STATE_DIR`); without a Railway volume it resets
+  on redeploy, so the -10% throttle restarts from the current equity.
+
+### Real-tick testing
+No tick data is available (uploads hold M1-H1 bars only). Needed: XAUUSD
+tick export (bid/ask/time) for at least 3 months from the live broker, e.g.
+MT5 `CopyTicksRange` once the gateway is back. The harness accepts per-bar
+spread today; a tick replay is the next step after reconnection.

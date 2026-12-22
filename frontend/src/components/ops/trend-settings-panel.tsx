@@ -11,6 +11,7 @@ import { apiFetch } from "@/lib/api/client";
 type Setting = {
   key: string;
   label: string;
+  help?: string;
   value: string | null;
   env_value: string | null;
   effective: string | null;
@@ -67,7 +68,8 @@ export function TrendSettingsPanel() {
           <div key={s.key} className="grid gap-1 sm:grid-cols-[1fr_12rem_auto] sm:items-center">
             <label htmlFor={s.key} className="text-[var(--fg)]">
               {s.label}
-              <span className="block text-xs text-[var(--fg-muted)]">{s.key}</span>
+              {s.help ? <span className="block text-xs text-[var(--fg-muted)]">{s.help}</span> : null}
+              <span className="block text-[10px] text-[var(--fg-muted)]">{s.key}</span>
             </label>
             <Input
               id={s.key}
