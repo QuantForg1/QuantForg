@@ -641,3 +641,48 @@ def test_executor_pauses_after_three_losses(executor):
     diag = ex.run_once()
     assert diag["reason"] == "LOSS_STREAK_COOLDOWN"
     assert port.calls == []
+
+
+def test_losing_streak_count():
+    t = [T0 + timedelta(hours=i) for i in range(5)]
+    assert tle.losing_streak([]) == 0
+    assert tle.losing_streak([(t[0], -1), (t[1], 2), (t[2], -1), (t[3], -0.5)]) == 2
+
+
+def _close_losses(ex, n, *, start):
+    from app.application.services.trend_trade_store import TrendTrade
+
+    for i in range(n):
+        key = f"l{i}"
+        ex.store.claim(TrendTrade(key, "M15", "buy", T0, key))
+        ex.store.update(
+            key,
+            status=STATUS_CLOSED,
+            r_multiple=Decimal("-1"),
+            closed_at=start + timedelta(minutes=i),
+        )
+
+
+def test_reduce_after_losses_halves_risk(executor, monkeypatch):
+    ex, adapter, _port = executor
+    adapter.equity = Decimal("3000")
+    monkeypatch.setenv("QF_TREND_REDUCE_AFTER_LOSSES", "2")
+    monkeypatch.setenv("QF_TREND_LOSS_PAUSE", "off")
+    _close_losses(ex, 2, start=datetime.now(UTC) - timedelta(days=2))
+    diag = ex.run_once()
+    assert diag["loss_streak_scale"] == "0.5"
+    assert diag["action"] == "submitted", diag
+    assert Decimal(diag["risk_budget_usd"]) <= Decimal("15")
+
+
+def test_min_lot_floor_keeps_small_account_trading(executor, monkeypatch):
+    ex, _adapter, _port = executor
+    # 1,500 x 1% = $15 fits one 0.01 lot (~$10.5); halved ($7.5) does not.
+    monkeypatch.setenv("QF_TREND_REDUCE_AFTER_LOSSES", "2")
+    monkeypatch.setenv("QF_TREND_LOSS_PAUSE", "off")
+    _close_losses(ex, 2, start=datetime.now(UTC) - timedelta(days=2))
+    diag = ex.run_once()
+    assert diag["action"] == "submitted", diag
+    assert diag.get("min_lot_floor") is True
+    assert diag["order"]["volume"] == "0.01"
+    assert Decimal(diag["order"]["planned_risk_usd"]) <= Decimal("15")
