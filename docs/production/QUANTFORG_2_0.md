@@ -103,3 +103,11 @@ London only (07-12 UTC) PF 1.36, 77R, DD 19.3%. Production keeps all hours.
 
 Partial close (50% at 1R or 2R) was also tested and lowered total profit on
 M15 and H1 (114-133R vs 237R on M15), so it is not offered.
+
+## H1 on smaller accounts (2026-12-22)
+
+With H1 among the timeframes, an account that cannot afford one minimum lot at
+a 2 x ATR stop uses the widest stop that fits the 1% budget: 1.5 x ATR (from
+~$2,700) or 1.0 x ATR (from ~$1,800). Study (2 years, BE at 1R, 2R target):
+2.0 x PF 1.73 / 136R / DD 17.4%; 1.5 x PF 1.54 / 127R / DD 23.5%; 1.0 x PF
+1.38 / 107R / DD 18.7%. Timeframes are tried H1 first, then M15, then M5.

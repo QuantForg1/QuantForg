@@ -572,3 +572,24 @@ def test_h1_trail_moves_stop_beyond_breakeven(executor, monkeypatch):
     acts = _manage(ex, pos, "3015", T0 + timedelta(hours=1))
     assert acts and acts[0]["action"] == "breakeven"
     assert port.calls[-1]["stop_loss"] == Decimal("3013.00")
+
+
+def test_h1_trades_small_account_with_adaptive_stop(executor, monkeypatch):
+    ex, adapter, port = executor
+    adapter.equity = Decimal("1000")
+    monkeypatch.setenv("QF_TREND_EXTRA_TIMEFRAMES", "H1,M15")
+    diag = ex.run_once()
+    assert diag["action"] == "submitted", diag
+    assert diag["timeframe"] == "H1"
+    mult = Decimal(diag["h1_stop_atr"])
+    assert mult < Decimal("2.0")
+    assert Decimal(diag["order"]["planned_risk_usd"]) <= Decimal("10")
+
+
+def test_h1_skipped_when_even_one_atr_does_not_fit(executor, monkeypatch):
+    ex, adapter, port = executor
+    adapter.equity = Decimal("300")
+    monkeypatch.setenv("QF_TREND_EXTRA_TIMEFRAMES", "H1")
+    diag = ex.run_once()
+    assert diag["h1_stop_atr"] is None
+    assert "H1" not in diag["timeframes"]
