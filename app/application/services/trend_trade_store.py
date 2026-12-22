@@ -300,7 +300,11 @@ class TrendTradeStore:
                 ),
                 key=lambda t: t.closed_at or t.opened_at,
             )
-            return [(t.closed_at, float(t.r_multiple or 0)) for t in closed][-limit:]
+            return [
+                (t.closed_at, float(t.r_multiple or 0))
+                for t in closed
+                if t.closed_at is not None
+            ][-limit:]
 
 
 _STORE: TrendTradeStore | None = None
