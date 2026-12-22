@@ -740,3 +740,14 @@ def test_min_lot_floor_keeps_small_account_trading(executor, monkeypatch):
     assert diag.get("min_lot_floor") is True
     assert diag["order"]["volume"] == "0.01"
     assert Decimal(diag["order"]["planned_risk_usd"]) <= Decimal("15")
+
+
+def test_unknown_equity_peak_blocks_new_entries(executor, monkeypatch):
+    ex, _adapter, port = executor
+    monkeypatch.setattr(
+        "app.application.services.equity_peak_store.observe_equity_peak",
+        lambda _eq: (None, False),
+    )
+    diag = ex.run_once()
+    assert diag["reason"] == "EQUITY_PEAK_UNAVAILABLE"
+    assert port.calls == []

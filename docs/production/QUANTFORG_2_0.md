@@ -235,12 +235,42 @@ risk budget the OMS enforces.
   history cannot be read, new entries are blocked (`DEAL_HISTORY_UNAVAILABLE`).
 - Duplicate orders: journal claim on `signal_key` (primary key) before submit.
 - Health, loss-streak pause, equity curve: derived from the Postgres journal.
-- Known limit: the peak-equity file for the drawdown throttle lives on the
-  container disk (`QUANTFORG_STATE_DIR`); without a Railway volume it resets
-  on redeploy, so the -10% throttle restarts from the current equity.
+- Peak equity (fixed 2026-12-22, see below): Postgres `account_equity_peak`.
 
 ### Real-tick testing
 No tick data is available (uploads hold M1-H1 bars only). Needed: XAUUSD
 tick export (bid/ask/time) for at least 3 months from the live broker, e.g.
 MT5 `CopyTicksRange` once the gateway is back. The harness accepts per-bar
 spread today; a tick replay is the next step after reconnection.
+
+## Owner-approved risk configuration (2026-12-22 16:57)
+Railway: `QF_DEFAULT_RISK_PCT=1.0`, `QF_DEFAULT_DAILY_LOSS_PCT=3.0` (no saved
+per-user profile exists, so these apply). Loss-streak pause after 3 losses
+(12 h), min-lot floor OFF (reject when one 0.01 lot exceeds the budget),
+live execution PAUSED, gateway disconnected. Every trend order goes
+through `guarded_submit` (OMS risk engine + owner daily budget); the robot's
+own sizing never forces a lot above the budget.
+
+### Persistent equity peak
+- One row in `public.account_equity_peak` (RLS on, anon/authenticated
+  revoked), updated by a single atomic upsert:
+  `peak = GREATEST(stored, observed)`, `peak_at` moves only when the peak
+  rises. Concurrent workers can only raise it; restarts and redeploys read it
+  back.
+- Short database outage: the last Postgres value read by this process (if
+  less than 30 minutes old) is used, never lower than the stored one.
+- Unknown peak (no database and no fresh cache): the trend robot opens no
+  new trades (`EQUITY_PEAK_UNAVAILABLE`); it does not silently drop the
+  drawdown throttle. Open positions are not touched.
+- The OMS risk tracker merges its local file with the Postgres peak, taking
+  the higher value.
+- First run: the table is empty until the gateway reports equity; the first
+  observed equity becomes the starting peak.
+
+### Daily loss (verified, unchanged)
+`committed loss = realised loss of today's closed deals + floating loss
+(balance - equity)`, against 3% of the day-start equity reconstructed from
+broker deal history (deposits raise the base, never erase a loss), UTC day
+with the MT5 server-clock offset verified. Recomputed on every order from
+MT5, so a restart cannot reset it. Unreadable history or unknown server
+clock -> new entries blocked; closes are always allowed.

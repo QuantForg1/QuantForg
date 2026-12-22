@@ -469,6 +469,18 @@ class LiveAccountRiskTracker:
         # If peak somehow below balance (corrupt state), lift to balance.
         if balance > peak:
             peak = self.observe_equity(login=login, equity=balance, now=now)
+        # The local JSON file is lost on a Railway redeploy; the Postgres mark
+        # is not. Use whichever is higher so a restart never lowers the peak.
+        try:
+            from app.application.services.equity_peak_store import (
+                observe_equity_peak,
+            )
+
+            durable, trusted = observe_equity_peak(equity)
+            if trusted and durable is not None and durable > peak:
+                peak = durable
+        except Exception as exc:
+            logger.warning("durable_peak_merge_failed", error=type(exc).__name__)
         daily = (
             self.daily_pnl_from_deals(
                 list(deals or []), now=now, ending_balance=balance

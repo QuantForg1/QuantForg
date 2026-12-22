@@ -560,6 +560,12 @@ class TrendLiveExecutor:
             peak, peak_known = observe_equity_peak(equity)
         except Exception:
             peak, peak_known = None, False
+        diag["equity_peak"] = str(peak) if peak is not None else None
+        if not peak_known:
+            # Unknown high-water mark: the drawdown throttle cannot be checked,
+            # so no new entries (fail closed; existing positions are untouched).
+            diag["reason"] = "EQUITY_PEAK_UNAVAILABLE"
+            return diag
         set_risk_scale(Decimal("1"))
         self._base_risk_pct = active_max_planned_risk_pct()
         scale = drawdown_risk_scale(equity, peak, peak_known=peak_known)
