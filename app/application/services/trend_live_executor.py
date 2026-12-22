@@ -24,6 +24,7 @@ import hashlib
 import os
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -74,6 +75,10 @@ _D0 = Decimal("0")
 
 
 _TF_ORDER = ("H1", "M15", "M5")
+# 2026-12-22 study (H1, strength filter, BE at 1R, 2R target): stop 2.0 x ATR
+# PF 1.73 / 136R, 1.5 x PF 1.54 / 127R, 1.0 x PF 1.38 / 107R; all positive.
+# Smaller multiples let H1 trade from ~$2,700 and ~$1,800 at 1% risk.
+H1_ADAPTIVE_STOP_MULTIPLES = (Decimal("2.0"), Decimal("1.5"), Decimal("1.0"))
 
 
 def extra_timeframes() -> set[str]:
@@ -592,13 +597,24 @@ class TrendLiveExecutor:
             h1_min_lot_loss=float(h1_min_lot_loss),
             risk_pct=float(risk_pct),
         )
-        candidates = [
-            timeframe,
-            *sorted(extra_timeframes() - {timeframe}, key=_TF_ORDER.index),
-        ]
+        # Highest-quality timeframe first (H1, then M15, then M5).
+        candidates = sorted({timeframe} | extra_timeframes(), key=_TF_ORDER.index)
+        # H1 on smaller accounts: the widest stop multiple whose 1 x min-lot
+        # loss fits the per-trade budget (2.0 -> 1.5 -> 1.0 x ATR).
+        h1_stop_mult = Decimal(str(STOP_ATR)) if timeframe == "H1" else None
         if "H1" in candidates and timeframe != "H1":
-            # An extra H1 only trades when the account can afford it.
-            candidates = [tf for tf in candidates if tf != "H1"]
+            budget_now = max_planned_risk_usd(equity)
+            for mult in H1_ADAPTIVE_STOP_MULTIPLES:
+                loss = (
+                    (mult * Decimal(str(h1_atr)) + spread + Decimal(str(SLIPPAGE)))
+                    * money
+                ) * min_lot + commission
+                if h1_atr > 0 and loss <= budget_now:
+                    h1_stop_mult = mult
+                    break
+            if h1_stop_mult is None:
+                candidates = [tf for tf in candidates if tf != "H1"]
+        diag["h1_stop_atr"] = str(h1_stop_mult) if h1_stop_mult else None
         diag["timeframe"] = timeframe
         diag["timeframes"] = candidates
         bars_by_tf: dict[str, list[Bar]] = {"H1": h1}
@@ -638,6 +654,12 @@ class TrendLiveExecutor:
             if self.store.exists(signal_key(tf, cand.signal_bar_time, cand_side)):
                 reasons.append("SIGNAL_ALREADY_HANDLED")
                 continue
+            if (
+                tf == "H1"
+                and h1_stop_mult is not None
+                and h1_stop_mult != Decimal(str(STOP_ATR))
+            ):
+                cand = replace(cand, stop_distance=float(h1_stop_mult) * cand.atr)
             sig, bars, timeframe = cand, tf_bars, tf
             break
         if sig is None:
