@@ -42,6 +42,7 @@ const REASONS: Record<string, string> = {
   GATEWAY_UNREACHABLE: "Gateway / MT5 not reachable — start the gateway on the trading PC",
   H1_TREND_DISAGREES: "M15 breakout against the H1 trend — skipped",
   OUTSIDE_TRADING_HOURS: "Outside the configured trading hours — waiting",
+  M5_NOT_CONFIRMED: "M5 breakout not confirmed by a strong H1 trend and M15 — skipped",
   NO_SIGNAL: "Watching the market — no trend breakout on the last closed bar",
   SIGNAL_ALREADY_HANDLED: "Last signal already handled",
   SPREAD_ABOVE_MAX: "Spread above the limit — waiting",

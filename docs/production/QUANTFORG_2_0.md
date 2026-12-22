@@ -92,3 +92,14 @@ e.g. `7-12` or `0-12,17-21`; open positions are always managed. Study on the
 live M15 rules: all hours 1,474 trades, PF 1.23, 237R, DD 26.7%; skipping
 12-17 UTC 192R, DD 31.1%; skipping 12-17 and 21-23 UTC 198R, DD 28.4%;
 London only (07-12 UTC) PF 1.36, 77R, DD 19.3%. Production keeps all hours.
+
+## Optional settings (off by default, 2026-12-22)
+
+| Variable | Effect | Study result |
+| --- | --- | --- |
+| `QF_TREND_EXTRA_TIMEFRAMES=M15` (or `H1`, `M5`, comma-separated) | Extra signal timeframes besides the primary one, same position cap and risk budget; an extra H1 only when affordable | H1 + M15 together: +6% total R, higher drawdown |
+| `...=M5` | M5 entries; need a strong H1 trend (>= 1 x ATR) and agreeing H1 and M15 regimes | 7 weeks of data: PF 0.98 -> 1.10 with the filters; not enough data to call an edge |
+| `QF_TREND_TRAIL_ATR=3` | H1 stop trails price - 3 x ATR(H1) once +1R is reached (never moves back) | Higher R per trade, lower total profit (136R -> 93-122R) |
+
+Partial close (50% at 1R or 2R) was also tested and lowered total profit on
+M15 and H1 (114-133R vs 237R on M15), so it is not offered.

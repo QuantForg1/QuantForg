@@ -529,3 +529,46 @@ def test_outside_trading_hours_blocks_entries_only(executor, monkeypatch):
     monkeypatch.setenv("QF_TREND_TRADING_HOURS_UTC", str(other))
     assert ex.run_once()["reason"] == "OUTSIDE_TRADING_HOURS"
     assert port.calls == []
+
+
+def test_extra_timeframes_and_trail_settings(monkeypatch):
+    monkeypatch.setenv("QF_TREND_EXTRA_TIMEFRAMES", "m5, h1,XX")
+    assert tle.extra_timeframes() == {"M5", "H1"}
+    monkeypatch.setenv("QF_TREND_EXTRA_TIMEFRAMES", "")
+    assert tle.extra_timeframes() == set()
+    monkeypatch.setenv("QF_TREND_TRAIL_ATR", "3")
+    assert tle.trail_atr_multiple() == Decimal("3")
+    for bad in ("", "0.1", "abc", "50"):
+        monkeypatch.setenv("QF_TREND_TRAIL_ATR", bad)
+        assert tle.trail_atr_multiple() is None
+
+
+def test_m5_needs_strong_h1_and_m15_agreement():
+    from app.domain.institutional_trading.trend_following.engine import (
+        TrendSignal,
+        confirmations_ok,
+    )
+
+    up = _trend_bars(breakout=False)
+    down = [
+        Bar(b.open_time, -b.open + 7000, -b.low + 7000, -b.high + 7000, -b.close + 7000)
+        for b in up
+    ]
+    sig = TrendSignal("M5", 1, T0, 2.0, 2.0, "UP", 1.0)
+    from app.domain.institutional_trading.trend_following.engine import strong_trend
+
+    strong = strong_trend(up)
+    assert confirmations_ok(sig, h1_bars=up, m15_bars=up) is strong
+    assert not confirmations_ok(sig, h1_bars=up, m15_bars=down)
+    assert not confirmations_ok(sig, h1_bars=down, m15_bars=up)
+
+
+def test_h1_trail_moves_stop_beyond_breakeven(executor, monkeypatch):
+    ex, _a, _p = executor
+    monkeypatch.setenv("QF_TREND_TRAIL_ATR", "1")
+    monkeypatch.setattr(ex, "_h1_atr", lambda _s: Decimal("2"))
+    port = ex.runtime.guarded_manage
+    pos = _open_trade(ex, tf="H1", opened_at=T0)
+    acts = _manage(ex, pos, "3015", T0 + timedelta(hours=1))
+    assert acts and acts[0]["action"] == "breakeven"
+    assert port.calls[-1]["stop_loss"] == Decimal("3013.00")
