@@ -751,3 +751,18 @@ def test_unknown_equity_peak_blocks_new_entries(executor, monkeypatch):
     diag = ex.run_once()
     assert diag["reason"] == "EQUITY_PEAK_UNAVAILABLE"
     assert port.calls == []
+
+
+def test_admin_suspend_stops_new_entries(executor, monkeypatch):
+    ex, _adapter, port = executor
+    monkeypatch.setenv("QF_TREND_ENTRIES_SUSPENDED", "on")
+    assert ex.run_once()["reason"] == "STRATEGY_SUSPENDED_BY_ADMIN"
+    assert port.calls == []
+
+
+def test_report_has_risk_snapshot(executor):
+    ex, _adapter, _port = executor
+    risk = ex.report()["risk"]
+    assert risk["risk_per_trade_pct"] == "1.0"
+    assert risk["min_lot_floor"] == "off"
+    assert "explanations" in risk

@@ -71,6 +71,14 @@ def _onoff(v: str) -> bool:
 
 
 SETTINGS: dict[str, dict[str, Any]] = {
+    "QF_TREND_ENTRIES_SUSPENDED": {
+        "help": (
+            "On = the trend strategy opens no new trades (open trades keep "
+            "their stop and target). Use it to suspend the strategy by hand."
+        ),
+        "label": "Suspend new trend entries",
+        "check": _onoff,
+    },
     "QF_TREND_EXTRA_TIMEFRAMES": {
         "help": (
             "Which charts may open trades. H1 is the tested core; M15 adds trades "

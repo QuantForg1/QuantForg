@@ -274,3 +274,17 @@ broker deal history (deposits raise the base, never erase a loss), UTC day
 with the MT5 server-clock offset verified. Recomputed on every order from
 MT5, so a restart cannot reset it. Unreadable history or unknown server
 clock -> new entries blocked; closes are always allowed.
+
+## Gateway-independent completion (2026-12-22 17:30)
+- Admin: "Risk limits (active)" card (risk per trade, daily stop, open-risk
+  cap, positions, drawdown throttle, loss-streak pause, min-lot policy,
+  equity peak and its time, plain explanations) and a manual
+  `QF_TREND_ENTRIES_SUSPENDED` switch (no new trend entries; open trades
+  keep their broker stop/target).
+- `supabase/migrations/20261222170000_trend_journal_settings_equity_peak.sql`
+  records the tables applied to production (idempotent).
+- Tick pipeline: `deploy/mt5_gateway/export_ticks.py` (read-only MT5 tick
+  export on the trading PC) and `scripts/research/tick_replay.py` (production
+  signals, fills at real bid/ask tick by tick). Smoke-tested only on
+  synthetic ticks rebuilt from M1 bars (54 trades, PF 1.25); that is a
+  pipeline check, not a tick result. Real-tick results need the export.
