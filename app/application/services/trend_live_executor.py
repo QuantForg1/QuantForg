@@ -45,7 +45,7 @@ from app.domain.institutional_trading.trend_following.engine import (
     TARGET_R,
     Bar,
     atr,
-    higher_timeframe_agrees,
+    confirmations_ok,
     latest_signal,
     timeframe_for_equity,
 )
@@ -63,10 +63,43 @@ MAX_CHASE_STOP_FRACTION = Decimal("0.5")
 # Breakeven (2026-12-18 study): at +1R the H1 stop moves to entry + spread.
 # Same R per trade, lower drawdown on H1. On M15 it halved R per trade, so
 # M15 keeps the original stop and uses the tested 24h time stop instead.
-BREAKEVEN_TRIGGER_R: dict[str, Decimal | None] = {"H1": Decimal("1"), "M15": None}
+BREAKEVEN_TRIGGER_R: dict[str, Decimal | None] = {
+    "H1": Decimal("1"),
+    "M15": None,
+    "M5": None,
+}
 BREAKEVEN_BUFFER = Decimal("0.05")
-TIME_STOP_HOURS: dict[str, int | None] = {"M15": 24, "H1": None}
+TIME_STOP_HOURS: dict[str, int | None] = {"M5": 24, "M15": 24, "H1": None}
 _D0 = Decimal("0")
+
+
+_TF_ORDER = ("H1", "M15", "M5")
+
+
+def extra_timeframes() -> set[str]:
+    """Optional extra signal timeframes (off by default).
+
+    ``QF_TREND_EXTRA_TIMEFRAMES`` e.g. ``M15``, ``H1,M15`` or ``M5``. The
+    primary timeframe (H1 if the account can afford it, else M15) is always
+    on; extras add entries under the same position cap and risk budget.
+    Studies: H1 + M15 together +6% total R with higher drawdown; M5 positive
+    only with strict filters on 7 weeks of data.
+    """
+    raw = (os.environ.get("QF_TREND_EXTRA_TIMEFRAMES") or "").upper()
+    return {tf for tf in (p.strip() for p in raw.split(",")) if tf in _TF_ORDER}
+
+
+def trail_atr_multiple() -> Decimal | None:
+    """Optional H1 trailing stop (``QF_TREND_TRAIL_ATR``, e.g. ``3``); off by
+    default. Study: higher R per trade but lower total profit (136R -> 93-122R)."""
+    raw = (os.environ.get("QF_TREND_TRAIL_ATR") or "").strip()
+    if not raw:
+        return None
+    try:
+        value = Decimal(raw)
+    except Exception:
+        return None
+    return value if Decimal("0.5") <= value <= Decimal("10") else None
 
 
 def allowed_trading_hours_utc() -> set[int]:
@@ -372,6 +405,14 @@ class TrendLiveExecutor:
             if favourable < risk * trigger:
                 continue
             new_sl = _round_price(entry + sign * (spread + BREAKEVEN_BUFFER), digits)
+            trail = trail_atr_multiple()
+            if trail is not None and trade.timeframe == "H1":
+                h1_atr = self._h1_atr(symbol)
+                if h1_atr > 0:
+                    px = bid if side == "buy" else ask
+                    trailed = _round_price(px - sign * trail * h1_atr, digits)
+                    if (trailed - new_sl) * sign > 0:
+                        new_sl = trailed
             already = current_sl > 0 and (current_sl - new_sl) * sign >= 0
             if already:
                 continue
@@ -404,6 +445,17 @@ class TrendLiveExecutor:
                 outcome=str(getattr(result, "outcome", "")),
             )
         return actions
+
+    def _h1_atr(self, symbol: str) -> Decimal:
+        from app.domain.market_data.timeframe import Timeframe
+
+        try:
+            bars = _to_bars(
+                _closed(self.adapter.copy_rates_from_pos(symbol, Timeframe.H1, 0, 60))
+            )
+            return Decimal(str(atr(bars, ATR_PERIOD)[-1])) if bars else _D0
+        except Exception:
+            return _D0
 
     # -- one cycle -------------------------------------------------------
     def run_once(self) -> dict[str, Any]:
@@ -540,25 +592,62 @@ class TrendLiveExecutor:
             h1_min_lot_loss=float(h1_min_lot_loss),
             risk_pct=float(risk_pct),
         )
+        candidates = [
+            timeframe,
+            *sorted(extra_timeframes() - {timeframe}, key=_TF_ORDER.index),
+        ]
+        if "H1" in candidates and timeframe != "H1":
+            # An extra H1 only trades when the account can afford it.
+            candidates = [tf for tf in candidates if tf != "H1"]
         diag["timeframe"] = timeframe
-        if timeframe == "H1":
-            bars = h1
-        else:
-            bars = _to_bars(
-                _closed(
-                    adapter.copy_rates_from_pos(symbol, Timeframe.M15, 0, BARS_TO_LOAD)
+        diag["timeframes"] = candidates
+        bars_by_tf: dict[str, list[Bar]] = {"H1": h1}
+
+        def _bars(tf: str) -> list[Bar]:
+            if tf not in bars_by_tf:
+                tf_enum = {"M15": Timeframe.M15, "M5": Timeframe.M5}[tf]
+                bars_by_tf[tf] = _to_bars(
+                    _closed(
+                        adapter.copy_rates_from_pos(symbol, tf_enum, 0, BARS_TO_LOAD)
+                    )
                 )
-            )
-        if len(bars) < MIN_BARS:
-            diag["reason"] = f"INSUFFICIENT_{timeframe}_BARS"
-            return diag
-        sig = latest_signal(bars, timeframe=timeframe)
+            return bars_by_tf[tf]
+
+        sig = None
+        bars: list[Bar] = []
+        reasons: list[str] = []
+        for tf in candidates:
+            tf_bars = _bars(tf)
+            if len(tf_bars) < MIN_BARS:
+                reasons.append(f"INSUFFICIENT_{tf}_BARS")
+                continue
+            cand = latest_signal(tf_bars, timeframe=tf)
+            if cand is None:
+                reasons.append("NO_SIGNAL")
+                continue
+            if not confirmations_ok(
+                cand,
+                h1_bars=h1,
+                m15_bars=_bars("M15") if tf == "M5" else None,
+            ):
+                reasons.append(
+                    "H1_TREND_DISAGREES" if tf == "M15" else f"{tf}_NOT_CONFIRMED"
+                )
+                continue
+            cand_side = "buy" if cand.side == 1 else "sell"
+            if self.store.exists(signal_key(tf, cand.signal_bar_time, cand_side)):
+                reasons.append("SIGNAL_ALREADY_HANDLED")
+                continue
+            sig, bars, timeframe = cand, tf_bars, tf
+            break
         if sig is None:
-            diag["reason"] = "NO_SIGNAL"
+            diag["reason"] = (
+                reasons[0]
+                if len(set(reasons)) == 1
+                else (next((r for r in reasons if r != "NO_SIGNAL"), "NO_SIGNAL"))
+            )
             return diag
-        if not higher_timeframe_agrees(sig, h1):
-            diag["reason"] = "H1_TREND_DISAGREES"
-            return diag
+        diag["timeframe"] = timeframe
         side = "buy" if sig.side == 1 else "sell"
         key = signal_key(timeframe, sig.signal_bar_time, side)
         diag["signal"] = {"key": key, "side": side, "stop": round(sig.stop_distance, 3)}
@@ -727,6 +816,8 @@ class TrendLiveExecutor:
                 "time_stop": "M15 24h",
                 "m15_confirmation": "H1 EMA50/200 regime must agree",
                 "trading_hours_utc": sorted(allowed_trading_hours_utc()),
+                "extra_timeframes": sorted(extra_timeframes()),
+                "h1_trail_atr": str(trail_atr_multiple() or "off"),
                 "target": f"{TARGET_R}R",
             },
             "health": strategy_health(self.store.closed_r_multiples(50)),

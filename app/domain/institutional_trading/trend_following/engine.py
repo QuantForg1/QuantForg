@@ -32,9 +32,9 @@ MIN_BARS = EMA_SLOW + 10
 # Trend-strength filter: |EMA50 - EMA200| must be at least this many ATRs.
 # 2026-12-18 follow-up study: on H1 it lifted PF 1.60 -> 1.77 and R/trade
 # +0.24 -> +0.30 with lower drawdown; on M15 it was mixed, so M15 keeps 0.
-MIN_TREND_SEPARATION_ATR: dict[str, float] = {"H1": 1.0, "M15": 0.0}
+MIN_TREND_SEPARATION_ATR: dict[str, float] = {"H1": 1.0, "M15": 0.0, "M5": 0.0}
 # Time stop in bars per timeframe (None = no time stop).
-TIME_STOP_BARS: dict[str, int | None] = {"M15": 96, "H1": None}
+TIME_STOP_BARS: dict[str, int | None] = {"M5": 288, "M15": 96, "H1": None}
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +164,40 @@ def higher_timeframe_agrees(signal: TrendSignal, htf_bars: Sequence[Bar]) -> boo
         return True
     htf = regime(htf_bars)
     return (htf == "UP" and signal.side == 1) or (htf == "DOWN" and signal.side == -1)
+
+
+def strong_trend(bars: Sequence[Bar], *, min_atr: float = 1.0) -> bool:
+    """|EMA50 - EMA200| >= min_atr x ATR on the last closed bar."""
+    if len(bars) < MIN_BARS:
+        return False
+    closes = [b.close for b in bars]
+    gap = abs(ema(closes, EMA_FAST)[-1] - ema(closes, EMA_SLOW)[-1])
+    return gap >= min_atr * atr(bars)[-1]
+
+
+def confirmations_ok(
+    signal: TrendSignal,
+    *,
+    h1_bars: Sequence[Bar],
+    m15_bars: Sequence[Bar] | None = None,
+) -> bool:
+    """Higher-timeframe confirmation per signal timeframe.
+
+    * H1: none (its own trend-strength filter is in signal_at).
+    * M15: the closed-H1 regime agrees.
+    * M5 (optional, off by default): H1 regime agrees AND is strong, and the
+      closed-M15 regime agrees. 2026-12-22 study (7 weeks of M5 data only):
+      PF 0.98 -> 1.10 with these filters; too little data to call it an edge.
+    """
+    if signal.timeframe == "M15":
+        return higher_timeframe_agrees(signal, h1_bars)
+    if signal.timeframe == "M5":
+        if not strong_trend(h1_bars):
+            return False
+        h1_ok = regime(h1_bars) == ("UP" if signal.side == 1 else "DOWN")
+        m15_ok = regime(m15_bars or []) == ("UP" if signal.side == 1 else "DOWN")
+        return h1_ok and m15_ok
+    return True
 
 
 def latest_signal(bars: Sequence[Bar], *, timeframe: str) -> TrendSignal | None:
