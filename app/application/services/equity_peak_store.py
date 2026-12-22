@@ -29,6 +29,11 @@ CREATE TABLE IF NOT EXISTS public.account_equity_peak (
 )
 """
 
+_PEAK_MIGRATE = """
+ALTER TABLE public.account_equity_peak
+    ADD COLUMN IF NOT EXISTS peak_at TIMESTAMPTZ
+"""
+
 _PEAK_LOCKDOWN = """
 DO $lock$
 BEGIN
@@ -46,25 +51,42 @@ END
 $lock$;
 """
 
+# One atomic statement: concurrent workers can only raise the mark
+# (GREATEST), never lower it; peak_at moves only when the mark rises.
 _UPSERT_PEAK = """
-INSERT INTO public.account_equity_peak (id, peak_equity, observed_equity, updated_at)
-VALUES (1, $1, $1, NOW())
+INSERT INTO public.account_equity_peak
+    (id, peak_equity, observed_equity, updated_at, peak_at)
+VALUES (1, $1, $1, NOW(), NOW())
 ON CONFLICT (id) DO UPDATE
 SET peak_equity = GREATEST(
     public.account_equity_peak.peak_equity,
     EXCLUDED.peak_equity
 ),
+    peak_at = CASE
+        WHEN EXCLUDED.peak_equity > public.account_equity_peak.peak_equity
+            OR public.account_equity_peak.peak_at IS NULL
+        THEN NOW()
+        ELSE public.account_equity_peak.peak_at
+    END,
     observed_equity = EXCLUDED.observed_equity,
     updated_at = NOW()
-RETURNING peak_equity
+RETURNING peak_equity, peak_at
 """
+
+# Last mark read from Postgres in this process. Used only to ride through a
+# short database outage; it can never be lower than the stored mark was.
+_CACHE_TTL_SECONDS = 30 * 60
+_LAST_TRUSTED: tuple[Decimal, float] | None = None
+_LAST_PEAK_AT: Any = None
 
 
 def reset_equity_peak_for_tests() -> None:
-    global _MEMORY_PEAK, _FORCED_DOWN
+    global _MEMORY_PEAK, _FORCED_DOWN, _LAST_TRUSTED, _LAST_PEAK_AT
     with _LOCK:
         _MEMORY_PEAK = None
         _FORCED_DOWN = False
+        _LAST_TRUSTED = None
+        _LAST_PEAK_AT = None
 
 
 def force_equity_peak_unavailable_for_tests(down: bool) -> None:
@@ -103,12 +125,50 @@ def ensure_equity_peak_schema() -> None:
     if not direct_postgres_available():
         return
     execute(_CREATE_PEAK)
+    execute(_PEAK_MIGRATE)
     execute(_PEAK_LOCKDOWN)
     _SCHEMA_READY = True
 
 
+def _cached(observed: Decimal) -> tuple[Decimal | None, bool]:
+    """Fresh in-process mark during a short outage, else untrusted."""
+    import time
+
+    with _LOCK:
+        last = _LAST_TRUSTED
+    if last is None or time.monotonic() - last[1] > _CACHE_TTL_SECONDS:
+        return None, False
+    logger.warning("equity_peak_from_cache", age_s=int(time.monotonic() - last[1]))
+    return max(last[0], observed), True
+
+
+def _remember(peak: Decimal, peak_at: Any) -> None:
+    import time
+
+    global _LAST_TRUSTED, _LAST_PEAK_AT
+    with _LOCK:
+        _LAST_TRUSTED = (peak, time.monotonic())
+        _LAST_PEAK_AT = peak_at
+
+
+def equity_peak_status() -> dict[str, Any]:
+    """Last trusted mark seen by this process (for Admin / diagnostics)."""
+    with _LOCK:
+        last = _LAST_TRUSTED
+        at = _LAST_PEAK_AT
+    return {
+        "peak_equity": str(last[0]) if last else None,
+        "peak_at": at.isoformat() if hasattr(at, "isoformat") else at,
+        "source": "postgres" if last else "unknown",
+    }
+
+
 def observe_equity_peak(equity: Decimal) -> tuple[Decimal | None, bool]:
-    """Return ``(peak, trusted)``. Untrusted means the halt must fail closed."""
+    """Return ``(peak, trusted)``. Untrusted means callers must fail closed.
+
+    Order: Postgres atomic upsert -> on failure, the last Postgres mark of
+    this process if younger than 30 minutes -> otherwise untrusted.
+    """
     try:
         observed = Decimal(str(equity))
     except Exception:
@@ -130,13 +190,14 @@ def observe_equity_peak(equity: Decimal) -> tuple[Decimal | None, bool]:
         rows: list[dict[str, Any]] = fetch(_UPSERT_PEAK, observed)
     except Exception as exc:
         logger.warning("equity_peak_persist_failed", error_type=type(exc).__name__)
-        return None, False
+        return _cached(observed)
     if not rows:
-        return None, False
+        return _cached(observed)
     try:
         peak = Decimal(str(rows[0].get("peak_equity")))
     except Exception:
-        return None, False
+        return _cached(observed)
     if peak <= 0:
         return None, False
+    _remember(peak, rows[0].get("peak_at"))
     return peak, True
