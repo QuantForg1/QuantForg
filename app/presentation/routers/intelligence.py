@@ -401,6 +401,17 @@ async def assistant_stream(
     )
 
 
+@router.get("/gold-drivers")
+async def gold_drivers(user: CurrentUser) -> dict[str, Any]:
+    """Institutional positioning (CFTC), US real/nominal yields and the dollar."""
+    _ = user
+    from app.application.services.gold_drivers_service import (
+        get_gold_drivers_service,
+    )
+
+    return await asyncio.to_thread(get_gold_drivers_service().snapshot)
+
+
 @router.get("/desk")
 async def intelligence_desk(
     user: CurrentUser,

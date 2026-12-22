@@ -442,6 +442,19 @@ async def build_market_snapshot(
         snap["key_levels_h4"] = swing_levels(h4_candles, price)
     if h1_candles:
         snap["volatility_h1"] = volatility_regime(h1_candles)
+    try:
+        from app.application.services.gold_drivers_service import (
+            drivers_enabled,
+            get_gold_drivers_service,
+        )
+
+        if not drivers_enabled():
+            raise RuntimeError("gold drivers disabled")
+        snap["gold_drivers"] = await asyncio.wait_for(
+            asyncio.to_thread(get_gold_drivers_service().snapshot), timeout=15
+        )
+    except Exception:
+        snap["gold_drivers"] = "unavailable"
 
     if news is not None:
         try:
@@ -768,6 +781,16 @@ INSTRUCTIONS = "\n".join(
         "- No tables, no code blocks, no emojis, no filler.",
         "- Simple questions: answer in 2-5 lines, no headings.",
         "- Price questions: lead with price, trend, key support and resistance.",
+        "",
+        "GOLD DRIVERS",
+        "- LIVE_DATA.gold_drivers holds what moves gold beyond the chart:",
+        "  CFTC positioning of hedge funds (managed money net, weekly change,",
+        "  52-week rank; swap dealers = banks), the US 10Y REAL yield (TIPS)",
+        "  and nominal 10Y, and the dollar (EUR/USD inverted). Use them in a",
+        "  short 'Drivers' line when relevant: falling real yields and a",
+        "  weaker dollar support gold; a crowded long (rank >= 85) raises",
+        "  pullback risk. Quote report dates; COT is weekly (Tuesday data,",
+        "  published Friday). Never present a driver as a guarantee.",
         "",
         "GOLD ONLY",
         "- QuantForg trades and analyses XAUUSD (gold) only. If a screenshot",
