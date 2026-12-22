@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Cable } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OverviewReferenceDesk } from "@/components/trading/overview-reference-desk";
+import { GoldDriversCard } from "@/components/trading/gold-drivers-card";
 import { TradingPerformancePanel } from "@/components/trading/dashboard-intelligence/trading-performance-panel";
 import {
   mt5Api,
@@ -337,6 +338,8 @@ export default function DashboardPage() {
         topSignal={topSignal}
         lastPrice={Number.isFinite(tickMid) ? tickMid : undefined}
       />
+
+      <GoldDriversCard />
 
       <TradingPerformancePanel
           deals={deals}
