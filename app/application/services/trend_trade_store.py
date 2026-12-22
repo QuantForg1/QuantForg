@@ -275,6 +275,37 @@ class TrendTradeStore:
             )
             return [float(t.r_multiple or 0) for t in closed][-limit:]
 
+    def closed_history(self, limit: int = 300) -> list[tuple[datetime, float]]:
+        """(closed_at, R) of the last ``limit`` closed trades, oldest first."""
+        if self._db():
+            from app.infrastructure.persistence.direct_postgres import fetch
+
+            rows = fetch(
+                "SELECT closed_at, r_multiple FROM public.trend_live_trades "
+                "WHERE status = $1 AND r_multiple IS NOT NULL "
+                "AND closed_at IS NOT NULL "
+                "ORDER BY closed_at DESC LIMIT $2",
+                STATUS_CLOSED,
+                int(limit),
+            )
+            return [(r["closed_at"], float(r["r_multiple"])) for r in reversed(rows)]
+        with self._lock:
+            closed = sorted(
+                (
+                    t
+                    for t in self._memory.values()
+                    if t.status == STATUS_CLOSED
+                    and t.r_multiple is not None
+                    and t.closed_at is not None
+                ),
+                key=lambda t: t.closed_at or t.opened_at,
+            )
+            return [
+                (t.closed_at, float(t.r_multiple or 0))
+                for t in closed
+                if t.closed_at is not None
+            ][-limit:]
+
 
 _STORE: TrendTradeStore | None = None
 _STORE_LOCK = Lock()
