@@ -111,3 +111,12 @@ a 2 x ATR stop uses the widest stop that fits the 1% budget: 1.5 x ATR (from
 ~$2,700) or 1.0 x ATR (from ~$1,800). Study (2 years, BE at 1R, 2R target):
 2.0 x PF 1.73 / 136R / DD 17.4%; 1.5 x PF 1.54 / 127R / DD 23.5%; 1.0 x PF
 1.38 / 107R / DD 18.7%. Timeframes are tried H1 first, then M15, then M5.
+
+## Loss protection (2026-12-22, live)
+
+- 3 closed losses in a row -> no new entries for 12 hours (count restarts
+  after the pause).
+- Strategy's cumulative R below its 30-trade moving average -> risk per trade
+  halved (stacks with the -10% drawdown throttle).
+- Study at 2% risk (M15 live rules, 2 years): 237R / max DD 46.9% ->
+  278R / max DD 28.1%; better in 4 of 5 half-years.

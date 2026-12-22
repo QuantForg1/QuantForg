@@ -50,7 +50,11 @@ from app.domain.institutional_trading.trend_following.engine import (
     latest_signal,
     timeframe_for_equity,
 )
-from app.domain.institutional_trading.trend_following.health import strategy_health
+from app.domain.institutional_trading.trend_following.health import (
+    equity_curve_scale,
+    loss_streak_cooldown_until,
+    strategy_health,
+)
 from app.domain.institutional_trading.trend_following.sizing import size_lots
 from core.logging import get_logger
 
@@ -549,6 +553,17 @@ class TrendLiveExecutor:
         if health["status"] == "PAUSE":
             diag["reason"] = "STRATEGY_HEALTH_PAUSE"
             return diag
+
+        history = self.store.closed_history(300)
+        cooldown = loss_streak_cooldown_until(history)
+        if cooldown is not None and datetime.now(UTC) < cooldown:
+            diag["reason"] = "LOSS_STREAK_COOLDOWN"
+            diag["cooldown_until"] = cooldown.isoformat()
+            return diag
+        curve_scale = Decimal(str(equity_curve_scale([r for _, r in history])))
+        if curve_scale < 1:
+            set_risk_scale(scale * curve_scale)
+        diag["equity_curve_scale"] = str(curve_scale)
 
         ours = filter_quantforg_positions(positions)
         max_pos = active_max_open_positions()

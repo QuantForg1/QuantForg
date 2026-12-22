@@ -11,6 +11,7 @@ Rules (QuantForg 2.0):
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime, timedelta
 from typing import Any
 
 WINDOW = 50
@@ -55,3 +56,55 @@ def strategy_health(
         "max_drawdown_pct_at_1pct": round(max_dd, 1),
         "status": status,
     }
+
+
+# -- loss protection (2026-12-22 study, M15 live rules at 2% risk) ---------
+# Baseline 237R / max DD 46.9%; with both rules below 278R / max DD 28.1%,
+# better in 4 of 5 half-years.
+LOSS_STREAK = 3
+LOSS_STREAK_PAUSE_HOURS = 12
+EQUITY_MA_TRADES = 30
+EQUITY_MA_SCALE = 0.5
+
+
+def loss_streak_cooldown_until(
+    closed: Sequence[tuple[datetime, float]],
+    *,
+    streak: int = LOSS_STREAK,
+    pause_hours: int = LOSS_STREAK_PAUSE_HOURS,
+) -> datetime | None:
+    """End of the current cooldown, or None.
+
+    Walks closed trades oldest first: ``streak`` losses in a row start a pause
+    of ``pause_hours`` from the last loss; the count then restarts (trades
+    closed inside a pause do not count).
+    """
+    until: datetime | None = None
+    run = 0
+    for closed_at, r in closed:
+        if until is not None and closed_at < until:
+            continue
+        run = run + 1 if r < 0 else 0
+        if run >= streak:
+            until = closed_at + timedelta(hours=pause_hours)
+            run = 0
+    return until
+
+
+def equity_curve_scale(
+    r_multiples: Sequence[float],
+    *,
+    look: int = EQUITY_MA_TRADES,
+    scale: float = EQUITY_MA_SCALE,
+) -> float:
+    """``scale`` while the strategy's cumulative R is below its moving average
+    over the last ``look`` closed trades, else 1.0."""
+    if len(r_multiples) < look:
+        return 1.0
+    cum: list[float] = []
+    total = 0.0
+    for r in r_multiples:
+        total += float(r)
+        cum.append(total)
+    window = cum[-look:]
+    return scale if cum[-1] < sum(window) / len(window) else 1.0

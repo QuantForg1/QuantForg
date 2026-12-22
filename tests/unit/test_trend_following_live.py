@@ -593,3 +593,51 @@ def test_h1_skipped_when_even_one_atr_does_not_fit(executor, monkeypatch):
     diag = ex.run_once()
     assert diag["h1_stop_atr"] is None
     assert "H1" not in diag["timeframes"]
+
+
+def test_loss_streak_cooldown_rules():
+    from app.domain.institutional_trading.trend_following.health import (
+        loss_streak_cooldown_until,
+    )
+
+    t = [T0 + timedelta(hours=i) for i in range(10)]
+    assert loss_streak_cooldown_until([(t[0], -1), (t[1], -1)]) is None
+    until = loss_streak_cooldown_until([(t[0], -1), (t[1], -1), (t[2], -1)])
+    assert until == t[2] + timedelta(hours=12)
+    # a win resets the run
+    assert (
+        loss_streak_cooldown_until([(t[0], -1), (t[1], 2), (t[2], -1), (t[3], -1)])
+        is None
+    )
+    # after a pause the count restarts: one more loss does not re-trigger
+    hist = [(t[0], -1), (t[1], -1), (t[2], -1), (t[2] + timedelta(hours=13), -1)]
+    assert loss_streak_cooldown_until(hist) == t[2] + timedelta(hours=12)
+
+
+def test_equity_curve_scale():
+    from app.domain.institutional_trading.trend_following.health import (
+        equity_curve_scale,
+    )
+
+    assert equity_curve_scale([1.0] * 10) == 1.0
+    assert equity_curve_scale([1.0] * 40) == 1.0
+    assert equity_curve_scale([1.0] * 30 + [-1.0] * 10) == 0.5
+
+
+def test_executor_pauses_after_three_losses(executor):
+    from app.application.services.trend_trade_store import TrendTrade
+
+    ex, _a, port = executor
+    now = datetime.now(UTC)
+    for i in range(3):
+        key = f"loss{i}"
+        ex.store.claim(TrendTrade(key, "M15", "buy", T0, key))
+        ex.store.update(
+            key,
+            status=STATUS_CLOSED,
+            r_multiple=Decimal("-1"),
+            closed_at=now - timedelta(hours=3 - i),
+        )
+    diag = ex.run_once()
+    assert diag["reason"] == "LOSS_STREAK_COOLDOWN"
+    assert port.calls == []
