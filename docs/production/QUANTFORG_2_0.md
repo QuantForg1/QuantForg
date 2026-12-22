@@ -120,3 +120,32 @@ a 2 x ATR stop uses the widest stop that fits the 1% budget: 1.5 x ATR (from
   halved (stacks with the -10% drawdown throttle).
 - Study at 2% risk (M15 live rules, 2 years): 237R / max DD 46.9% ->
   278R / max DD 28.1%; better in 4 of 5 half-years.
+
+## Out-of-sample validation (2026-12-22, `scripts/research/quantforg_harness_v2.py`)
+
+Design year 2024-11-26..2025-11-26, untouched test year 2025-11-26..2026-11-26,
+M15 bars, spread per bar + $0.10 slippage each side (no commission/swap).
+R-unit view (1% fractional sizing). Mean R per trade with bootstrap 95% CI.
+
+| Configuration | Test trades | Test PF | Test R/trade (95% CI) | Test total | Test max DD |
+| --- | --- | --- | --- | --- | --- |
+| A 2R breakout (baseline) | 750 | 1.25 | +0.147 (0.047..0.247) | 110R | 26.2% |
+| B pullback alone | 1,001 | 1.03 | +0.017 (-0.067..0.103) | 17R | 49.8% |
+| C breakout-retest alone | 564 | 1.14 | +0.084 (-0.033..0.192) | 47R | 29.4% |
+| D range alone (sideways only) | 85 | 0.94 | -0.033 | -3R | 13.0% |
+| A + B | 1,248 | 1.16 | +0.096 | 119R | 38.6% |
+| A + C | 855 | 1.23 | +0.140 | 119R | 30.6% |
+| A + B + C | 1,274 | 1.19 | +0.112 | 142R | 36.1% |
+| Adaptive (regimes learned on design year) | 863 | 1.21 | +0.127 | 109R | 25.9% |
+
+None of B, C, D adds reliable value out of sample: they are not used live.
+Reproduction of the reported table: A full period 1,474 trades, 39.4% win,
+PF 1.28, 237.5R (matches). Stress (full period): spread x2 PF 1.23 / 196R;
+1-bar delay PF 1.21 / 187R; both PF 1.15 / 133R.
+
+$1,000 account, real 0.01-lot minimum (1 oz), test year, 2% risk:
+no protections $3,034 end / DD 38.8%; pause3/12h + MA30 without floor only 64
+trades (robot starves: halved budget < one min lot); with the min-lot floor
+$2,838 / 34.4%; reduce-after-2-losses + floor $3,135 / 29.5% (best).
+At $1,000, 0.5% risk funds one 0.01 lot only when the stop is under ~$5
+(48 trades in 2 years); 0.25% never.

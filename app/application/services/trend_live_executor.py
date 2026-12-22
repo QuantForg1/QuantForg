@@ -165,6 +165,32 @@ def classify_cycle_error(exc: BaseException) -> str:
     return f"CYCLE_ERROR:{type(exc).__name__}"
 
 
+def _flag(name: str, default: bool) -> bool:
+    raw = (os.environ.get(name) or "").strip().lower()
+    if not raw:
+        return default
+    return raw in {"1", "true", "on", "yes"}
+
+
+def _int_env(name: str) -> int | None:
+    try:
+        value = int((os.environ.get(name) or "").strip())
+    except ValueError:
+        return None
+    return value if 1 <= value <= 20 else None
+
+
+def losing_streak(history: Sequence[tuple[datetime, float]]) -> int:
+    """Closed losses in a row at the end of ``history`` (oldest first)."""
+    run = 0
+    for _, r in reversed(history):
+        if r < 0:
+            run += 1
+        else:
+            break
+    return run
+
+
 def trend_live_enabled() -> bool:
     return (os.environ.get("QF_LIVE_STRATEGY") or "").strip().lower() == "trend"
 
@@ -217,6 +243,8 @@ class TrendLiveExecutor:
         self.last_diag: dict[str, Any] = {}
         self._symbol: str | None = None
         self.news_calendar: Any | None = None
+        self._risk_scale = Decimal("1")
+        self._base_risk_pct = Decimal("0")
 
     # -- helpers ---------------------------------------------------------
     @property
@@ -516,8 +544,11 @@ class TrendLiveExecutor:
             peak, peak_known = observe_equity_peak(equity)
         except Exception:
             peak, peak_known = None, False
+        set_risk_scale(Decimal("1"))
+        self._base_risk_pct = active_max_planned_risk_pct()
         scale = drawdown_risk_scale(equity, peak, peak_known=peak_known)
         set_risk_scale(scale)
+        self._risk_scale = scale
         diag["risk_scale"] = str(scale)
 
         positions = list(adapter.list_positions() or [])
@@ -555,15 +586,30 @@ class TrendLiveExecutor:
             return diag
 
         history = self.store.closed_history(300)
-        cooldown = loss_streak_cooldown_until(history)
+        cooldown = (
+            loss_streak_cooldown_until(history)
+            if _flag("QF_TREND_LOSS_PAUSE", True)
+            else None
+        )
         if cooldown is not None and datetime.now(UTC) < cooldown:
             diag["reason"] = "LOSS_STREAK_COOLDOWN"
             diag["cooldown_until"] = cooldown.isoformat()
             return diag
-        curve_scale = Decimal(str(equity_curve_scale([r for _, r in history])))
-        if curve_scale < 1:
-            set_risk_scale(scale * curve_scale)
+        curve_scale = (
+            Decimal(str(equity_curve_scale([r for _, r in history])))
+            if _flag("QF_TREND_EQUITY_MA", True)
+            else Decimal("1")
+        )
+        streak_scale = Decimal("1")
+        reduce_after = _int_env("QF_TREND_REDUCE_AFTER_LOSSES")
+        if reduce_after and losing_streak(history) >= reduce_after:
+            streak_scale = Decimal("0.5")
+        combined = scale * curve_scale * streak_scale
+        if combined < scale:
+            set_risk_scale(combined)
+            self._risk_scale = combined
         diag["equity_curve_scale"] = str(curve_scale)
+        diag["loss_streak_scale"] = str(streak_scale)
 
         ours = filter_quantforg_positions(positions)
         max_pos = active_max_open_positions()
@@ -730,6 +776,32 @@ class TrendLiveExecutor:
             lot_step=lot_step,
             max_lot=max_lot,
         )
+        if (
+            not plan.ok
+            and plan.reason == "MIN_LOT_ABOVE_RISK_BUDGET"
+            and (self._risk_scale < 1)
+        ):
+            # Min-lot floor (2026-12-22 fix): a REDUCED risk (drawdown, loss
+            # streak or equity-curve scaling) must not stop trading for good on
+            # small accounts. Trade one minimum lot when it fits the unreduced
+            # per-trade budget and the open-book limit.
+            full_pct = self._base_risk_pct
+            full_budget = min(equity * full_pct / Decimal(100), remaining)
+            floor = size_lots(
+                budget_usd=full_budget,
+                stop_distance=stop,
+                spread=spread,
+                slippage=Decimal(str(SLIPPAGE)),
+                money_per_unit_per_lot=money,
+                commission_per_order=commission,
+                min_lot=min_lot,
+                lot_step=lot_step,
+                max_lot=min_lot,
+            )
+            if floor.ok:
+                plan = floor
+                diag["min_lot_floor"] = True
+                set_risk_scale(Decimal("1"))  # the OMS checks the same budget
         if not plan.ok:
             diag["reason"] = plan.reason
             diag["min_lot_risk_usd"] = str(plan.planned_risk_usd)
