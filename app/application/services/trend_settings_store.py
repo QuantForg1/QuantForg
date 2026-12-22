@@ -72,26 +72,64 @@ def _onoff(v: str) -> bool:
 
 SETTINGS: dict[str, dict[str, Any]] = {
     "QF_TREND_EXTRA_TIMEFRAMES": {
+        "help": (
+            "Which charts may open trades. H1 is the tested core; M15 adds trades "
+            "with more drawdown; M5 has too little evidence."
+        ),
         "label": "Timeframes (H1, M15, M5)",
         "check": _tf_list,
     },
     "QF_TREND_TRADING_HOURS_UTC": {
+        "help": (
+            "Hours (UTC) when new trades may open. Empty = all hours, which gave "
+            "the most total R in the 2-year test."
+        ),
         "label": "Trading hours UTC (empty = all), e.g. 7-17",
         "check": lambda v: bool(_HOURS.match(v)),
     },
     "QF_TREND_TRAIL_ATR": {
+        "help": (
+            "Moves the H1 stop behind price by this many ATR. Raises R per winner "
+            "but lowered total R in tests."
+        ),
         "label": "H1 trailing stop in ATR (0 = off)",
         "check": _num(0, 10),
     },
     "QF_TREND_LOSS_PAUSE": {
+        "help": ("After 3 losing trades in a row, no new trades for 12 hours."),
         "label": "Pause 12h after 3 losses in a row",
         "check": _onoff,
     },
     "QF_TREND_EQUITY_MA": {
+        "help": (
+            "When the strategy's results fall below their 30-trade average, risk "
+            "per trade is halved."
+        ),
         "label": "Halve risk below the 30-trade equity average",
         "check": _onoff,
     },
+    "QF_TREND_MIN_LOT_FLOOR": {
+        "help": (
+            "Off = when a protection reduces risk and one 0.01 lot costs more than "
+            "the reduced amount, the trade is skipped. On = take one 0.01 lot only "
+            "if it fits your full maximum risk per trade."
+        ),
+        "label": "Min-lot floor (alternative risk policy, default off)",
+        "check": _onoff,
+    },
+    "QF_TREND_HEALTH_COOLDOWN_DAYS": {
+        "help": (
+            "Days a strategy stays suspended by Strategy Health before it may trade "
+            "again at half risk (probation)."
+        ),
+        "label": "Strategy Health pause before probation (days, default 5)",
+        "check": _num(1, 20),
+    },
     "QF_TREND_REDUCE_AFTER_LOSSES": {
+        "help": (
+            "After this many losses in a row, risk per trade is halved until a win. "
+            "0 = off."
+        ),
         "label": "Halve risk after N losses in a row (0 = off)",
         "check": _num(0, 20),
     },
@@ -199,6 +237,7 @@ class TrendSettingsStore:
                 {
                     "key": key,
                     "label": meta["label"],
+                    "help": meta.get("help", ""),
                     "value": row["value"] if row else None,
                     "env_value": os.environ.get(key),
                     "effective": trend_setting(key),

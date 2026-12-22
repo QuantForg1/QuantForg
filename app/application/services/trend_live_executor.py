@@ -37,6 +37,7 @@ from app.application.services.trend_trade_store import (
     STATUS_REJECTED,
     TrendTrade,
     TrendTradeStore,
+    closed_rows,
     get_trend_trade_store,
 )
 from app.domain.institutional_trading.trend_following.engine import (
@@ -49,10 +50,14 @@ from app.domain.institutional_trading.trend_following.engine import (
     atr,
     confirmations_ok,
     latest_signal,
+    strong_trend,
     timeframe_for_equity,
 )
 from app.domain.institutional_trading.trend_following.health import (
+    COOLDOWN_DAYS,
     equity_curve_scale,
+    health_lifecycle,
+    health_report,
     loss_streak_cooldown_until,
     strategy_health,
 )
@@ -179,6 +184,16 @@ def _int_env(name: str) -> int | None:
     except ValueError:
         return None
     return value if 1 <= value <= 20 else None
+
+
+def _regime_label(h1: Sequence[Any], sig: Any) -> str:
+    """STRONG_UP / STRONG_DOWN / WEAK_UP / WEAK_DOWN from the closed H1 bars."""
+    direction = "UP" if getattr(sig, "side", 1) == 1 else "DOWN"
+    try:
+        strength = "STRONG" if strong_trend(list(h1)) else "WEAK"
+    except Exception:
+        return "UNKNOWN"
+    return f"{strength}_{direction}"
 
 
 def losing_streak(history: Sequence[tuple[datetime, float]]) -> int:
@@ -580,9 +595,14 @@ class TrendLiveExecutor:
             diag["reason"] = "RUNTIME_POLICY_UNAVAILABLE"
             return diag
 
-        health = strategy_health(self.store.closed_r_multiples(50))
+        health = health_lifecycle(
+            self.store.closed_history(300),
+            now=datetime.now(UTC),
+            cooldown_days=_int_env("QF_TREND_HEALTH_COOLDOWN_DAYS") or COOLDOWN_DAYS,
+        )
         diag["health"] = health
-        if health["status"] == "PAUSE":
+        self._health_alert(health["status"])
+        if not health["entries_allowed"]:
             diag["reason"] = "STRATEGY_HEALTH_PAUSE"
             return diag
 
@@ -605,7 +625,9 @@ class TrendLiveExecutor:
         reduce_after = _int_env("QF_TREND_REDUCE_AFTER_LOSSES")
         if reduce_after and losing_streak(history) >= reduce_after:
             streak_scale = Decimal("0.5")
-        combined = scale * curve_scale * streak_scale
+        health_scale = Decimal(str(health["risk_scale"]))
+        diag["health_scale"] = str(health_scale)
+        combined = scale * curve_scale * streak_scale * health_scale
         if combined < scale:
             set_risk_scale(combined)
             self._risk_scale = combined
@@ -780,12 +802,15 @@ class TrendLiveExecutor:
         if (
             not plan.ok
             and plan.reason == "MIN_LOT_ABOVE_RISK_BUDGET"
-            and (self._risk_scale < 1)
+            and self._risk_scale < 1
+            and _flag("QF_TREND_MIN_LOT_FLOOR", False)
         ):
-            # Min-lot floor (2026-12-22 fix): a REDUCED risk (drawdown, loss
-            # streak or equity-curve scaling) must not stop trading for good on
-            # small accounts. Trade one minimum lot when it fits the unreduced
-            # per-trade budget and the open-book limit.
+            # Min-lot floor: an ALTERNATIVE risk policy the owner must turn on
+            # in the Admin Portal (default off = reject the trade). When on, a
+            # REDUCED risk (drawdown, loss streak, equity curve) may still
+            # trade one minimum lot, but only if that lot fits the owner's
+            # full per-trade maximum and the open-book limit. It never goes
+            # above the configured maximum risk per trade.
             full_pct = self._base_risk_pct
             full_budget = min(equity * full_pct / Decimal(100), remaining)
             floor = size_lots(
@@ -824,6 +849,8 @@ class TrendLiveExecutor:
             stop_loss=sl_px,
             take_profit=tp_px,
             planned_risk_usd=plan.planned_risk_usd,
+            regime=_regime_label(h1, sig),
+            spread_at_entry=spread,
         )
         if not self.store.claim(trade):
             diag["reason"] = "SIGNAL_ALREADY_HANDLED"
@@ -872,8 +899,24 @@ class TrendLiveExecutor:
         )
         message = str(getattr(result, "message", "") or "")[:300]
         if outcome == "success" and ticket:
+            fill = getattr(result, "price", None) or getattr(result, "fill_price", None)
+            extra: dict[str, Any] = {}
+            try:
+                if fill:
+                    fill_d = _dec(fill)
+                    extra["fill_price"] = fill_d
+                    # adverse slippage in $/oz (positive = worse than requested)
+                    extra["slippage"] = (
+                        (fill_d - entry) if side == "buy" else (entry - fill_d)
+                    ).quantize(Decimal("0.001"))
+            except Exception:
+                extra = {}
             self.store.update(
-                key, status=STATUS_OPEN, order_ticket=int(ticket), message=message
+                key,
+                status=STATUS_OPEN,
+                order_ticket=int(ticket),
+                message=message,
+                **extra,
             )
             diag["action"] = "submitted"
         else:
@@ -912,6 +955,26 @@ class TrendLiveExecutor:
             )
         )
 
+    def _health_alert(self, status: str) -> None:
+        """Telegram operator alert when the health status changes."""
+        previous = getattr(self, "_last_health_status", None)
+        self._last_health_status = status
+        if previous is None or previous == status:
+            return
+        logger.warning("trend_health_status_changed", old=previous, new=status)
+        try:
+            from app.application.services.operator_alerts import get_operator_watch
+
+            watch = get_operator_watch()
+            if watch is not None:
+                watch.alerter.alert(
+                    "strategy_health",
+                    f"QuantForg trend strategy health: {previous} -> {status}",
+                    key=f"trend_health_{status}",
+                )
+        except Exception as exc:
+            logger.warning("trend_health_alert_failed", error=type(exc).__name__)
+
     def report(self) -> dict[str, Any]:
         recent = self.store.recent(100)
         return {
@@ -931,6 +994,12 @@ class TrendLiveExecutor:
                 "target": f"{TARGET_R}R",
             },
             "health": strategy_health(self.store.closed_r_multiples(50)),
+            "health_v2": health_report(
+                closed_rows(self.store),
+                now=datetime.now(UTC),
+                cooldown_days=_int_env("QF_TREND_HEALTH_COOLDOWN_DAYS")
+                or COOLDOWN_DAYS,
+            ),
             "last_cycle": self.last_diag,
             "trades": [t.to_dict() for t in recent],
         }

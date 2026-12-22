@@ -100,12 +100,18 @@ def update_trend_strategy_settings(
 @router.get("/trend-strategy")
 def trend_strategy_report(_user: OperatorUser) -> dict[str, Any]:
     """QuantForg 2.0 trend strategy: health, last cycle and recent trades."""
+    from datetime import UTC, datetime
+
     from app.application.services.trend_live_executor import (
         get_trend_executor,
         trend_live_enabled,
     )
-    from app.application.services.trend_trade_store import get_trend_trade_store
+    from app.application.services.trend_trade_store import (
+        closed_rows,
+        get_trend_trade_store,
+    )
     from app.domain.institutional_trading.trend_following.health import (
+        health_report,
         strategy_health,
     )
 
@@ -117,6 +123,7 @@ def trend_strategy_report(_user: OperatorUser) -> dict[str, Any]:
         "enabled": trend_live_enabled(),
         "strategy": "trend_following",
         "health": strategy_health(store.closed_r_multiples(50)),
+        "health_v2": health_report(closed_rows(store), now=datetime.now(UTC)),
         "last_cycle": None,
         "trades": [t.to_dict() for t in store.recent(100)],
     }

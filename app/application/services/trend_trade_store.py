@@ -42,6 +42,14 @@ CREATE TABLE IF NOT EXISTS public.trend_live_trades (
 )
 """
 
+_MIGRATE = """
+ALTER TABLE public.trend_live_trades
+    ADD COLUMN IF NOT EXISTS regime TEXT,
+    ADD COLUMN IF NOT EXISTS spread_at_entry NUMERIC,
+    ADD COLUMN IF NOT EXISTS fill_price NUMERIC,
+    ADD COLUMN IF NOT EXISTS slippage NUMERIC
+"""
+
 _LOCKDOWN = """
 DO $lock$
 BEGIN
@@ -81,6 +89,10 @@ class TrendTrade:
     closed_at: datetime | None = None
     profit_usd: Decimal | None = None
     r_multiple: Decimal | None = None
+    regime: str | None = None
+    spread_at_entry: Decimal | None = None
+    fill_price: Decimal | None = None
+    slippage: Decimal | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -118,6 +130,10 @@ def _row_to_trade(row: dict[str, Any]) -> TrendTrade:
         closed_at=row.get("closed_at"),
         profit_usd=_d(row.get("profit_usd")),
         r_multiple=_d(row.get("r_multiple")),
+        regime=row.get("regime"),
+        spread_at_entry=_d(row.get("spread_at_entry")),
+        fill_price=_d(row.get("fill_price")),
+        slippage=_d(row.get("slippage")),
     )
 
 
@@ -145,6 +161,7 @@ class TrendTradeStore:
             return False
         if not self._schema_ready:
             execute(_CREATE)
+            execute(_MIGRATE)
             execute(_LOCKDOWN)
             self._schema_ready = True
         return True
@@ -158,8 +175,9 @@ class TrendTradeStore:
             rows = fetch(
                 "INSERT INTO public.trend_live_trades (signal_key, timeframe, side, "
                 "signal_bar_time, request_id, status, volume, entry, stop_loss, "
-                "take_profit, planned_risk_usd) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,"
-                "$10,$11) ON CONFLICT (signal_key) DO NOTHING RETURNING signal_key",
+                "take_profit, planned_risk_usd, regime, spread_at_entry) VALUES ($1,$2,"
+                "$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (signal_key) "
+                "DO NOTHING RETURNING signal_key",
                 trade.signal_key,
                 trade.timeframe,
                 trade.side,
@@ -171,6 +189,8 @@ class TrendTradeStore:
                 trade.stop_loss,
                 trade.take_profit,
                 trade.planned_risk_usd,
+                trade.regime,
+                trade.spread_at_entry,
             )
             return bool(rows)
         with self._lock:
@@ -200,6 +220,8 @@ class TrendTradeStore:
             "profit_usd",
             "r_multiple",
             "entry",
+            "fill_price",
+            "slippage",
         }
         fields = {k: v for k, v in fields.items() if k in allowed}
         if not fields:
@@ -305,6 +327,30 @@ class TrendTradeStore:
                 for t in closed
                 if t.closed_at is not None
             ][-limit:]
+
+
+def closed_rows(store: TrendTradeStore, limit: int = 500) -> list[dict[str, Any]]:
+    """Closed trades as plain dicts (oldest first) for Strategy Health."""
+    rows = [
+        t
+        for t in store.recent(max(limit * 2, 200))
+        if t.status == STATUS_CLOSED
+        and t.r_multiple is not None
+        and t.closed_at is not None
+    ]
+    rows.sort(key=lambda t: t.closed_at or t.opened_at)
+    return [
+        {
+            "closed_at": t.closed_at,
+            "opened_at": t.opened_at,
+            "r_multiple": float(t.r_multiple or 0),
+            "timeframe": t.timeframe,
+            "regime": t.regime,
+            "spread_at_entry": t.spread_at_entry,
+            "slippage": t.slippage,
+        }
+        for t in rows[-limit:]
+    ]
 
 
 _STORE: TrendTradeStore | None = None

@@ -325,10 +325,52 @@ def test_executor_health_pause_stops_entries(executor):
             key,
             status=STATUS_CLOSED,
             r_multiple=Decimal("-1"),
-            closed_at=T0 + timedelta(hours=i),
+            closed_at=datetime.now(UTC) - timedelta(hours=30 - i),
         )
     assert ex.run_once()["reason"] == "STRATEGY_HEALTH_PAUSE"
     assert port.calls == []
+
+
+def test_health_probation_after_cooldown_halves_risk():
+    from app.domain.institutional_trading.trend_following.health import (
+        health_lifecycle,
+    )
+
+    now = datetime.now(UTC)
+    old = [(now - timedelta(days=10, hours=i), -1.0) for i in range(30)][::-1]
+    life = health_lifecycle(old, now=now)
+    assert life["status"] == "PROBATION"
+    assert life["entries_allowed"] is True
+    assert life["risk_scale"] == 0.5
+    recent = [(now - timedelta(hours=30 - i), -1.0) for i in range(30)]
+    life = health_lifecycle(recent, now=now)
+    assert life["status"] == "PAUSE" and life["entries_allowed"] is False
+    few = [(now, -1.0)] * 5
+    assert health_lifecycle(few, now=now)["status"] == "INSUFFICIENT_DATA"
+
+
+def test_health_report_segments():
+    from app.domain.institutional_trading.trend_following.health import health_report
+
+    now = datetime.now(UTC)
+    rows = [
+        {
+            "closed_at": now - timedelta(hours=100 - i),
+            "opened_at": (now - timedelta(hours=101 - i)),
+            "r_multiple": 2.0 if i % 3 == 0 else -1.0,
+            "timeframe": "H1" if i % 2 else "M15",
+            "regime": "STRONG_UP",
+            "spread_at_entry": 0.3,
+            "slippage": 0.05,
+        }
+        for i in range(60)
+    ]
+    rep = health_report(rows, now=now)
+    assert set(rep["by_timeframe"]) == {"H1", "M15"}
+    assert rep["by_regime"]["STRONG_UP"]["trades"] == 60
+    assert rep["all_time"]["expectancy_ci95"][0] is not None
+    assert rep["execution"]["measured_trades"] == 60
+    assert rep["lifecycle"]["status"] in {"ACTIVE", "WATCH", "PAUSE", "PROBATION"}
 
 
 def test_rejected_submit_is_journaled(executor):
@@ -675,8 +717,20 @@ def test_reduce_after_losses_halves_risk(executor, monkeypatch):
     assert Decimal(diag["risk_budget_usd"]) <= Decimal("15")
 
 
+def test_min_lot_floor_off_by_default_rejects(executor, monkeypatch):
+    ex, _adapter, _port = executor
+    monkeypatch.setenv("QF_TREND_REDUCE_AFTER_LOSSES", "2")
+    monkeypatch.setenv("QF_TREND_LOSS_PAUSE", "off")
+    _close_losses(ex, 2, start=datetime.now(UTC) - timedelta(days=2))
+    diag = ex.run_once()
+    assert diag.get("action") != "submitted", diag
+    assert diag["reason"] == "MIN_LOT_ABOVE_RISK_BUDGET"
+    assert not diag.get("min_lot_floor")
+
+
 def test_min_lot_floor_keeps_small_account_trading(executor, monkeypatch):
     ex, _adapter, _port = executor
+    monkeypatch.setenv("QF_TREND_MIN_LOT_FLOOR", "on")
     # 1,500 x 1% = $15 fits one 0.01 lot (~$10.5); halved ($7.5) does not.
     monkeypatch.setenv("QF_TREND_REDUCE_AFTER_LOSSES", "2")
     monkeypatch.setenv("QF_TREND_LOSS_PAUSE", "off")
