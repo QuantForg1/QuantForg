@@ -61,6 +61,42 @@ def dashboard(_user: OperatorUser) -> dict[str, Any]:
     return get_reliability_platform().operational_dashboard()
 
 
+class TrendSettingsBody(BaseModel):
+    values: dict[str, str | None]
+
+
+@router.get("/trend-strategy/settings")
+def trend_strategy_settings(_user: OperatorUser) -> dict[str, Any]:
+    """Admin-editable robot settings (persisted; override Railway env)."""
+    from app.application.services.trend_settings_store import (
+        get_trend_settings_store,
+    )
+
+    return {"settings": get_trend_settings_store().describe()}
+
+
+@router.put("/trend-strategy/settings")
+def update_trend_strategy_settings(
+    body: TrendSettingsBody, user: OperatorUser
+) -> dict[str, Any]:
+    from app.application.services.trend_settings_store import (
+        SETTINGS,
+        get_trend_settings_store,
+    )
+
+    store = get_trend_settings_store()
+    unknown = [k for k in body.values if k not in SETTINGS]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown settings: {unknown}")
+    by = str(getattr(user, "email", None) or getattr(user, "id", "admin"))
+    try:
+        for key, value in body.values.items():
+            store.set(key, value, by=by)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"settings": store.describe()}
+
+
 @router.get("/trend-strategy")
 def trend_strategy_report(_user: OperatorUser) -> dict[str, Any]:
     """QuantForg 2.0 trend strategy: health, last cycle and recent trades."""

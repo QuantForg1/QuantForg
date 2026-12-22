@@ -29,6 +29,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from app.application.services.trend_settings_store import trend_setting
 from app.application.services.trend_trade_store import (
     STATUS_CLOSED,
     STATUS_OPEN,
@@ -94,14 +95,14 @@ def extra_timeframes() -> set[str]:
     Studies: H1 + M15 together +6% total R with higher drawdown; M5 positive
     only with strict filters on 7 weeks of data.
     """
-    raw = (os.environ.get("QF_TREND_EXTRA_TIMEFRAMES") or "").upper()
+    raw = (trend_setting("QF_TREND_EXTRA_TIMEFRAMES") or "").upper()
     return {tf for tf in (p.strip() for p in raw.split(",")) if tf in _TF_ORDER}
 
 
 def trail_atr_multiple() -> Decimal | None:
     """Optional H1 trailing stop (``QF_TREND_TRAIL_ATR``, e.g. ``3``); off by
     default. Study: higher R per trade but lower total profit (136R -> 93-122R)."""
-    raw = (os.environ.get("QF_TREND_TRAIL_ATR") or "").strip()
+    raw = (trend_setting("QF_TREND_TRAIL_ATR") or "").strip()
     if not raw:
         return None
     try:
@@ -119,7 +120,7 @@ def allowed_trading_hours_utc() -> set[int]:
     managed. 2026-12-20 study: all hours gave the most total profit
     (237R vs 192-198R when skipping 12-17 UTC, 77R for London only).
     """
-    raw = (os.environ.get("QF_TREND_TRADING_HOURS_UTC") or "").strip()
+    raw = (trend_setting("QF_TREND_TRADING_HOURS_UTC") or "").strip()
     if not raw:
         return set(range(24))
     hours: set[int] = set()
@@ -166,7 +167,7 @@ def classify_cycle_error(exc: BaseException) -> str:
 
 
 def _flag(name: str, default: bool) -> bool:
-    raw = (os.environ.get(name) or "").strip().lower()
+    raw = (trend_setting(name) or "").strip().lower()
     if not raw:
         return default
     return raw in {"1", "true", "on", "yes"}
@@ -174,7 +175,7 @@ def _flag(name: str, default: bool) -> bool:
 
 def _int_env(name: str) -> int | None:
     try:
-        value = int((os.environ.get(name) or "").strip())
+        value = int(float((trend_setting(name) or "").strip()))
     except ValueError:
         return None
     return value if 1 <= value <= 20 else None

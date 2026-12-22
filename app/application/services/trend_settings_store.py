@@ -1,0 +1,234 @@
+"""Admin-editable trend strategy settings, persisted in Postgres.
+
+Each setting overrides the Railway env variable of the same name, so the
+Admin Portal can tune the robot without a redeploy and the values survive
+restarts. An unset (or deleted) setting falls back to the env variable.
+
+Only tunables are here. Switching live execution on or off is deliberately
+NOT a setting: that stays with ``QF_LIVE_STRATEGY`` and the Live Trading
+control.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import time
+from collections.abc import Callable
+from threading import Lock
+from typing import Any
+
+from core.logging import get_logger
+
+logger = get_logger(__name__)
+
+_CREATE = """
+CREATE TABLE IF NOT EXISTS public.trend_strategy_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_by TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+)
+"""
+
+_LOCKDOWN = """
+DO $lock$
+BEGIN
+  EXECUTE 'ALTER TABLE public.trend_strategy_settings ENABLE ROW LEVEL SECURITY';
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    EXECUTE 'REVOKE ALL ON TABLE public.trend_strategy_settings FROM anon';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    EXECUTE 'REVOKE ALL ON TABLE public.trend_strategy_settings FROM authenticated';
+  END IF;
+END
+$lock$;
+"""
+
+_HOURS = re.compile(
+    r"^\s*\d{1,2}(\s*-\s*\d{1,2})?(\s*,\s*\d{1,2}(\s*-\s*\d{1,2})?)*\s*$"
+)
+
+
+def _tf_list(v: str) -> bool:
+    parts = [p.strip().upper() for p in v.split(",") if p.strip()]
+    return bool(parts) and all(p in {"H1", "M15", "M5"} for p in parts)
+
+
+def _num(lo: float, hi: float) -> Callable[[str], bool]:
+    def check(v: str) -> bool:
+        try:
+            x = float(v)
+        except ValueError:
+            return False
+        return lo <= x <= hi
+
+    return check
+
+
+def _onoff(v: str) -> bool:
+    return v.strip().lower() in {"on", "off", "true", "false", "1", "0"}
+
+
+SETTINGS: dict[str, dict[str, Any]] = {
+    "QF_TREND_EXTRA_TIMEFRAMES": {
+        "label": "Timeframes (H1, M15, M5)",
+        "check": _tf_list,
+    },
+    "QF_TREND_TRADING_HOURS_UTC": {
+        "label": "Trading hours UTC (empty = all), e.g. 7-17",
+        "check": lambda v: bool(_HOURS.match(v)),
+    },
+    "QF_TREND_TRAIL_ATR": {
+        "label": "H1 trailing stop in ATR (0 = off)",
+        "check": _num(0, 10),
+    },
+    "QF_TREND_LOSS_PAUSE": {
+        "label": "Pause 12h after 3 losses in a row",
+        "check": _onoff,
+    },
+    "QF_TREND_EQUITY_MA": {
+        "label": "Halve risk below the 30-trade equity average",
+        "check": _onoff,
+    },
+    "QF_TREND_REDUCE_AFTER_LOSSES": {
+        "label": "Halve risk after N losses in a row (0 = off)",
+        "check": _num(0, 20),
+    },
+}
+
+_TTL_SECONDS = 30.0
+
+
+class TrendSettingsStore:
+    def __init__(self, *, memory_only: bool | None = None) -> None:
+        self._lock = Lock()
+        self._memory: dict[str, dict[str, Any]] = {}
+        self._schema_ready = False
+        self._cache: dict[str, dict[str, Any]] | None = None
+        self._cache_at = 0.0
+        if memory_only is None:
+            memory_only = bool(os.environ.get("PYTEST_CURRENT_TEST"))
+        self._memory_only = memory_only
+
+    def _db(self) -> bool:
+        if self._memory_only:
+            return False
+        from app.infrastructure.persistence.direct_postgres import (
+            direct_postgres_available,
+            execute,
+        )
+
+        if not direct_postgres_available():
+            return False
+        if not self._schema_ready:
+            execute(_CREATE)
+            execute(_LOCKDOWN)
+            self._schema_ready = True
+        return True
+
+    def all(self) -> dict[str, dict[str, Any]]:
+        now = time.monotonic()
+        if self._cache is not None and now - self._cache_at < _TTL_SECONDS:
+            return self._cache
+        rows: dict[str, dict[str, Any]] = {}
+        try:
+            if self._db():
+                from app.infrastructure.persistence.direct_postgres import fetch
+
+                for r in fetch(
+                    "SELECT key, value, updated_by, updated_at "
+                    "FROM public.trend_strategy_settings"
+                ):
+                    rows[str(r["key"])] = {
+                        "value": str(r["value"]),
+                        "updated_by": r.get("updated_by"),
+                        "updated_at": (
+                            r["updated_at"].isoformat() if r.get("updated_at") else None
+                        ),
+                    }
+            else:
+                with self._lock:
+                    rows = dict(self._memory)
+        except Exception as exc:  # keep trading on env values
+            logger.warning("trend settings read failed: %s", exc)
+            return self._cache or {}
+        self._cache, self._cache_at = rows, now
+        return rows
+
+    def set(self, key: str, value: str | None, *, by: str | None) -> None:
+        if key not in SETTINGS:
+            raise ValueError(f"unknown setting {key}")
+        if value is not None:
+            value = value.strip()
+            if value == "" and key == "QF_TREND_TRADING_HOURS_UTC":
+                value = None  # empty hours = all hours = env fallback
+            elif not SETTINGS[key]["check"](value):
+                raise ValueError(f"invalid value for {key}")
+        if self._db():
+            from app.infrastructure.persistence.direct_postgres import execute
+
+            if value is None:
+                execute(
+                    "DELETE FROM public.trend_strategy_settings WHERE key = $1", key
+                )
+            else:
+                execute(
+                    "INSERT INTO public.trend_strategy_settings (key, value, "
+                    "updated_by, updated_at) VALUES ($1,$2,$3,NOW()) ON CONFLICT "
+                    "(key) DO UPDATE SET value = EXCLUDED.value, updated_by = "
+                    "EXCLUDED.updated_by, updated_at = NOW()",
+                    key,
+                    value,
+                    by,
+                )
+        else:
+            with self._lock:
+                if value is None:
+                    self._memory.pop(key, None)
+                else:
+                    self._memory[key] = {"value": value, "updated_by": by}
+        self._cache = None
+
+    def describe(self) -> list[dict[str, Any]]:
+        stored = self.all()
+        out = []
+        for key, meta in SETTINGS.items():
+            row = stored.get(key)
+            out.append(
+                {
+                    "key": key,
+                    "label": meta["label"],
+                    "value": row["value"] if row else None,
+                    "env_value": os.environ.get(key),
+                    "effective": trend_setting(key),
+                    "source": "admin" if row else "env",
+                    "updated_by": row.get("updated_by") if row else None,
+                    "updated_at": row.get("updated_at") if row else None,
+                }
+            )
+        return out
+
+
+_STORE: TrendSettingsStore | None = None
+
+
+def get_trend_settings_store() -> TrendSettingsStore:
+    global _STORE
+    if _STORE is None:
+        _STORE = TrendSettingsStore()
+    return _STORE
+
+
+def reset_trend_settings_store_for_tests() -> None:
+    global _STORE
+    _STORE = None
+
+
+def trend_setting(name: str) -> str | None:
+    """Admin value when set, else the env variable of the same name."""
+    if name in SETTINGS:
+        row = get_trend_settings_store().all().get(name)
+        if row is not None:
+            return str(row["value"])
+    return os.environ.get(name)
