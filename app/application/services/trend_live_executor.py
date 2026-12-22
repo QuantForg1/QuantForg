@@ -186,6 +186,54 @@ def _int_env(name: str) -> int | None:
     return value if 1 <= value <= 20 else None
 
 
+def risk_snapshot() -> dict[str, Any]:
+    """Active risk limits as the engine sees them, with plain explanations."""
+    from app.application.services.equity_peak_store import equity_peak_status
+    from app.domain.institutional_trading.owner_live_limits import (
+        OWNER_DRAWDOWN_THROTTLE_PCT,
+        OWNER_DRAWDOWN_THROTTLE_SCALE,
+    )
+    from app.domain.institutional_trading.runtime_policy import (
+        active_daily_loss_pct,
+        active_max_aggregate_open_risk_pct,
+        active_max_open_positions,
+        active_max_planned_risk_pct,
+    )
+
+    def _safe(fn: Any) -> str | None:
+        try:
+            return str(fn())
+        except Exception:
+            return None
+
+    return {
+        "risk_per_trade_pct": _safe(active_max_planned_risk_pct),
+        "daily_loss_stop_pct": _safe(active_daily_loss_pct),
+        "max_open_risk_pct": _safe(active_max_aggregate_open_risk_pct),
+        "max_open_positions": _safe(active_max_open_positions),
+        "drawdown_throttle": (
+            f"-{OWNER_DRAWDOWN_THROTTLE_PCT}% from peak -> risk x"
+            f"{OWNER_DRAWDOWN_THROTTLE_SCALE}"
+        ),
+        "loss_streak_pause": "3 losses in a row -> 12 h pause",
+        "min_lot_floor": "on" if _flag("QF_TREND_MIN_LOT_FLOOR", False) else "off",
+        "entries_suspended_by_admin": _flag("QF_TREND_ENTRIES_SUSPENDED", False),
+        "equity_peak": equity_peak_status(),
+        "explanations": {
+            "risk_per_trade_pct": "Most one trade may lose at its stop (% of equity).",
+            "daily_loss_stop_pct": (
+                "Today's closed + open losses may not pass this % of the "
+                "day-start equity; new trades stop."
+            ),
+            "max_open_risk_pct": "Most all open trades together may lose.",
+            "drawdown_throttle": "This far below the equity peak, risk halves.",
+            "min_lot_floor": (
+                "Off: if one 0.01 lot costs more than the budget, the trade is skipped."
+            ),
+        },
+    }
+
+
 def _regime_label(h1: Sequence[Any], sig: Any) -> str:
     """STRONG_UP / STRONG_DOWN / WEAK_UP / WEAK_DOWN from the closed H1 bars."""
     direction = "UP" if getattr(sig, "side", 1) == 1 else "DOWN"
@@ -608,6 +656,11 @@ class TrendLiveExecutor:
         )
         diag["health"] = health
         self._health_alert(health["status"])
+        if _flag("QF_TREND_ENTRIES_SUSPENDED", False):
+            # Owner switch in the Admin Portal: stop NEW trend entries only.
+            # Open positions keep their broker stop and target.
+            diag["reason"] = "STRATEGY_SUSPENDED_BY_ADMIN"
+            return diag
         if not health["entries_allowed"]:
             diag["reason"] = "STRATEGY_HEALTH_PAUSE"
             return diag
@@ -999,6 +1052,7 @@ class TrendLiveExecutor:
                 "h1_trail_atr": str(trail_atr_multiple() or "off"),
                 "target": f"{TARGET_R}R",
             },
+            "risk": risk_snapshot(),
             "health": strategy_health(self.store.closed_r_multiples(50)),
             "health_v2": health_report(
                 closed_rows(self.store),

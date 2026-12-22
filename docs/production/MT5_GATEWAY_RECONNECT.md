@@ -27,3 +27,12 @@ survives restarts) -> OMS risk gate -> gateway -> MT5.
 - Live Trading resume in the Admin Portal (or `LIVE_AUTO_RESUME_ENABLED`).
 - Real-money orders start only after both the gateway is connected and the
   owner resumes Live Trading.
+
+## After reconnection (in this order)
+1. Admin → Control → "Risk limits": equity peak shows a value and time
+   (first equity becomes the starting peak).
+2. Trend card: last cycle reason is no longer `GATEWAY_UNREACHABLE` /
+   `EQUITY_PEAK_UNAVAILABLE`.
+3. Export 90 days of ticks: `python deploy\mt5_gateway\export_ticks.py
+   --days 90` and run `scripts/research/tick_replay.py` on the file.
+4. Owner decides on resuming Live Trading. Nothing resumes automatically.
