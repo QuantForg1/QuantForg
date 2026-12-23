@@ -29,7 +29,11 @@ def get_weltrade_service() -> WeltradeIntegrationService:
 
     adapter = getattr(container, "mt5_adapter", None)
     if not isinstance(adapter, MT5Adapter):
-        raise RuntimeError("MT5 adapter is not available for Weltrade integration")
+        from app.presentation.dependencies.mt5 import ServiceStartingError
+
+        raise ServiceStartingError(
+            "MT5 adapter is not available for Weltrade integration"
+        )
 
     svc = WeltradeIntegrationService(
         adapter=adapter,

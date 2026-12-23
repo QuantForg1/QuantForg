@@ -178,7 +178,7 @@ export function TradingJournalWorkspace() {
         <DeskEmpty
           icon={NotebookPen}
           title="No closed trades yet"
-          description="Closed trades appear after they complete on your account. History is never fabricated."
+          description="Closed trades appear here after they complete on your account."
         />
       ) : (
         <div className="grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
@@ -211,8 +211,17 @@ export function TradingJournalWorkspace() {
                         setTagDraft(n.tags.join(", "));
                       }}
                     >
-                      <td className="px-3 py-2 font-mono text-[10px] text-[var(--fg-muted)]">
-                        {t.time.toISOString().slice(0, 19)}
+                      <td
+                        className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-[var(--fg-muted)]"
+                        title={`${t.time.toISOString().slice(0, 19).replace("T", " ")} UTC`}
+                      >
+                        {t.time.toLocaleString("en-GB", {
+                          day: "2-digit",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          timeZone: "UTC",
+                        })}
                       </td>
                       <td className="px-3 py-2 font-mono font-medium">{t.symbol}</td>
                       <td className="px-3 py-2 uppercase">{t.side}</td>

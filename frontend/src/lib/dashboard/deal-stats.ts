@@ -5,7 +5,7 @@
 
 import { num, str } from "../desk";
 import { sumPnlInWindow } from "./derive";
-import { isTradeDeal } from "./deal-classification";
+import { isClosedTradeDeal, isTradeDeal } from "./deal-classification";
 
 export { isTradeDeal } from "./deal-classification";
 
@@ -42,7 +42,9 @@ export function computeDealStats(
   const equity = Number.isFinite(opts?.equity) ? (opts!.equity as number) : NaN;
 
   const tradeDeals = deals.filter(isTradeDeal);
+  // Wins/losses/count come from closing deals only (entries have profit 0).
   const pnls = tradeDeals
+    .filter(isClosedTradeDeal)
     .map((d) => num(d.profit))
     .filter((p): p is number => Number.isFinite(p));
 

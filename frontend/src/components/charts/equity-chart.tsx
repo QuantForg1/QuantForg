@@ -1,5 +1,13 @@
 "use client";
 
+/** $1,250 under $10k, $12.5k under $1M, $1.25M above: never "$1k $1k $1k". */
+function formatEquityTick(v: number): string {
+  const a = Math.abs(v);
+  if (a < 10_000) return `$${Math.round(v).toLocaleString("en-US")}`;
+  if (a < 1_000_000) return `$${(v / 1000).toFixed(a < 100_000 ? 1 : 0)}k`;
+  return `$${(v / 1_000_000).toFixed(2)}M`;
+}
+
 import {
   Area,
   AreaChart,
@@ -55,7 +63,7 @@ export function EquityChart({
             tickLine={false}
             axisLine={false}
             width={56}
-            tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
+            tickFormatter={formatEquityTick}
             className="tabular"
           />
           <Tooltip

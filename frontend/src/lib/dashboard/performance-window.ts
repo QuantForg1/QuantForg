@@ -4,6 +4,7 @@
  */
 
 import { isTradeDeal } from "./deal-stats";
+import { isClosedTradeDeal } from "./deal-classification";
 import { buildEquitySeries, sumPnlInWindow } from "./derive";
 import { num, str } from "../desk";
 import {
@@ -73,7 +74,9 @@ export function computePerformanceWindow(
     return now - t <= windowMs;
   });
 
+  // One result per closing deal; entry deals (profit 0) are not trades.
   const pnls = inWindow
+    .filter(isClosedTradeDeal)
     .map(netDealPnl)
     .filter((p): p is number => Number.isFinite(p));
   const wins = pnls.filter((p) => p > 0);
@@ -83,7 +86,10 @@ export function computePerformanceWindow(
   const grossLoss = Math.abs(losses.reduce((s, p) => s + p, 0));
   const realizedPnl =
     windowMs == null
-      ? pnls.reduce((s, p) => s + p, 0)
+      ? inWindow
+          .map(netDealPnl)
+          .filter((p): p is number => Number.isFinite(p))
+          .reduce((s, p) => s + p, 0)
       : sumPnlInWindow(
           inWindow.map((d) => ({ ...d, profit: netDealPnl(d) })),
           windowMs,

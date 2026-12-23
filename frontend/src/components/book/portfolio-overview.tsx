@@ -60,22 +60,24 @@ export const PortfolioOverview = memo(function PortfolioOverview({
       : null
     : null;
 
+  const usd = (v: number) => `${v < 0 ? "-" : ""}$${formatNumber(Math.abs(v), 2)}`;
+
   const cells: { label: string; value: string; tone?: string }[] = [
     {
       label: "Balance",
-      value: Number.isFinite(balance) ? formatNumber(balance, 2) : "Not available",
+      value: Number.isFinite(balance) ? usd(balance) : "Not available",
     },
     {
       label: "Equity",
-      value: Number.isFinite(equity) ? formatNumber(equity, 2) : "Not available",
+      value: Number.isFinite(equity) ? usd(equity) : "Not available",
     },
     {
       label: "Margin",
-      value: Number.isFinite(margin) ? formatNumber(margin, 2) : "Not available",
+      value: Number.isFinite(margin) ? usd(margin) : "Not available",
     },
     {
       label: "Free Margin",
-      value: Number.isFinite(freeMargin) ? formatNumber(freeMargin, 2) : "Not available",
+      value: Number.isFinite(freeMargin) ? usd(freeMargin) : "Not available",
     },
     {
       label: "Margin Level",
@@ -87,7 +89,7 @@ export const PortfolioOverview = memo(function PortfolioOverview({
     },
     {
       label: "Floating P/L",
-      value: Number.isFinite(floating) ? formatNumber(floating, 2) : "Not available",
+      value: Number.isFinite(floating) ? usd(floating) : "Not available",
       tone:
         Number.isFinite(floating) && floating > 0
           ? "text-[var(--success)]"
@@ -97,17 +99,17 @@ export const PortfolioOverview = memo(function PortfolioOverview({
     },
     {
       label: "Today Return",
-      value: analytics.closedCount ? formatNumber(analytics.todayPl, 2) : "Not available",
+      value: analytics.closedCount ? usd(analytics.todayPl) : "Not available",
       tone: analytics.todayPl >= 0 ? "text-[var(--success)]" : "text-[var(--danger)]",
     },
     {
       label: "Weekly Return",
-      value: analytics.closedCount ? formatNumber(analytics.weekPl, 2) : "Not available",
+      value: analytics.closedCount ? usd(analytics.weekPl) : "Not available",
       tone: analytics.weekPl >= 0 ? "text-[var(--success)]" : "text-[var(--danger)]",
     },
     {
       label: "Monthly Return",
-      value: analytics.closedCount ? formatNumber(analytics.monthPl, 2) : "Not available",
+      value: analytics.closedCount ? usd(analytics.monthPl) : "Not available",
       tone: analytics.monthPl >= 0 ? "text-[var(--success)]" : "text-[var(--danger)]",
     },
     {
@@ -115,17 +117,14 @@ export const PortfolioOverview = memo(function PortfolioOverview({
       value:
         totalReturn == null && !analytics.closedCount
           ? "Not available"
-          : formatNumber(
-              analytics.dailyPl.reduce((s, d) => s + d.pl, 0),
-              2,
-            ),
+          : usd(analytics.dailyPl.reduce((s, d) => s + d.pl, 0)),
     },
     {
       label: "Max Drawdown",
       value:
         analytics.maxDrawdown == null
           ? "Not available"
-          : formatNumber(analytics.maxDrawdown, 2),
+          : `-${usd(Math.abs(analytics.maxDrawdown))}`,
     },
   ];
 
@@ -141,7 +140,7 @@ export const PortfolioOverview = memo(function PortfolioOverview({
         <div>
           <p className="qf-label">Portfolio</p>
           <p className="qf-caption mt-0.5">
-            Live account · deal-derived returns · never fabricated
+            Live account · returns from your closed trades
           </p>
         </div>
       </div>

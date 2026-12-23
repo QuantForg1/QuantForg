@@ -151,3 +151,15 @@ assert.equal(latestTradeDeal([deposit, win])?.profit, 12);
 }
 
 console.log("deal classification contract ok");
+
+// Entry deals (MT5 DEAL_ENTRY_IN, backend deal_type "entry_in") are not results.
+{
+  const { isEntryDeal, isClosedTradeDeal } = await import("./deal-classification.ts");
+  const entry = { symbol: "XAUUSD", deal_type: "entry_in", profit: "0", side: "buy" };
+  const exit = { symbol: "XAUUSD", deal_type: "entry_out", profit: "27.9", side: "sell" };
+  assert.equal(isEntryDeal(entry), true);
+  assert.equal(isClosedTradeDeal(entry), false);
+  assert.equal(isClosedTradeDeal(exit), true);
+  assert.equal(isEntryDeal({ symbol: "XAUUSD", entry: 0 }), true);
+  assert.equal(isEntryDeal({ symbol: "XAUUSD", entry: 1 }), false);
+}
