@@ -194,6 +194,12 @@ def _notify(r: dict[str, Any], price: float) -> None:
                     ct.send_message(chat_id, text)
     except Exception as exc:
         logger.warning("price_alert_telegram_failed", error=type(exc).__name__)
+    try:
+        from app.application.services.web_push_service import push_to_user
+
+        push_to_user(str(r["user_id"]), "Gold price alert", text, "/signals")
+    except Exception as exc:
+        logger.warning("price_alert_push_failed", error=type(exc).__name__)
     logger.info("price_alert_triggered", alert=r["id"])
 
 

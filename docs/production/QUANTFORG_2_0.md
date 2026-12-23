@@ -336,3 +336,30 @@ through their section menus. None were deleted: removing owner tools needs
 the owner's list of what is still used. Candidates to merge first:
 ai-quant-copilot/*, ai-quant-scientist/*, institutional-simulation/*,
 quantforg-certification/*, quantforg-event-mesh/*.
+
+## 2026-12-23 (afternoon)
+### Web Push
+Server-generated VAPID key pair stored in `web_push_keys` (RLS, no client
+access, private key never leaves the backend). RFC 8291 aes128gcm payloads
+and RFC 8292 ES256 VAPID signed with `cryptography` only (tested by a
+browser-side decryption roundtrip). Notifications page: "Phone notifications"
+(iPhone needs Add to Home Screen first). Sends: price alerts (always),
+robot trade alerts (`QF_CUSTOMER_TRADE_ALERTS`), morning brief
+(`QF_MORNING_BRIEF_TELEGRAM`). Gone subscriptions (404/410) are pruned.
+
+### New robot studies (M15 core, DESIGN < 2025-11-26 <= TEST, R units)
+| Variant | DESIGN totR / PF | TEST totR / PF / ddR |
+| --- | --- | --- |
+| Baseline (live) | 127.1 / 1.31 | 110.3 / 1.25 / 29.7 |
+| Close all Friday 20:00 UTC | 125.3 / 1.31 | 81.1 / 1.18 / 37.3 |
+| No Friday entries after 16:00 UTC | 135.3 / 1.35 | 77.3 / 1.18 / 39.4 |
+| Breakeven at +1R | 103.7 / 1.32 | 46.0 / 1.12 / 27.7 |
+| Breakeven at +1.5R | 128.5 / 1.35 | 95.6 / 1.23 / 29.7 |
+| Skip extreme volatility (2 of 2,381 signals) | 127.1 / 1.31 | 112.3 / 1.25 / 27.7 |
+None beats the live rules out of sample by a meaningful margin: no change.
+
+### Page inventory, with evidence
+All 322 app pages were mapped to the API paths they call and probed on
+production: every path exists (the 11 "404" probes were POST-only routes or
+paths that need an id). No page is dead, so none was deleted. Customers see
+8 curated rail items; owner tools are reached from Admin or search (Ctrl+K).

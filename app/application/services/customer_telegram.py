@@ -282,6 +282,13 @@ def broadcast(text: str) -> int:
         if send_message(chat_id, text):
             sent += 1
     logger.info("customer_trade_alert_broadcast", sent=sent)
+    try:
+        from app.application.services.web_push_service import push_to_paid
+
+        lines = text.splitlines()
+        sent += push_to_paid(lines[0], " ".join(lines[1:2]), "/trading-journal")
+    except Exception as exc:
+        logger.warning("customer_push_failed", error=type(exc).__name__)
     return sent
 
 
