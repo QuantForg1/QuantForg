@@ -1,5 +1,6 @@
 "use client";
 
+import { RiskSimulator } from "@/components/billing/risk-simulator";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -517,6 +518,7 @@ export default function RobotControlCenterPage() {
           <RiskSettingsCard />
         </div>
         {concealed ? null : <PositionsCard />}
+        <RiskSimulator />
       </PageMotion>
 
       <Dialog open={subscribeOpen} onOpenChange={setSubscribeOpen}>

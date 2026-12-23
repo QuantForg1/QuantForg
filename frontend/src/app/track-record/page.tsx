@@ -31,6 +31,7 @@ type Perf = {
   } | null;
   recent?: { opened_at: string; side: string; result_r: number | null; outcome: string }[];
   disclosure?: string;
+  verified_url?: string | null;
 };
 
 const dash = (v: number | null | undefined, suffix = "") =>
@@ -189,6 +190,16 @@ export default function TrackRecordPage() {
           <p className="mt-8 text-sm text-[var(--muted)]">
             Track record is temporarily unavailable. Please try again shortly.
           </p>
+        ) : null}
+        {d?.verified_url ? (
+          <a
+            href={d.verified_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-4 inline-flex items-center gap-2 rounded-full border border-[var(--accent)] px-3 py-1 text-sm text-[var(--accent)]"
+          >
+            Independently verified — open the third-party record ↗
+          </a>
         ) : null}
         {d?.available ? (
           <>

@@ -10,6 +10,7 @@ const COLUMNS = [
       { href: "/gold-trading-robot", label: "Gold Trading Robot" },
       { href: "/mt5-expert-advisor", label: "MT5 Expert Advisor" },
       { href: "/track-record", label: "Live track record" },
+      { href: "/status", label: "System status" },
       { href: "/ai-trading-assistant", label: "QuantForg AI Assistant" },
       { href: "/#how-it-works", label: "How It Works" },
       { href: "/pricing", label: "Pricing" },

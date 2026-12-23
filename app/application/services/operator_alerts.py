@@ -165,6 +165,30 @@ class OperatorAlerter:
         return True
 
 
+def _customer_broadcast(kind: str, **kw: Any) -> None:
+    """Customer trade alert in a background thread; never blocks or raises."""
+    try:
+        from app.application.services import customer_telegram as ct
+
+        if not ct.broadcast_enabled():
+            return
+        if kind == "open":
+            text = ct.format_open(
+                kw["side"], kw["symbol"], kw["entry"], kw["sl"], kw["tp"]
+            )
+        else:
+            text = ct.format_close(
+                kw["side"], kw["symbol"], kw["entry"], kw["exit_"], kw["r"]
+            )
+        import threading
+
+        threading.Thread(
+            target=ct.broadcast, args=(text,), name="customer-alerts", daemon=True
+        ).start()
+    except Exception:
+        logger.warning("customer_broadcast_failed")
+
+
 def _supabase_rest() -> tuple[str, str] | None:
     try:
         from app.application.services.ops_state_persistence import (
@@ -743,6 +767,14 @@ class OperatorWatch:
             opened_at=getattr(pos, "opened_at", None) or utc,
         )
         self.journal.save(entry)
+        _customer_broadcast(
+            "open",
+            side=entry.side,
+            symbol=entry.symbol,
+            entry=entry.entry_price,
+            sl=entry.stop_loss,
+            tp=entry.take_profit,
+        )
         pct = (
             f" ({(risk / equity * 100).quantize(_CENT)}% of equity)"
             if risk is not None and equity > 0
@@ -833,6 +865,14 @@ class OperatorWatch:
         else:
             entry.r_multiple = None
         self.journal.save(entry)
+        _customer_broadcast(
+            "close",
+            side=entry.side,
+            symbol=entry.symbol,
+            entry=entry.entry_price,
+            exit_=entry.close_price,
+            r=entry.r_multiple,
+        )
         r = f"{entry.r_multiple}R" if entry.r_multiple is not None else "n/a"
         self.alerter.alert(
             "ORDER CLOSED",

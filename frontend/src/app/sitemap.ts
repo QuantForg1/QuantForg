@@ -23,6 +23,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ["/pricing", 0.9, "weekly"],
     ["/live", 0.7, "daily"],
     ["/track-record", 0.8, "daily"],
+    ["/status", 0.4, "daily"],
     ["/courses", 0.8, "weekly"],
     ["/gold-signals", 0.8, "daily"],
     ["/register", 0.7, "monthly"],

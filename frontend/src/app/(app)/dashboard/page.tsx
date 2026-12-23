@@ -6,6 +6,7 @@ import { Cable } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OverviewReferenceDesk } from "@/components/trading/overview-reference-desk";
 import { GoldDriversCard } from "@/components/trading/gold-drivers-card";
+import { MorningBriefCard } from "@/components/ai/morning-brief-card";
 import { TradingPerformancePanel } from "@/components/trading/dashboard-intelligence/trading-performance-panel";
 import {
   mt5Api,
@@ -339,6 +340,7 @@ export default function DashboardPage() {
         lastPrice={Number.isFinite(tickMid) ? tickMid : undefined}
       />
 
+      <MorningBriefCard />
       <GoldDriversCard />
 
       <TradingPerformancePanel

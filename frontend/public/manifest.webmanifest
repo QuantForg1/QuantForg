@@ -1,11 +1,11 @@
 {
   "name": "QuantForg",
   "short_name": "QuantForg",
-  "description": "Institutional AI Trading Platform — MT5 connectivity, market intelligence, risk controls, and automated execution under approved settings.",
-  "start_url": "/",
+  "description": "Gold (XAUUSD) trading robot for MT5 with QuantForg AI: live market, signals, risk controls and your account.",
+  "start_url": "/dashboard?source=pwa",
   "display": "standalone",
   "background_color": "#061B35",
-  "theme_color": "#00D4E0",
+  "theme_color": "#061B35",
   "icons": [
     {
       "src": "/icon-192.png",
@@ -23,6 +23,52 @@
       "src": "/apple-touch-icon.png",
       "sizes": "180x180",
       "type": "image/png"
+    }
+  ],
+  "id": "/dashboard",
+  "scope": "/",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait-primary",
+  "categories": [
+    "finance",
+    "productivity"
+  ],
+  "shortcuts": [
+    {
+      "name": "QuantForg AI",
+      "short_name": "AI",
+      "url": "/ai-assistant",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Signals",
+      "short_name": "Signals",
+      "url": "/signals",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Robot & risk",
+      "short_name": "Robot",
+      "url": "/robot-control-center",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }

@@ -69,3 +69,73 @@ async def mark_read(
         user_id=user.id, notification_id=notification_id
     )
     return NotificationResponse(**dto_to_dict(dto))
+
+
+# -- Telegram trade alerts (customer) ----------------------------------------
+
+
+@router.get("/telegram")
+async def telegram_status(user: CurrentUser) -> dict[str, object]:
+    import asyncio
+
+    from app.application.services import customer_telegram as ct
+
+    return await asyncio.to_thread(ct.status, str(user.id))
+
+
+@router.post("/telegram/link")
+async def telegram_link(user: CurrentUser) -> dict[str, object]:
+    """One-time link that opens the QuantForg bot (valid 30 minutes)."""
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from app.application.services import customer_telegram as ct
+
+    name = await asyncio.to_thread(ct.bot_username)
+    if not name:
+        raise HTTPException(
+            status_code=503, detail="Telegram alerts are not available right now."
+        )
+    code = await asyncio.to_thread(ct.create_link_code, str(user.id))
+    return {"url": f"https://t.me/{name}?start={code}", "expires_in_minutes": 30}
+
+
+@router.post("/telegram/enabled")
+async def telegram_enabled(
+    user: CurrentUser, enabled: bool = True
+) -> dict[str, object]:
+    import asyncio
+
+    from app.application.services import customer_telegram as ct
+
+    await asyncio.to_thread(ct.set_enabled, str(user.id), enabled)
+    return await asyncio.to_thread(ct.status, str(user.id))
+
+
+@router.delete("/telegram")
+async def telegram_unlink(user: CurrentUser) -> dict[str, object]:
+    import asyncio
+
+    from app.application.services import customer_telegram as ct
+
+    await asyncio.to_thread(ct.unlink, str(user.id))
+    return await asyncio.to_thread(ct.status, str(user.id))
+
+
+@router.get("/weekly-email/unsubscribe")
+async def weekly_email_unsubscribe(u: str, t: str) -> object:
+    """One-click unsubscribe from the weekly email (signed link, no login)."""
+    import asyncio
+
+    from fastapi.responses import HTMLResponse
+
+    from app.application.services import weekly_email as we
+
+    if not we.verify_unsubscribe(u, t):
+        return HTMLResponse("<p>This link is not valid.</p>", status_code=400)
+    await asyncio.to_thread(we.unsubscribe, u)
+    return HTMLResponse(
+        "<div style='font-family:Arial;padding:24px'><h2>Unsubscribed</h2>"
+        "<p>You will not receive the QuantForg weekly email any more.</p></div>"
+    )

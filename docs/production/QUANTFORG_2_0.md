@@ -305,3 +305,34 @@ clock -> new entries blocked; closes are always allowed.
 - Billing: production checkout was already open (`/billing/provider`
   checkout_open=true) but the home and pricing pages showed a hard-coded
   "checkout closed" note; they now read the live status.
+
+## Customers, AI and platform (2026-12-23)
+All customer-facing sends are OFF until the owner switches them on in
+Admin > Control > Robot settings.
+
+| Feature | Where | Switch |
+| --- | --- | --- |
+| Telegram trade alerts (link once with /start code) | Notifications page | `QF_CUSTOMER_TRADE_ALERTS` (off) |
+| Weekly email (Mondays 06:00 UTC, one-click unsubscribe) | email | `QF_WEEKLY_EMAIL` (off) |
+| Morning brief (weekdays 06:30 UTC) | Dashboard card | Telegram copy: `QF_MORNING_BRIEF_TELEGRAM` (off) |
+| Risk simulator (Monte Carlo on the 2R trade list, real 0.01 lot) | Pricing, Robot & risk | always on |
+| Robot trade reasons (from the journal, no language model) | Journal | always on |
+| AI journal coach (5+ closed trades) | Journal | always on |
+| Gold price alerts (30 s checks, in-app + Telegram) | Signals | always on |
+| Installable app (manifest, offline page, no API caching) | phone home screen | always on |
+| Independent verification link (Myfxbook/FXBlue/MQL5 https only) | Track record | `QF_VERIFIED_TRACK_URL` |
+| Public status page | /status | always on |
+| UI smoke in CI (41 routes x desktop/phone, offline mock API) | GitHub Actions | always |
+
+Not done here, needs the owner: Web push notifications (needs VAPID keys),
+a third-party verification account (Myfxbook/FXBlue), a staging environment
+(extra Railway cost), database backups beyond Supabase's plan defaults.
+
+### Page inventory (item 19)
+349 routes; 177 are in the navigation. 148 are not referenced by a literal
+link: public pages and auth flows (expected), plus about 110 owner-only
+"institutional/*", "quantforg-*", "ai-quant-*" sub-pages that are reached
+through their section menus. None were deleted: removing owner tools needs
+the owner's list of what is still used. Candidates to merge first:
+ai-quant-copilot/*, ai-quant-scientist/*, institutional-simulation/*,
+quantforg-certification/*, quantforg-event-mesh/*.
