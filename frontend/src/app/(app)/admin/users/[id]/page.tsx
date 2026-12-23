@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { Switch } from "@/components/ui/switch";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,7 +28,6 @@ import {
 } from "@/lib/admin/admin-format";
 import { useAuth } from "@/providers/auth-provider";
 import { canAccessIteOps, iteOpsAccessDeniedMessage } from "@/lib/auth/ite-ops-access";
-import { cn } from "@/lib/utils";
 
 type Pending =
   | { kind: "status"; action: "suspend" | "reactivate" | "deactivate" }
@@ -253,27 +253,15 @@ export default function AdminUserDetailPage() {
                     {on ? "Allowed (subscription rules apply)" : `Removed${str(a.reason) ? ` · ${str(a.reason)}` : ""}`}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={on}
+                <Switch
+                  checked={on}
+                  tone="success"
                   aria-label={`${str(a.label)} access`}
                   disabled={!manageable}
-                  onClick={() =>
-                    setPending({ kind: "access", feature: str(a.feature), label: str(a.label), allowed: !on })
+                  onCheckedChange={(next) =>
+                    setPending({ kind: "access", feature: str(a.feature), label: str(a.label), allowed: next })
                   }
-                  className={cn(
-                    "relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40",
-                    on ? "bg-[var(--success)]" : "bg-[var(--border-strong,var(--border))]",
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform",
-                      on ? "translate-x-5" : "translate-x-0.5",
-                    )}
-                  />
-                </button>
+                />
               </li>
             );
           })}

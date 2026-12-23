@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AtSign,
@@ -27,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DeskError, DeskSkeleton, DeskTable } from "@/components/desk/primitives";
 import { PageMotion } from "@/components/desk/motion";
@@ -547,6 +549,17 @@ export default function SettingsPage() {
     { value: "ymd", label: today.toISOString().slice(0, 10) },
   ];
 
+  const runSave = () => {
+    if (tab === "Account" || tab === "Preferences") {
+      if (profileDirty) saveProfile.mutate();
+      if (deskDirty) saveDeskPrefs.mutate();
+      if (tab === "Account" && settingsDirty) saveSettings.mutate();
+      return;
+    }
+    onHeaderSave();
+  };
+  const showSaveBar = (tab === "Account" || headerSaveVisible) && (unsaved || savePending);
+
   return (
     <div className="qf-desk mx-auto w-full min-w-0 max-w-6xl">
       <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -564,23 +577,11 @@ export default function SettingsPage() {
           </div>
         </div>
         {tab === "Account" || headerSaveVisible ? (
-          <div className="flex items-center gap-3">
+          <div className="hidden items-center gap-3 sm:flex">
             {unsaved ? (
               <span className="text-xs text-[var(--fg-subtle)]">Unsaved changes</span>
             ) : null}
-            <Button
-              size="sm"
-              disabled={savePending || !unsaved}
-              onClick={() => {
-                if (tab === "Account" || tab === "Preferences") {
-                  if (profileDirty) saveProfile.mutate();
-                  if (deskDirty) saveDeskPrefs.mutate();
-                  if (tab === "Account" && settingsDirty) saveSettings.mutate();
-                  return;
-                }
-                onHeaderSave();
-              }}
-            >
+            <Button size="sm" disabled={savePending || !unsaved} onClick={runSave}>
               {savePending ? "Saving…" : tab === "Account" ? "Save profile" : "Save changes"}
             </Button>
           </div>
@@ -1392,6 +1393,28 @@ export default function SettingsPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {showSaveBar && typeof document !== "undefined"
+        ? createPortal(
+        <div
+          className="fixed inset-x-3 z-[45] flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-solid,var(--bg-elevated))] px-4 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.35)] backdrop-blur-md sm:hidden"
+          style={{
+            bottom:
+              "calc(var(--shell-mobile-tab-height) + max(env(safe-area-inset-bottom), 0px) + 0.75rem)",
+          }}
+          role="region"
+          aria-label="Unsaved settings"
+        >
+          <span className="text-sm text-[var(--fg-muted)]">
+            {savePending ? "Saving your changes…" : "You have unsaved changes"}
+          </span>
+          <Button size="sm" disabled={savePending} onClick={runSave}>
+            {savePending ? "Saving…" : "Save"}
+          </Button>
+        </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
@@ -1407,30 +1430,31 @@ function Toggle({
   checked: boolean;
   onChange: (v: boolean) => void;
 }) {
+  const id = useId();
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-[var(--border)] py-3 last:border-0">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-[var(--fg)]">{label}</p>
-        {description ? <p className="text-xs text-[var(--fg-subtle)]">{description}</p> : null}
+    <div
+      className="group flex min-h-[3.75rem] cursor-pointer items-center justify-between gap-4 border-b border-[var(--border)] py-3.5 last:border-0"
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('[role="switch"]')) return;
+        onChange(!checked);
+      }}
+    >
+      <div className="min-w-0 flex-1">
+        <p id={`${id}-l`} className="text-sm font-medium leading-5 text-[var(--fg)]">
+          {label}
+        </p>
+        {description ? (
+          <p id={`${id}-d`} className="mt-0.5 text-xs leading-[1.125rem] text-[var(--fg-subtle)]">
+            {description}
+          </p>
+        ) : null}
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        onClick={() => onChange(!checked)}
-        className={cn(
-          "relative h-6 w-11 shrink-0 rounded-full transition-colors duration-[var(--duration-fast)]",
-          checked ? "bg-[var(--accent)]" : "bg-[var(--surface-3)]",
-        )}
-      >
-        <span
-          className={cn(
-            "absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-[var(--duration-fast)]",
-            checked && "translate-x-5",
-          )}
-        />
-      </button>
+      <Switch
+        checked={checked}
+        onCheckedChange={onChange}
+        aria-labelledby={`${id}-l`}
+        aria-describedby={description ? `${id}-d` : undefined}
+      />
     </div>
   );
 }
