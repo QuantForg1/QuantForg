@@ -1,7 +1,7 @@
 /* QuantForg service worker: installable app + offline page.
  * Never caches API responses or account data: only the app shell assets and
  * an offline fallback for page navigations. */
-const CACHE = "qf-shell-v1";
+const CACHE = "qf-shell-v2";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (event) => {
@@ -38,4 +38,39 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+});
+
+// Web Push: show the notification, open the app on tap.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: "QuantForg", body: event.data ? event.data.text() : "" };
+  }
+  const title = data.title || "QuantForg";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || "",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      data: { url: data.url || "/dashboard" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/dashboard";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      for (const w of wins) {
+        if ("focus" in w) {
+          w.navigate(url);
+          return w.focus();
+        }
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
 });

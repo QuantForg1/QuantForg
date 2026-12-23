@@ -17,6 +17,7 @@ import { asList, asRecord, str } from "@/lib/desk";
 import { formatRelativeTime } from "@/lib/utils";
 import { useNotificationsStream } from "@/hooks/realtime";
 import { TelegramAlertsCard } from "@/components/notifications/telegram-alerts-card";
+import { PushCard } from "@/components/notifications/push-card";
 
 const SECTIONS = [
   { id: "all", label: "All" },
@@ -129,6 +130,7 @@ export default function NotificationsPage() {
         }
       />
 
+      <PushCard />
       <TelegramAlertsCard />
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

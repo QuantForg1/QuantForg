@@ -191,7 +191,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "also sent to customers who linked Telegram. It always appears on "
             "the dashboard. Default off."
         ),
-        "label": "Send the morning brief on Telegram",
+        "label": "Send the morning brief (Telegram + phone)",
         "check": _onoff,
     },
     "QF_TREND_REDUCE_AFTER_LOSSES": {

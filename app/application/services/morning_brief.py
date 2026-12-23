@@ -164,6 +164,10 @@ def _maybe_telegram(content: str) -> None:
         text = "QuantForg AI morning brief\n\n" + plain[:3500]
         for _user, chat_id in ct._recipients():
             ct.send_message(chat_id, text)
+        from app.application.services.web_push_service import push_to_paid
+
+        first = next((ln for ln in plain.splitlines() if ln.strip()), "")
+        push_to_paid("QuantForg AI morning brief", first[:140], "/dashboard")
     except Exception as exc:
         logger.warning("morning_brief_telegram_failed", error=type(exc).__name__)
 

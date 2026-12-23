@@ -139,3 +139,67 @@ async def weekly_email_unsubscribe(u: str, t: str) -> object:
         "<div style='font-family:Arial;padding:24px'><h2>Unsubscribed</h2>"
         "<p>You will not receive the QuantForg weekly email any more.</p></div>"
     )
+
+
+# -- Web Push (phone / desktop notifications) --------------------------------
+
+
+@router.get("/push")
+async def push_status(user: CurrentUser) -> dict[str, object]:
+    import asyncio
+
+    from app.application.services import web_push_service as wp
+
+    return {
+        "public_key": await asyncio.to_thread(wp.public_key),
+        "devices": await asyncio.to_thread(wp.count_for, str(user.id)),
+    }
+
+
+@router.post("/push/subscribe")
+async def push_subscribe(
+    body: dict[str, object], user: CurrentUser
+) -> dict[str, object]:
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from app.application.services import web_push_service as wp
+
+    try:
+        await asyncio.to_thread(wp.subscribe, str(user.id), body)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400, detail="This browser subscription is not valid."
+        ) from exc
+    return {"devices": await asyncio.to_thread(wp.count_for, str(user.id))}
+
+
+@router.post("/push/unsubscribe")
+async def push_unsubscribe(
+    body: dict[str, object], user: CurrentUser
+) -> dict[str, object]:
+    import asyncio
+
+    from app.application.services import web_push_service as wp
+
+    await asyncio.to_thread(
+        wp.unsubscribe, str(user.id), str(body.get("endpoint") or "")
+    )
+    return {"devices": await asyncio.to_thread(wp.count_for, str(user.id))}
+
+
+@router.post("/push/test")
+async def push_test(user: CurrentUser) -> dict[str, object]:
+    import asyncio
+
+    from app.application.services import web_push_service as wp
+
+    sent = await asyncio.to_thread(
+        wp.push_to_user,
+        str(user.id),
+        "QuantForg notifications are on",
+        "You will get trade alerts, price alerts and the morning brief here.",
+        "/notifications",
+    )
+    return {"sent": sent}
