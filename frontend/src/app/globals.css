@@ -7,6 +7,7 @@
 .dark {
   --bg: rgba(6, 27, 53, 0.52);
   --bg-elevated: rgba(10, 39, 72, 0.46);
+  --bg-solid: rgba(7, 25, 48, 0.94);
   --surface: rgba(13, 47, 85, 0.4);
   --surface-2: rgba(18, 58, 102, 0.44);
   --surface-3: rgba(24, 69, 117, 0.48);
@@ -114,6 +115,7 @@
 .light {
   --bg: #f4f8fc;
   --bg-elevated: #ffffff;
+  --bg-solid: rgba(255, 255, 255, 0.96);
   --surface: #ffffff;
   --surface-2: #eef4fb;
   --surface-3: #e2ebf5;
@@ -909,14 +911,15 @@ body {
     overflow-x: clip;
   }
 
-  [data-desk="terminal"] button:not([data-compact]),
+  [data-desk="terminal"] button:not([data-compact]):not([role="switch"]),
   [data-desk="terminal"] [role="button"]:not([data-compact]) {
     min-height: 44px;
     min-width: 44px;
   }
 
   button[data-compact],
-  [role="button"][data-compact] {
+  [role="button"][data-compact],
+  [role="switch"] {
     min-height: unset;
     min-width: unset;
   }
@@ -935,7 +938,7 @@ body {
     min-width: 0;
   }
 
-  button:not([data-compact]),
+  button:not([data-compact]):not([role="switch"]),
   [role="button"]:not([data-compact]),
   a.qf-nav-link,
   .qf-touch-target,

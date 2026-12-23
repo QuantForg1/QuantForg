@@ -14,7 +14,7 @@ export function MobileTabBar() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-50 w-full max-w-[100vw] overflow-x-clip border-t border-[var(--border)] bg-[var(--bg-elevated)] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-50 w-full max-w-[100vw] overflow-x-clip border-t border-[var(--border)] bg-[var(--bg-solid,var(--bg-elevated))] backdrop-blur-xl lg:hidden"
       style={{
         paddingBottom: "max(env(safe-area-inset-bottom), 0px)",
       }}

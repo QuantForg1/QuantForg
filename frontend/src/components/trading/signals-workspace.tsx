@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Switch } from "@/components/ui/switch";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { BarChart3, RefreshCw } from "lucide-react";
@@ -167,24 +168,11 @@ export function SignalsWorkspace() {
           </Link>
           <div className="inline-flex items-center gap-2 text-sm text-[var(--fg)]">
             <span id="signal-auto-refresh-label">Auto Refresh</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={autoRefresh}
+            <Switch
+              checked={autoRefresh}
+              onCheckedChange={setAutoRefresh}
               aria-labelledby="signal-auto-refresh-label"
-              onClick={() => setAutoRefresh((on) => !on)}
-              className={cn(
-                "relative h-6 w-11 shrink-0 rounded-full transition-colors duration-[var(--duration-fast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-                autoRefresh ? "bg-[var(--accent)]" : "bg-[var(--surface-3)]",
-              )}
-            >
-              <span
-                className={cn(
-                  "absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-[var(--duration-fast)]",
-                  autoRefresh && "translate-x-5",
-                )}
-              />
-            </button>
+            />
           </div>
         </div>
       </div>
