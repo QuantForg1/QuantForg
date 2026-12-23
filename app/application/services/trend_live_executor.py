@@ -234,6 +234,57 @@ def risk_snapshot() -> dict[str, Any]:
     }
 
 
+def normal_entry_spread(rows: Sequence[dict[str, Any]]) -> Decimal | None:
+    """Median spread paid on the last 50 entries (None below 20 samples)."""
+    spreads = [
+        Decimal(str(r["spread_at_entry"]))
+        for r in rows[-50:]
+        if r.get("spread_at_entry") is not None
+    ]
+    spreads = [x for x in spreads if x > 0]
+    if len(spreads) < 20:
+        return None
+    spreads.sort()
+    return spreads[len(spreads) // 2]
+
+
+SEGMENT_MIN_TRADES = 30
+
+
+def underperforming_segment(
+    rows: Sequence[dict[str, Any]], *, hour: int, h1_strong: bool | None
+) -> str | None:
+    """Name of a clearly losing live segment that applies now, else None.
+
+    ``hour`` < 0 skips the session check; ``h1_strong`` None skips regime.
+    """
+    from app.domain.institutional_trading.trend_following.health import (
+        segment_stats,
+        session_of,
+    )
+
+    session = session_of(hour)
+    groups: dict[str, list[float]] = {}
+    for r in rows:
+        opened = r.get("opened_at")
+        if hour >= 0 and opened is not None and session_of(opened.hour) == session:
+            groups.setdefault(f"session:{session}", []).append(float(r["r_multiple"]))
+        regime = str(r.get("regime") or "")
+        if h1_strong is not None and regime:
+            strength = "STRONG" if h1_strong else "WEAK"
+            if regime.startswith(strength):
+                groups.setdefault(f"regime:{strength}", []).append(
+                    float(r["r_multiple"])
+                )
+    for name, rs in groups.items():
+        if len(rs) < SEGMENT_MIN_TRADES:
+            continue
+        hi = segment_stats(rs)["expectancy_ci95"][1]
+        if hi is not None and hi < 0:
+            return name
+    return None
+
+
 def _regime_label(h1: Sequence[Any], sig: Any) -> str:
     """STRONG_UP / STRONG_DOWN / WEAK_UP / WEAK_DOWN from the closed H1 bars."""
     direction = "UP" if getattr(sig, "side", 1) == 1 else "DOWN"
@@ -714,6 +765,28 @@ class TrendLiveExecutor:
             diag["reason"] = "SPREAD_ABOVE_MAX"
             return diag
 
+        # Spread-aware entry: wait while the spread is far above what our own
+        # recent entries paid (e.g. around rollover). Needs 20+ samples.
+        history_rows = closed_rows(self.store, limit=200)
+        if _flag("QF_TREND_SPREAD_AWARE", True):
+            normal = normal_entry_spread(history_rows)
+            diag["normal_spread"] = str(normal) if normal is not None else None
+            if normal is not None and spread > normal * 2:
+                diag["reason"] = "SPREAD_ABOVE_NORMAL"
+                return diag
+
+        # Adaptive segments: skip a session or H1 regime strength whose OWN
+        # live results are clearly negative (30+ trades, 95% interval of the
+        # mean R entirely below zero). Backtests do not decide this.
+        if _flag("QF_TREND_ADAPTIVE_SEGMENTS", True):
+            weak = underperforming_segment(
+                history_rows, hour=datetime.now(UTC).hour, h1_strong=None
+            )
+            if weak:
+                diag["reason"] = "SEGMENT_UNDERPERFORMING"
+                diag["segment"] = weak
+                return diag
+
         money = price_unit_value(
             contract_size=_dec(getattr(info, "contract_size", 0) or 0),
             tick_size=getattr(info, "tick_size", None),
@@ -730,6 +803,20 @@ class TrendLiveExecutor:
         h1 = _to_bars(
             _closed(adapter.copy_rates_from_pos(symbol, Timeframe.H1, 0, BARS_TO_LOAD))
         )
+        if _flag("QF_TREND_ADAPTIVE_SEGMENTS", True) and len(h1) >= MIN_BARS:
+            try:
+                h1_strong = bool(strong_trend(list(h1)))
+            except Exception:
+                h1_strong = None
+            weak = underperforming_segment(
+                [r for r in history_rows if r.get("regime")],
+                hour=-1,
+                h1_strong=h1_strong,
+            )
+            if weak:
+                diag["reason"] = "SEGMENT_UNDERPERFORMING"
+                diag["segment"] = weak
+                return diag
         risk_pct = active_max_planned_risk_pct()
         h1_atr = atr(h1, ATR_PERIOD)[-1] if len(h1) >= MIN_BARS else 0.0
         h1_min_lot_loss = (
@@ -910,6 +997,11 @@ class TrendLiveExecutor:
             planned_risk_usd=plan.planned_risk_usd,
             regime=_regime_label(h1, sig),
             spread_at_entry=spread,
+            news_window=(
+                "NEAR_NEWS"
+                if news.get("events")
+                else ("CLEAR" if news.get("feed") else "UNKNOWN")
+            ),
         )
         if not self.store.claim(trade):
             diag["reason"] = "SIGNAL_ALREADY_HANDLED"

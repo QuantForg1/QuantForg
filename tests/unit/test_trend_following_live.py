@@ -766,3 +766,44 @@ def test_report_has_risk_snapshot(executor):
     assert risk["risk_per_trade_pct"] == "1.0"
     assert risk["min_lot_floor"] == "off"
     assert "explanations" in risk
+
+
+def _rows(n, *, hour, r, regime="STRONG_UP", spread=0.3):
+    base = datetime(2026, 12, 1, tzinfo=UTC)
+    return [
+        {
+            "opened_at": base.replace(hour=hour) + timedelta(days=i % 20, minutes=i),
+            "closed_at": base + timedelta(days=i % 20, hours=5),
+            "r_multiple": r(i),
+            "regime": regime,
+            "spread_at_entry": Decimal(str(spread)),
+        }
+        for i in range(n)
+    ]
+
+
+def test_normal_entry_spread_needs_20_samples():
+    assert tle.normal_entry_spread(_rows(10, hour=8, r=lambda _i: 1.0)) is None
+    assert tle.normal_entry_spread(_rows(25, hour=8, r=lambda _i: 1.0)) == Decimal(
+        "0.3"
+    )
+
+
+def test_underperforming_session_detected_only_with_evidence():
+    losing = _rows(40, hour=13, r=lambda i: -1.0 if i % 5 else 0.5)
+    assert tle.underperforming_segment(losing, hour=14, h1_strong=None) == (
+        "session:NEW_YORK"
+    )
+    assert tle.underperforming_segment(losing, hour=8, h1_strong=None) is None
+    few = _rows(12, hour=13, r=lambda _i: -1.0)
+    assert tle.underperforming_segment(few, hour=14, h1_strong=None) is None
+    winning = _rows(40, hour=13, r=lambda i: 2.0 if i % 2 else -1.0)
+    assert tle.underperforming_segment(winning, hour=14, h1_strong=None) is None
+
+
+def test_underperforming_regime_strength():
+    weak = _rows(35, hour=8, r=lambda i: -1.0 if i % 6 else 0.5, regime="WEAK_UP")
+    assert tle.underperforming_segment(weak, hour=-1, h1_strong=False) == (
+        "regime:WEAK"
+    )
+    assert tle.underperforming_segment(weak, hour=-1, h1_strong=True) is None

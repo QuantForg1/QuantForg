@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CheckoutStatusNote } from "@/components/billing/checkout-status-note";
 import { PlanPrice } from "@/components/billing/plan-price";
 import Link from "next/link";
 import { Check, Shield } from "lucide-react";
@@ -13,7 +14,6 @@ import {
 import {
   ANNUAL_BILLING_SUPPORTED,
   BILLING_PLANS,
-  BILLING_PROVIDER,
   PAYMENT_METHOD_LABEL,
   PLAN_COMPARISON_ROWS,
   UNPAID_ACCESS,
@@ -141,7 +141,7 @@ export default function PricingPage() {
               <Shield className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent)]" aria-hidden />
               <div className="space-y-2 text-sm leading-relaxed text-[var(--fg-muted)]">
                 <p className="font-medium text-[var(--fg)]">Payment status</p>
-                <p>{BILLING_PROVIDER.note}</p>
+                <CheckoutStatusNote />
                 <p>
                   Existing licenses remain managed through QuantForg operations after payment
                   verification. Selecting a plan never grants paid access by itself.

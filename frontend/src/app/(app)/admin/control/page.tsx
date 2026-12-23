@@ -7,6 +7,7 @@ import { TrendStrategyPanel } from "@/components/ops/trend-strategy-panel";
 import { TrendSettingsPanel } from "@/components/ops/trend-settings-panel";
 import { StrategyHealthPanel } from "@/components/ops/strategy-health-panel";
 import { RiskConfigPanel } from "@/components/ops/risk-config-panel";
+import { TrendResearchPanel } from "@/components/ops/trend-research-panel";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -355,6 +356,7 @@ export default function AdminControlPage() {
           <TrendSettingsPanel />
         </div>
         <StrategyHealthPanel />
+        <TrendResearchPanel />
       </section>
 
       <LiveTradingControlPanel />
