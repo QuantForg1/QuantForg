@@ -43,6 +43,10 @@ const nextConfig: NextConfig = {
     return [
       // /terminal was retired (2026-11-16). Old links land on the Dashboard,
       // which keeps the order ticket and robot status.
+      { source: "/signup", destination: "/register", permanent: true },
+      { source: "/sign-up", destination: "/register", permanent: true },
+      { source: "/sign-in", destination: "/login", permanent: true },
+      { source: "/signin", destination: "/login", permanent: true },
       { source: "/terminal", destination: "/dashboard", permanent: true },
       { source: "/terminal/:path*", destination: "/dashboard", permanent: true },
       { source: "/workspace", destination: "/dashboard", permanent: true },

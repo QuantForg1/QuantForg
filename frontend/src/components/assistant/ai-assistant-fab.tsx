@@ -77,6 +77,10 @@ export function AiAssistantFab({ placement = "app" }: { placement?: "app" | "pub
     } catch {
       /* storage unavailable: keep the bubble */
     }
+    // Phones: the hint covers content, so it folds into the orb after a while.
+    if (!window.matchMedia("(max-width: 639px)").matches) return;
+    const t = window.setTimeout(() => setBubble(false), 12_000);
+    return () => window.clearTimeout(t);
   }, []);
   const hidden = HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const typed = useTypedPhrase(bubble && !hidden);

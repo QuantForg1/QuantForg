@@ -1161,8 +1161,11 @@ export function BrokerConfigWorkspace() {
       selectedServerRow,
     ) === "live";
 
+  // The connect form renders while the session is still unknown (slow or
+  // failed status call); the password must render with it, or the customer
+  // sees a login box with no password box and cannot connect.
   const showPasswordField =
-    showConnectForm && !connectMut.isPending && !saveMut.isPending;
+    (showConnectForm || sessionUnknown) && !connectMut.isPending && !saveMut.isPending;
 
   const onReconnect = () => {
     void (async () => {

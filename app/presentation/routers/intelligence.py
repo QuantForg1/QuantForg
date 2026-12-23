@@ -350,6 +350,43 @@ async def _trend_strategy_context() -> dict[str, Any] | None:
     return out
 
 
+async def _robot_context() -> dict[str, Any] | None:
+    """Robot risk limits + Strategy Health summary for the assistant."""
+
+    def build() -> dict[str, Any]:
+        from datetime import UTC, datetime
+
+        from app.application.services.trend_live_executor import risk_snapshot
+        from app.application.services.trend_trade_store import (
+            closed_rows,
+            get_trend_trade_store,
+        )
+        from app.domain.institutional_trading.trend_following.health import (
+            health_report,
+        )
+
+        risk = risk_snapshot()
+        rep = health_report(closed_rows(get_trend_trade_store()), now=datetime.now(UTC))
+        roll = rep["rolling"]
+        return {
+            "strategy": "trend breakout, 2R target, stop 2 x ATR, XAUUSD only",
+            "risk_per_trade_pct": risk.get("risk_per_trade_pct"),
+            "daily_loss_stop_pct": risk.get("daily_loss_stop_pct"),
+            "loss_streak_pause": risk.get("loss_streak_pause"),
+            "health_status": rep["lifecycle"]["status"],
+            "recent_closed_trades": roll["trades"],
+            "recent_win_pct": roll["win_pct"] if roll["enough_data"] else None,
+            "recent_profit_factor": (
+                roll["profit_factor"] if roll["enough_data"] else None
+            ),
+        }
+
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(build), timeout=6.0)
+    except Exception:
+        return None
+
+
 @router.post("/assistant/stream")
 async def assistant_stream(
     body: AssistantChatBody,
@@ -382,9 +419,11 @@ async def assistant_stream(
         if risk:
             snap["user_risk_settings"] = risk
         _attach_scorecard(snap)
-        trend = await _trend_strategy_context()
+        trend, robot = await asyncio.gather(_trend_strategy_context(), _robot_context())
         if trend:
             snap["quantforg_trend_strategy"] = trend
+        if robot:
+            snap["quantforg_robot"] = robot
         return snap
 
     return StreamingResponse(

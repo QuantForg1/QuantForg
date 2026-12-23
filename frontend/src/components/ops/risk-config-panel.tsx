@@ -50,7 +50,12 @@ export function RiskConfigPanel() {
         {r?.entries_suspended_by_admin ? <Badge tone="warning">Entries suspended</Badge> : null}
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
-        {!r ? <p className="text-[var(--fg-muted)]">Loading…</p> : null}
+        {!r && q.isError ? (
+          <p className="text-[var(--fg-muted)]">
+            Not available right now. It refreshes automatically every 30 seconds.
+          </p>
+        ) : null}
+        {!r && !q.isError ? <p className="text-[var(--fg-muted)]">Loading…</p> : null}
         {rows.map(([label, value, help]) => (
           <div key={label} className="flex items-start justify-between gap-3 border-b border-[var(--border)] pb-1">
             <div>

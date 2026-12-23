@@ -18,7 +18,7 @@ import re
 import time
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from core.logging import get_logger
@@ -297,6 +297,115 @@ def swing_levels(
     }
 
 
+def _utc(t: Any) -> datetime | None:
+    if not isinstance(t, datetime):
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
+def daily_levels(h1_candles: list[Any], now: datetime) -> dict[str, Any]:
+    """Previous-day high/low/close, today's range, Asia range, classic pivots.
+
+    Built only from H1 bars that have CLOSED (UTC days). Returns
+    ``{"available": False}`` when there is not a full previous day.
+    """
+    bars: list[tuple[datetime, float, float, float, float]] = []
+    for c in h1_candles:
+        t = _utc(getattr(c, "open_time", None))
+        o, h = _f(getattr(c, "open", None)), _f(getattr(c, "high", None))
+        lo, cl = _f(getattr(c, "low", None)), _f(getattr(c, "close", None))
+        if t is None or None in (o, h, lo, cl):
+            continue
+        if t + timedelta(hours=1) > now:
+            continue  # bar not closed yet
+        bars.append((t, o, h, lo, cl))  # type: ignore[arg-type]
+    if not bars:
+        return {"available": False}
+    today = now.date()
+    days: dict[Any, list[tuple[datetime, float, float, float, float]]] = {}
+    for b in bars:
+        days.setdefault(b[0].date(), []).append(b)
+    prev_days = sorted(d for d in days if d < today and len(days[d]) >= 12)
+    if not prev_days:
+        return {"available": False}
+    pd_ = days[prev_days[-1]]
+    ph, pl, pc = max(b[2] for b in pd_), min(b[3] for b in pd_), pd_[-1][4]
+    p = (ph + pl + pc) / 3
+    out: dict[str, Any] = {
+        "available": True,
+        "previous_day": {
+            "date": str(prev_days[-1]),
+            "high": round(ph, 2),
+            "low": round(pl, 2),
+            "close": round(pc, 2),
+        },
+        "pivots_classic": {
+            "P": round(p, 2),
+            "R1": round(2 * p - pl, 2),
+            "S1": round(2 * p - ph, 2),
+            "R2": round(p + (ph - pl), 2),
+            "S2": round(p - (ph - pl), 2),
+        },
+    }
+    td = days.get(today, [])
+    if td:
+        out["today_so_far"] = {
+            "open": round(td[0][1], 2),
+            "high": round(max(b[2] for b in td), 2),
+            "low": round(min(b[3] for b in td), 2),
+            "closed_h1_bars": len(td),
+        }
+        asia = [b for b in td if b[0].hour < 7]
+        if asia:
+            out["asia_range_00_07_utc"] = {
+                "high": round(max(b[2] for b in asia), 2),
+                "low": round(min(b[3] for b in asia), 2),
+                "complete": now.hour >= 7,
+            }
+    return out
+
+
+def sizing_guide(
+    timeframes: list[dict[str, Any]],
+    risk_settings: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Dollar risk of one 0.01 lot for typical stops, and the equity needed.
+
+    XAUUSD: 0.01 lot = 1 oz, so a $1 move = $1 per 0.01 lot (broker contract
+    sizes can differ; the robot reads the real one from MT5).
+    """
+    out: dict[str, Any] = {
+        "contract_note": "0.01 lot = 1 oz: a $1 gold move = $1 per 0.01 lot",
+        "stops": [],
+    }
+    pct = None
+    if risk_settings and risk_settings.get("planned_risk_pct") not in (None, "None"):
+        try:
+            pct = float(str(risk_settings["planned_risk_pct"]))
+        except ValueError:
+            pct = None
+    for t in timeframes:
+        a = t.get("atr14") if isinstance(t, dict) else None
+        if not t.get("available") or not isinstance(a, int | float) or a <= 0:
+            continue
+        for mult in (1.5, 2.0):
+            dist = round(float(a) * mult, 2)
+            row: dict[str, Any] = {
+                "basis": f"{mult} x ATR14 {t.get('timeframe')}",
+                "stop_distance_usd": dist,
+                "risk_per_0_01_lot_usd": dist,
+                "min_equity_for_0_01_lot_at_1pct": round(dist / 0.01, 0),
+            }
+            if pct:
+                row[f"min_equity_for_0_01_lot_at_{pct:g}pct"] = round(
+                    dist / (pct / 100.0), 0
+                )
+            out["stops"].append(row)
+    if pct:
+        out["user_risk_pct_per_trade"] = pct
+    return out
+
+
 def volatility_regime(candles: list[Any]) -> dict[str, Any]:
     rows = _rows(candles)
     if len(rows) < 40:
@@ -442,6 +551,8 @@ async def build_market_snapshot(
         snap["key_levels_h4"] = swing_levels(h4_candles, price)
     if h1_candles:
         snap["volatility_h1"] = volatility_regime(h1_candles)
+        snap["daily_levels"] = daily_levels(h1_candles, now)
+    snap["position_sizing"] = sizing_guide(snap["timeframes"], risk_settings)
     try:
         from app.application.services.gold_drivers_service import (
             drivers_enabled,
@@ -791,6 +902,22 @@ INSTRUCTIONS = "\n".join(
         "  weaker dollar support gold; a crowded long (rank >= 85) raises",
         "  pullback risk. Quote report dates; COT is weekly (Tuesday data,",
         "  published Friday). Never present a driver as a guarantee.",
+        "",
+        "DAILY LEVELS AND SIZING",
+        "- LIVE_DATA.daily_levels has the previous UTC day's high/low/close,",
+        "  today's open and range, the Asia range (00:00-07:00 UTC) and",
+        "  classic pivots. Traders watch these: mention the nearest ones when",
+        "  discussing levels, and label pivots as reference levels, not",
+        "  signals.",
+        "- LIVE_DATA.position_sizing gives the dollar risk of one 0.01 lot for",
+        "  ATR-based stops and the equity needed for that lot at a given risk %.",
+        "  For 'how many lots' questions: lots = (equity x risk%) / (stop in $",
+        "  x 100). Show the arithmetic. If one 0.01 lot already exceeds the",
+        "  user's risk, say so plainly and suggest a smaller risk-free option:",
+        "  wait for a tighter stop or trade less often, never a bigger risk.",
+        "- LIVE_DATA.quantforg_robot (when present) has the robot's risk limits",
+        "  and its Strategy Health status. Explain them in plain words if",
+        "  asked; never present past results as a promise.",
         "",
         "GOLD ONLY",
         "- QuantForg trades and analyses XAUUSD (gold) only. If a screenshot",

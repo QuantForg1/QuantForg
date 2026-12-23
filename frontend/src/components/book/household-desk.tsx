@@ -100,7 +100,7 @@ export function HouseholdDesk() {
 
   let overviewNote: string | null = null;
   if (householdQ.isLoading) overviewNote = "Loading household…";
-  else if (householdQ.isError) overviewNote = "Household unavailable — registry or session error.";
+  else if (householdQ.isError) overviewNote = "Your accounts could not be loaded right now. Please try again in a moment.";
   else if (!accounts.length) overviewNote = "No registered broker accounts.";
   else {
     const excluded = str(totals.accounts_excluded);

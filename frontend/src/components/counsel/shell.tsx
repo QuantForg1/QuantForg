@@ -285,7 +285,7 @@ export function CounselShell() {
         ) : dashQ.isError && quantQ.isError ? (
           <div className="flex h-full items-center justify-center p-4">
             <DeskError
-              message="Counsel APIs unavailable — stance remains WAIT. No fabricated decisions."
+              message="Analysis is not available right now. Until it is, the stance stays WAIT."
               onRetry={refreshAll}
             />
           </div>

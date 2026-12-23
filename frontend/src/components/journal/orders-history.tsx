@@ -623,7 +623,7 @@ export function OrdersHistoryDesk() {
         ) : historyQ.isError ? (
           <div className="p-4">
             <DeskError
-              message="Live order history unavailable from the MT5 gateway."
+              message="Your order history could not be loaded from your broker right now. Please try again shortly."
               onRetry={() => void historyQ.refetch()}
             />
           </div>

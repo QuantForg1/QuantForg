@@ -339,6 +339,34 @@ export default function AdminControlPage() {
         </Card>
       </div>
 
+      <section aria-labelledby="robot-heading" className="space-y-4">
+        <div>
+          <h2 id="robot-heading" className="text-lg font-semibold text-[var(--fg)]">
+            QuantForg Robot
+          </h2>
+          <p className="text-xs text-[var(--fg-muted)]">
+            The live trend strategy: what it is doing, the limits it obeys, its health and its
+            settings. Live execution is switched on only in Live trading control below.
+          </p>
+        </div>
+        <TrendStrategyPanel />
+        <div className="grid gap-4 xl:grid-cols-2">
+          <RiskConfigPanel />
+          <TrendSettingsPanel />
+        </div>
+        <StrategyHealthPanel />
+      </section>
+
+      <LiveTradingControlPanel />
+
+      <details className="group rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+        <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-[var(--fg)]">
+          Advanced: platform risk policy, experimental policy and audit
+          <span className="ml-2 text-xs font-normal text-[var(--fg-muted)] group-open:hidden">
+            (show)
+          </span>
+        </summary>
+        <div className="space-y-4 p-4 pt-0">
       <Card>
         <CardHeader><CardTitle>Risk and strategy</CardTitle></CardHeader>
         <CardContent className="space-y-3">
@@ -454,13 +482,9 @@ export default function AdminControlPage() {
           </ul>
         </CardContent>
       </Card>
+        </div>
+      </details>
 
-      <TrendStrategyPanel />
-      <RiskConfigPanel />
-      <StrategyHealthPanel />
-      <TrendSettingsPanel />
-
-      <LiveTradingControlPanel />
     </div>
   );
 }
