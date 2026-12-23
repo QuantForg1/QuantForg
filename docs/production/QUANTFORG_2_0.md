@@ -288,3 +288,20 @@ clock -> new entries blocked; closes are always allowed.
   signals, fills at real bid/ask tick by tick). Smoke-tested only on
   synthetic ticks rebuilt from M1 bars (54 trades, PF 1.25); that is a
   pipeline check, not a tick result. Real-tick results need the export.
+
+## Robot additions (2026-12-23)
+- Spread-aware entries (`QF_TREND_SPREAD_AWARE`, on): wait while spread > 2x
+  the median of our last 50 entries (needs 20+ samples).
+- Adaptive segments (`QF_TREND_ADAPTIVE_SEGMENTS`, on): skip a session or H1
+  trend strength whose live results are clearly negative (30+ trades and the
+  whole 95% interval of mean R below zero). Backtests do not decide this.
+- News tag per trade (`news_window`: NEAR_NEWS / CLEAR / UNKNOWN) and a
+  "by news" segment in Strategy Health.
+- Monthly walk-forward report (`trend_research_reports`): breakout 10-40 x
+  stop 1.5-2.5 ATR chosen on the past, scored on the next quarter vs the live
+  N20 / 2xATR. Report only. First check on the 2-year H1 file: KEEP (live
+  settings +6.9R and +5.9R on the two test quarters vs +0.8R and -4.2R for
+  the past-best choice).
+- Billing: production checkout was already open (`/billing/provider`
+  checkout_open=true) but the home and pricing pages showed a hard-coded
+  "checkout closed" note; they now read the live status.

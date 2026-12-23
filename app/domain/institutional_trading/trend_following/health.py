@@ -276,6 +276,7 @@ def health_report(
             lambda r: session_of(r["opened_at"].hour) if r.get("opened_at") else "?"
         ),
         "by_regime": by(lambda r: r.get("regime") or "UNKNOWN"),
+        "by_news": by(lambda r: r.get("news_window") or "UNKNOWN"),
         "execution": {
             "avg_spread_at_entry": (
                 round(sum(spreads) / len(spreads), 3) if spreads else None

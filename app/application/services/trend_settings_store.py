@@ -133,6 +133,23 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "label": "Strategy Health pause before probation (days, default 5)",
         "check": _num(1, 20),
     },
+    "QF_TREND_SPREAD_AWARE": {
+        "help": (
+            "Wait while the spread is more than twice the median our last "
+            "entries paid (needs 20 trades). Default on."
+        ),
+        "label": "Spread-aware entries",
+        "check": _onoff,
+    },
+    "QF_TREND_ADAPTIVE_SEGMENTS": {
+        "help": (
+            "Skip a session or H1 trend strength whose own live results are "
+            "clearly negative (30+ trades, whole 95% interval below zero). "
+            "Default on."
+        ),
+        "label": "Adaptive sessions and regimes",
+        "check": _onoff,
+    },
     "QF_TREND_REDUCE_AFTER_LOSSES": {
         "help": (
             "After this many losses in a row, risk per trade is halved until a win. "

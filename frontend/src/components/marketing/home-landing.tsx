@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CheckoutStatusNote } from "@/components/billing/checkout-status-note";
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
@@ -713,7 +714,7 @@ export function HomeLanding() {
                 Create your account, connect and verify your MT5 broker for free. The robot
                 starts trading only on an active subscription.
               </p>
-              <p>{BILLING_PROVIDER.note}</p>
+              <CheckoutStatusNote />
               {ANNUAL_BILLING_SUPPORTED ? null : (
                 <p>Monthly price shown. Annual billing is not offered.</p>
               )}

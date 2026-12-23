@@ -27,6 +27,7 @@ type HealthV2 = {
   by_timeframe: Record<string, Seg>;
   by_session: Record<string, Seg>;
   by_regime: Record<string, Seg>;
+  by_news?: Record<string, Seg>;
   execution: {
     avg_spread_at_entry: number | null;
     avg_slippage_usd_per_oz: number | null;
@@ -171,6 +172,7 @@ export function StrategyHealthPanel() {
             <SegTable title="By timeframe" rows={h.by_timeframe} />
             <SegTable title="By session (UTC)" rows={h.by_session} />
             <SegTable title="By market regime" rows={h.by_regime} />
+            <SegTable title="Near high-impact news vs clear" rows={h.by_news ?? {}} />
             <p className="text-xs text-[var(--fg-muted)]">
               Groups in grey have fewer than 20 trades: shown, but never used for automatic decisions.
             </p>

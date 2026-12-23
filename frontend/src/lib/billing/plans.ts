@@ -35,7 +35,7 @@ export type PlanComparisonRow = {
 /** Customer-facing payment method — never display processor brand in UI. */
 export const PAYMENT_METHOD_LABEL = "Crypto Payment";
 
-/** Honest defaults for customer UI until `/billing/provider` responds. */
+/** Defaults until `/billing/provider` responds; the live status always wins. */
 export const BILLING_PROVIDER = {
   configured: false,
   checkoutOpen: false,
@@ -44,7 +44,7 @@ export const BILLING_PROVIDER = {
   mode: null,
   recurringSupported: false,
   note:
-    "Crypto checkout is currently closed while provider approval and production verification are pending. Paid access activates only after a verified completed payment; a browser redirect never grants access.",
+    "Checking payment availability… Paid access activates only after a verified completed payment; a browser redirect never grants access.",
 } as const;
 
 /** Free trial and free plan are discontinued: the robot runs on a paid plan. */

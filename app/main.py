@@ -727,6 +727,17 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                     task=trend_task.get_name(),
                     legacy_orchestrator=False,
                 )
+                # Monthly walk-forward report (research only, changes nothing).
+                try:
+                    from app.application.services.trend_research_job import (
+                        research_loop,
+                    )
+
+                    _app.state.trend_research_task = asyncio.create_task(
+                        research_loop(), name="trend-research"
+                    )
+                except Exception:
+                    logger.exception("trend_research_start_failed")
                 # Private operator alerts (Telegram, send-only) watch broker
                 # truth: trade opened/closed, gateway offline, daily stop,
                 # daily summary. Light enough to run even when other

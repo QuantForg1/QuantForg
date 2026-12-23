@@ -97,6 +97,28 @@ def update_trend_strategy_settings(
     return {"settings": store.describe()}
 
 
+@router.get("/trend-strategy/research")
+def trend_strategy_research(_user: OperatorUser) -> dict[str, Any]:
+    """Latest monthly walk-forward report (research only)."""
+    from app.application.services.trend_research_job import latest_report
+
+    return {"report": latest_report()}
+
+
+@router.post("/trend-strategy/research/run")
+def run_trend_strategy_research(_user: OperatorUser) -> dict[str, Any]:
+    """Run the walk-forward check now (report only; changes no setting)."""
+    from app.application.services.trend_research_job import run_walk_forward
+
+    try:
+        return {"report": run_walk_forward()}
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Market data for the research run is not available right now.",
+        ) from exc
+
+
 @router.get("/trend-strategy")
 def trend_strategy_report(_user: OperatorUser) -> dict[str, Any]:
     """QuantForg 2.0 trend strategy: health, last cycle and recent trades."""

@@ -50,6 +50,8 @@ const REASONS: Record<string, string> = {
   HIGH_IMPACT_NEWS: "High-impact news window — no new entries",
   STRATEGY_SUSPENDED_BY_ADMIN: "Suspended by the owner in Robot settings — no new entries",
   EQUITY_PEAK_UNAVAILABLE: "Equity peak unknown (database) — no new entries until it is readable",
+  SPREAD_ABOVE_NORMAL: "Spread is more than twice its normal level — waiting",
+  SEGMENT_UNDERPERFORMING: "This session or trend strength is losing in live results — skipped",
   STRATEGY_HEALTH_PAUSE: "Suspended by Strategy Health — probation after the cooling-off period",
   MIN_LOT_ABOVE_RISK_BUDGET_FLOOR_OFF: "Minimum lot above the reduced budget — skipped",
   MIN_LOT_ABOVE_RISK_BUDGET: "Minimum lot would risk more than the budget — skipped",

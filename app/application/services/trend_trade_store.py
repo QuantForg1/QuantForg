@@ -47,7 +47,8 @@ ALTER TABLE public.trend_live_trades
     ADD COLUMN IF NOT EXISTS regime TEXT,
     ADD COLUMN IF NOT EXISTS spread_at_entry NUMERIC,
     ADD COLUMN IF NOT EXISTS fill_price NUMERIC,
-    ADD COLUMN IF NOT EXISTS slippage NUMERIC
+    ADD COLUMN IF NOT EXISTS slippage NUMERIC,
+    ADD COLUMN IF NOT EXISTS news_window TEXT
 """
 
 _LOCKDOWN = """
@@ -93,6 +94,7 @@ class TrendTrade:
     spread_at_entry: Decimal | None = None
     fill_price: Decimal | None = None
     slippage: Decimal | None = None
+    news_window: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -134,6 +136,7 @@ def _row_to_trade(row: dict[str, Any]) -> TrendTrade:
         spread_at_entry=_d(row.get("spread_at_entry")),
         fill_price=_d(row.get("fill_price")),
         slippage=_d(row.get("slippage")),
+        news_window=row.get("news_window"),
     )
 
 
@@ -175,8 +178,9 @@ class TrendTradeStore:
             rows = fetch(
                 "INSERT INTO public.trend_live_trades (signal_key, timeframe, side, "
                 "signal_bar_time, request_id, status, volume, entry, stop_loss, "
-                "take_profit, planned_risk_usd, regime, spread_at_entry) VALUES ($1,$2,"
-                "$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (signal_key) "
+                "take_profit, planned_risk_usd, regime, spread_at_entry, news_window) "
+                "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) "
+                "ON CONFLICT (signal_key) "
                 "DO NOTHING RETURNING signal_key",
                 trade.signal_key,
                 trade.timeframe,
@@ -191,6 +195,7 @@ class TrendTradeStore:
                 trade.planned_risk_usd,
                 trade.regime,
                 trade.spread_at_entry,
+                trade.news_window,
             )
             return bool(rows)
         with self._lock:
@@ -348,6 +353,7 @@ def closed_rows(store: TrendTradeStore, limit: int = 500) -> list[dict[str, Any]
             "regime": t.regime,
             "spread_at_entry": t.spread_at_entry,
             "slippage": t.slippage,
+            "news_window": t.news_window,
         }
         for t in rows[-limit:]
     ]
