@@ -114,9 +114,10 @@ const DESKS: {
 const PROMPTS = [
   "Where is gold heading today?",
   "Key support and resistance now",
-  "Is now a good time to trade?",
-  "Review my risk settings",
+  "Yesterday's high, low and today's pivots",
+  "How many lots for $1,000 at 1% risk?",
   "What news could move gold?",
+  "How is the QuantForg robot doing?",
 ];
 
 const DESK_NOTE: Record<DeskId, string> = {

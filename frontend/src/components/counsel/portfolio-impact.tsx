@@ -82,7 +82,7 @@ export const PortfolioImpact = memo(function PortfolioImpact({
     >
       <header className="mb-2 shrink-0">
         <h2 className="qf-label text-[var(--fg)]">Portfolio Impact</h2>
-        <p className="qf-caption text-[var(--fg-subtle)]">Live book · never invents exposure</p>
+        <p className="qf-caption text-[var(--fg-subtle)]">Live figures from your broker</p>
       </header>
       {!hasBook ? (
         <CounselEmpty

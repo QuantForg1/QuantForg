@@ -245,7 +245,7 @@ export function InstitutionalAnalyticsDesk() {
         <DeskSkeleton rows={8} />
       ) : historyQ.isError ? (
         <DeskError
-          message="Live deal history unavailable from the MT5 gateway."
+          message="Your trade history could not be loaded from your broker right now. Please try again shortly."
           onRetry={() => void historyQ.refetch()}
         />
       ) : (

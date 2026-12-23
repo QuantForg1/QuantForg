@@ -244,7 +244,7 @@ export function BookShell() {
           <BookEmpty
             className="min-h-[220px] rounded-[var(--radius-os)] border border-[var(--border)] bg-[var(--surface)]"
             title="No live book"
-            description="Attach MT5 in Broker to load equity, risk, and positions. Book never invents balances. Household registry above still shows connected accounts with honest status."
+            description="Connect your MT5 account on the Broker page to see your equity, risk and open positions here. Figures always come straight from your broker."
             action={
               <Button size="sm" variant="secondary" asChild>
                 <Link href="/broker">Open Broker</Link>

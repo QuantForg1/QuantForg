@@ -118,7 +118,12 @@ export function StrategyHealthPanel() {
         {h ? <Badge tone={tone(h.lifecycle.status)}>{h.lifecycle.status}</Badge> : null}
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
-        {!h ? <p className="text-[var(--fg-muted)]">Loading…</p> : null}
+        {!h && q.isError ? (
+          <p className="text-[var(--fg-muted)]">
+            Not available right now. It refreshes automatically every 30 seconds.
+          </p>
+        ) : null}
+        {!h && !q.isError ? <p className="text-[var(--fg-muted)]">Loading…</p> : null}
         {h ? (
           <>
             <div>

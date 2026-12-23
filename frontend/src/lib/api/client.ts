@@ -1,4 +1,5 @@
 import { env, getRuntimeApiBaseUrl } from "@/lib/env";
+import { friendlyHttpMessage, isBareHttpText } from "@/lib/friendly-error";
 import {
   clearSession,
   getAccessToken,
@@ -136,11 +137,14 @@ async function parseError(res: Response, requestId: string) {
     /* ignore */
   }
   const err = (payload.error as Record<string, unknown> | undefined) || payload;
-  const message =
+  const detail =
+    typeof payload.detail === "string" && !isBareHttpText(payload.detail) ? payload.detail : "";
+  const raw =
     (typeof err.message === "string" && err.message) ||
     (typeof payload.message === "string" && payload.message) ||
-    res.statusText ||
-    "Request failed";
+    detail ||
+    "";
+  const message = raw && !isBareHttpText(raw) ? raw : friendlyHttpMessage(res.status);
   const code = typeof err.code === "string" ? err.code : undefined;
   const serverRequestId =
     (typeof payload.request_id === "string" && payload.request_id) ||

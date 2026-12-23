@@ -62,7 +62,7 @@ export const LearningMemory = memo(function LearningMemory({
       {rows.length === 0 ? (
         <CounselEmpty
           title="Nothing learned yet"
-          description="Record TRADE_IDEA outcomes and session analysis to build memory — never fabricated."
+          description="Record trade-idea outcomes and session notes to build your memory."
         />
       ) : (
         <dl className="min-h-0 flex-1 space-y-1.5 overflow-y-auto text-[11px]">

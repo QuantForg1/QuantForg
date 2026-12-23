@@ -85,11 +85,11 @@ export function Mt5BrokerDashboard() {
           <h2 className="text-sm font-medium tracking-wide text-[var(--fg)]">
             MT5 Broker Dashboard
           </h2>
-          <Badge tone="warning">Session offline</Badge>
+          <Badge tone="warning">Not connected</Badge>
         </div>
         <p className="text-sm text-[var(--fg-muted)]">
-          Attach the live MT5 session to populate balance, equity, positions, and
-          trade statistics. QuantForg never invents account figures.
+          Connect your MT5 account to see your balance, equity, positions and
+          trade statistics. All figures come straight from your broker.
         </p>
       </section>
     );
