@@ -75,6 +75,16 @@ def _live_rules() -> dict[str, Any] | None:
         return None
 
 
+def _verified_url() -> str | None:
+    try:
+        from app.application.services.trend_settings_store import trend_setting
+
+        url = (trend_setting("QF_VERIFIED_TRACK_URL") or "").strip()
+        return url or None
+    except Exception:
+        return None
+
+
 def build_public_performance() -> dict[str, Any]:
     rows = fetch_closed_rows(since=None)
     if rows is None:
@@ -115,6 +125,7 @@ def build_public_performance() -> dict[str, Any]:
             }
             for r in recent
         ],
+        "verified_url": _verified_url(),
         "disclosure": (
             "All closed XAUUSD trades are included, wins and losses. "
             "Past results do not guarantee future results."

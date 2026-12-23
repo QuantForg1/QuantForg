@@ -11,7 +11,9 @@ import { downloadText, exportPrintablePdf, toCsv } from "@/lib/operator/export";
 import { computeTradeRr, formatDuration, inferTradeSession } from "@/lib/orders/history";
 import { formatNumber } from "@/lib/utils";
 import { executionApi, signalCenterApi } from "@/lib/api/endpoints";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/api/client";
+import { AssistantMarkdown } from "@/components/trading/assistant-message";
 import { asList, asRecord, str } from "@/lib/desk";
 
 /**
@@ -33,6 +35,13 @@ export function TradingJournalWorkspace() {
     refetchInterval: 40_000,
     retry: false,
   });
+  const reasonsQ = useQuery({
+    queryKey: ["trade-explanations"],
+    queryFn: () =>
+      apiFetch<{ by_ticket: Record<string, string> }>("/intelligence/trade-explanations"),
+    staleTime: 60_000,
+    retry: false,
+  });
   const signalsQ = useQuery({
     queryKey: ["signals-center", "trading-journal"],
     queryFn: () => signalCenterApi.list({}),
@@ -44,6 +53,24 @@ export function TradingJournalWorkspace() {
     () => trades.filter((t) => t.status === "closed"),
     [trades],
   );
+
+  const coach = useMutation({
+    mutationFn: () =>
+      apiFetch<{ review: string; trades_reviewed: number }>("/intelligence/journal-coach", {
+        method: "POST",
+        body: {
+          trades: closed.slice(-150).map((t) => ({
+            time: t.time.toISOString(),
+            side: t.side,
+            entry: t.entry,
+            exit: t.exit,
+            pnl: t.netPl,
+            session: inferTradeSession(t.time),
+            hold_minutes: t.durationMs != null ? Math.round(t.durationMs / 60000) : null,
+          })),
+        },
+      }),
+  });
 
   const symbols = useMemo(
     () => [...new Set(closed.map((t) => t.symbol))].sort(),
@@ -171,8 +198,30 @@ export function TradingJournalWorkspace() {
             <FileText className="mr-1 h-3.5 w-3.5" />
             PDF
           </Button>
+          <Button
+            size="sm"
+            onClick={() => coach.mutate()}
+            disabled={closed.length < 5 || coach.isPending}
+            title={closed.length < 5 ? "Needs at least 5 closed trades" : undefined}
+          >
+            {coach.isPending ? "Reviewing…" : "Review my trades with AI"}
+          </Button>
         </div>
       </div>
+
+      {coach.data ? (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+          <p className="mb-2 text-xs text-[var(--fg-muted)]">
+            QuantForg AI coach · {coach.data.trades_reviewed} trades reviewed
+          </p>
+          <AssistantMarkdown text={coach.data.review} />
+        </div>
+      ) : null}
+      {coach.isError ? (
+        <p className="text-xs text-[var(--danger)]">
+          {coach.error instanceof Error ? coach.error.message : "The review is not available right now."}
+        </p>
+      ) : null}
 
       {!rows.length ? (
         <DeskEmpty
@@ -269,12 +318,11 @@ export function TradingJournalWorkspace() {
                   signalBySymbol.get(active.symbol)?.confidence_score,
                 "—",
               )}
-              aiReason={str(
-                signalBySymbol.get(active.symbol)?.reason ||
-                  signalBySymbol.get(active.symbol)?.ai_reason ||
-                  signalBySymbol.get(active.symbol)?.thesis,
-                "—",
-              )}
+              aiReason={
+                reasonsQ.data?.by_ticket[String(active.ticket)] ||
+                reasonsQ.data?.by_ticket[String(active.entryDeal)] ||
+                "Manual trade or not placed by the QuantForg robot."
+              }
               timeline={active.timeline}
               journalHint={str(
                 asList(

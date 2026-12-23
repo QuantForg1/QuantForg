@@ -66,6 +66,17 @@ def _num(lo: float, hi: float) -> Callable[[str], bool]:
     return check
 
 
+def _verified_url(v: str) -> bool:
+    from urllib.parse import urlparse
+
+    u = urlparse(v.strip())
+    host = (u.hostname or "").lower()
+    allowed = ("myfxbook.com", "fxblue.com", "mql5.com", "fxbook.com")
+    return u.scheme == "https" and any(
+        host == h or host.endswith("." + h) for h in allowed
+    )
+
+
 def _onoff(v: str) -> bool:
     return v.strip().lower() in {"on", "off", "true", "false", "1", "0"}
 
@@ -148,6 +159,39 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "Default on."
         ),
         "label": "Adaptive sessions and regimes",
+        "check": _onoff,
+    },
+    "QF_CUSTOMER_TRADE_ALERTS": {
+        "help": (
+            "On = customers who linked Telegram and have an active plan get a "
+            "message when the robot opens or closes a trade. Default off."
+        ),
+        "label": "Customer Telegram trade alerts",
+        "check": _onoff,
+    },
+    "QF_WEEKLY_EMAIL": {
+        "help": (
+            "On = every Monday, customers with an active plan get a short email "
+            "with the robot's week and a link to their dashboard. Default off."
+        ),
+        "label": "Weekly customer email",
+        "check": _onoff,
+    },
+    "QF_VERIFIED_TRACK_URL": {
+        "help": (
+            "https link to the account's independent verification page "
+            "(Myfxbook, FXBlue or MQL5 Signals). Shown on the Track record page."
+        ),
+        "label": "Independent verification link",
+        "check": _verified_url,
+    },
+    "QF_MORNING_BRIEF_TELEGRAM": {
+        "help": (
+            "On = the daily QuantForg AI morning brief (06:30 UTC, weekdays) is "
+            "also sent to customers who linked Telegram. It always appears on "
+            "the dashboard. Default off."
+        ),
+        "label": "Send the morning brief on Telegram",
         "check": _onoff,
     },
     "QF_TREND_REDUCE_AFTER_LOSSES": {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { RiskSimulator } from "@/components/billing/risk-simulator";
 import { CheckoutStatusNote } from "@/components/billing/checkout-status-note";
 import { PlanPrice } from "@/components/billing/plan-price";
 import Link from "next/link";
@@ -149,6 +150,10 @@ export default function PricingPage() {
               </div>
             </div>
           </div>
+        </section>
+
+        <section className="mx-auto max-w-3xl px-4 pt-4 sm:px-6" aria-label="Risk simulator">
+          <RiskSimulator />
         </section>
 
         <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6" aria-labelledby="compare-heading">

@@ -520,6 +520,8 @@ class TelegramDispatcher:
                 message = update.get("message")
                 if not isinstance(message, dict):
                     continue
+                if _handle_customer_start(message):
+                    continue
                 if not self._chat_matches(message.get("chat")):
                     continue
                 sender = message.get("from")
@@ -559,6 +561,38 @@ class TelegramDispatcher:
             )
         except Exception:
             logger.exception("telegram_inbound_poll_failed")
+
+
+def _handle_customer_start(message: dict[str, Any]) -> bool:
+    """Private ``/start <code>`` links a customer's Telegram. Never raises."""
+    try:
+        chat = message.get("chat")
+        text = str(message.get("text") or "").strip()
+        if not isinstance(chat, dict) or chat.get("type") != "private":
+            return False
+        if not text.startswith("/start"):
+            return False
+        from app.application.services import customer_telegram as ct
+
+        parts = text.split(maxsplit=1)
+        code = parts[1] if len(parts) > 1 else ""
+        chat_id = int(chat.get("id") or 0)
+        if code and chat_id and ct.link_from_start(code, chat_id):
+            ct.send_message(
+                chat_id,
+                "Telegram is linked to your QuantForg account. You will get the "
+                "robot's trade alerts here. Turn them off any time in Settings.",
+            )
+        elif chat_id:
+            ct.send_message(
+                chat_id,
+                "This link has expired. Open QuantForg > Settings > Notifications "
+                "and press 'Connect Telegram' again.",
+            )
+        return True
+    except Exception:
+        logger.warning("customer_telegram_start_failed")
+        return True
 
 
 def _telegram_result_list(response: object) -> list[dict[str, Any]]:

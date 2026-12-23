@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { RegisterServiceWorker } from "@/components/pwa/register-sw";
 import type { ReactNode } from "react";
 import localFont from "next/font/local";
 import "./globals.css";
@@ -129,6 +130,7 @@ export default function RootLayout({
         </a>
         <CookieConsent />
         <ReferralCapture />
+        <RegisterServiceWorker />
         {children}
       </body>
     </html>

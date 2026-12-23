@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from datetime import UTC, datetime
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -518,3 +520,132 @@ async def intelligence_strategies(user: CurrentUser) -> dict[str, Any]:
         if isinstance(r, dict)
     ]
     return {"strategies": strategies, "count": len(strategies)}
+
+
+# -- AI extras: morning brief, trade reasons, journal coach, price alerts ---
+
+
+@router.get("/morning-brief")
+async def morning_brief(user: CurrentUser) -> dict[str, Any]:
+    from app.application.services import morning_brief as mb
+
+    del user
+    return {"brief": await asyncio.to_thread(mb.latest)}
+
+
+@router.post("/morning-brief/generate")
+async def morning_brief_generate(user: CurrentUser) -> dict[str, Any]:
+    """Owner: (re)generate today's brief now."""
+    from app.application.services import morning_brief as mb
+
+    if str(getattr(user, "role", "")).lower() not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Owner only.")
+    try:
+        return {"brief": await mb.generate()}
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503, detail="The brief could not be generated right now."
+        ) from exc
+
+
+@router.get("/trade-explanations")
+async def trade_explanations(user: CurrentUser) -> dict[str, Any]:
+    """Why the robot took each of its recent trades (from the journal)."""
+    from app.application.services.trade_explainer import explanations
+    from app.application.services.trend_trade_store import get_trend_trade_store
+
+    del user
+    trades = await asyncio.to_thread(get_trend_trade_store().recent, 200)
+    return {"by_ticket": explanations(list(trades))}
+
+
+class CoachTrade(BaseModel):
+    time: str
+    side: str
+    entry: float | None = None
+    exit: float | None = None
+    pnl: float | None = None
+    session: str | None = None
+    hold_minutes: float | None = None
+
+
+class CoachBody(BaseModel):
+    trades: list[CoachTrade]
+
+
+@router.post("/journal-coach")
+async def journal_coach(body: CoachBody, user: CurrentUser) -> dict[str, Any]:
+    """QuantForg AI reviews the user's closed trades and names the patterns."""
+    from app.application.services import market_assistant as ma
+    from core.config.settings import get_settings
+
+    trades = body.trades[-150:]
+    if len(trades) < 5:
+        raise HTTPException(
+            status_code=400, detail="At least 5 closed trades are needed for a review."
+        )
+    try:
+        await _ensure_assistant_access(user)
+        ma.check_rate_limit(str(user.id))
+    except ma.AssistantError as exc:
+        raise _assistant_http_error(exc) from exc
+    rows = [t.model_dump() for t in trades]
+    message = (
+        "Act as my trading coach. Review these closed gold trades (JSON, oldest "
+        "first). Find what repeats: best and worst sessions, holding times, "
+        "losses bigger than wins, streaks, overtrading, revenge trades after a "
+        "loss. Give '### What works', '### What costs you money' and '### Three "
+        "rules for next week' with numbers from the data only. Trades: "
+        + json.dumps(rows, separators=(",", ":"))
+    )
+    try:
+        out = await ma.chat(
+            client=ma.assistant_client(get_settings()),
+            history=[],
+            message=message,
+            images=[],
+            snapshot={"generated_at_utc": datetime.now(UTC).isoformat()},
+        )
+    except ma.AssistantError as exc:
+        raise _assistant_http_error(exc) from exc
+    return {"review": out["answer"], "trades_reviewed": len(rows)}
+
+
+class PriceAlertBody(BaseModel):
+    direction: str
+    level: float
+    note: str | None = None
+
+
+@router.get("/price-alerts")
+async def price_alerts_list(user: CurrentUser) -> dict[str, Any]:
+    from app.application.services import price_alerts as pa
+
+    return {"alerts": await asyncio.to_thread(pa.list_for, str(user.id))}
+
+
+@router.post("/price-alerts")
+async def price_alerts_create(
+    body: PriceAlertBody, user: CurrentUser
+) -> dict[str, Any]:
+    from app.application.services import price_alerts as pa
+
+    try:
+        alert = await asyncio.to_thread(
+            pa.create,
+            str(user.id),
+            direction=body.direction,
+            level=body.level,
+            note=body.note,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"alert": alert}
+
+
+@router.delete("/price-alerts/{alert_id}")
+async def price_alerts_delete(alert_id: str, user: CurrentUser) -> dict[str, Any]:
+    from app.application.services import price_alerts as pa
+
+    await asyncio.to_thread(pa.delete, str(user.id), alert_id)
+    return {"ok": True}

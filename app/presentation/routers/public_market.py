@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -141,3 +142,17 @@ def public_robot_health() -> dict[str, Any]:
 
 
 _HEALTH_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+@router.get("/risk-simulator")
+async def public_risk_simulator(
+    equity: float = Query(1000.0, ge=100.0, le=1_000_000.0),
+    risk_pct: float = Query(1.0, ge=0.1, le=5.0),
+    daily_stop_pct: float = Query(3.0, ge=1.0, le=20.0),
+) -> dict[str, Any]:
+    """What a risk % means for an account of this size (historical simulation)."""
+    from app.application.services.risk_simulator import run
+
+    return await asyncio.to_thread(
+        run, round(equity, 0), round(risk_pct, 2), round(daily_stop_pct, 1)
+    )

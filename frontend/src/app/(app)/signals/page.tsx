@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { DeskSkeleton } from "@/components/desk/primitives";
 import { SignalsLockedView } from "@/components/billing/feature-locked";
 import { SignalsWorkspace } from "@/components/trading/signals-workspace";
+import { PriceAlertsCard } from "@/components/ai/price-alerts-card";
 import { billingApi } from "@/lib/api/endpoints";
 import { asRecord } from "@/lib/desk";
 import { signalsAccess } from "@/lib/billing/feature-access";
@@ -32,5 +33,10 @@ export default function SignalsPage() {
   }
   if (access === "locked") return <SignalsLockedView />;
   // "open", or billing unreadable: the API is the final gate (402 → locked).
-  return <SignalsWorkspace />;
+  return (
+    <div className="space-y-5">
+      <SignalsWorkspace />
+      <PriceAlertsCard />
+    </div>
+  );
 }
