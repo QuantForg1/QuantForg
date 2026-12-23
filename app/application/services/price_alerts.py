@@ -108,7 +108,7 @@ def create(
     active = [a for a in list_for(user_id) if not a["triggered_at"]]
     if len(active) >= MAX_ACTIVE_PER_USER:
         raise ValueError(f"at most {MAX_ACTIVE_PER_USER} active alerts")
-    row = {
+    row: dict[str, Any] = {
         "id": uuid4().hex,
         "user_id": user_id,
         "symbol": "XAUUSD",
@@ -132,7 +132,7 @@ def create(
             row["note"],
         )
     else:
-        _MEMORY[row["id"]] = row
+        _MEMORY[str(row["id"])] = row
     return _row(row)
 
 
