@@ -184,3 +184,23 @@ export function activityKindFromDeal(
   );
   return rejected ? "rejected" : "closed";
 }
+
+/**
+ * True for the deal that OPENS a position (MT5 DEAL_ENTRY_IN). The backend
+ * labels it deal_type "entry_in"; raw MT5 rows carry entry = 0. Its profit
+ * is always 0, so counting it as a closed trade doubles the trade count and
+ * halves the win rate.
+ */
+export function isEntryDeal(deal: Record<string, unknown>): boolean {
+  const typ = str(deal.deal_type ?? deal.entry_type, "").trim().toLowerCase();
+  if (typ === "entry_in" || typ === "deal_entry_in" || typ === "in") return true;
+  const entry = deal.entry;
+  if (entry === 0 || entry === "0") return true;
+  if (typeof entry === "string" && /^(in|entry_in|deal_entry_in)$/i.test(entry.trim())) return true;
+  return false;
+}
+
+/** A trading deal that closes (all or part of) a position: one per result. */
+export function isClosedTradeDeal(deal: Record<string, unknown>): boolean {
+  return isTradeDeal(deal) && !isEntryDeal(deal);
+}

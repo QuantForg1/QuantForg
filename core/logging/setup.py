@@ -75,6 +75,14 @@ def configure_logging(settings: Settings) -> None:
     root_logger.addHandler(handler)
     root_logger.setLevel(log_level)
 
+    # Uvicorn writes its lifecycle lines ("Started server process",
+    # "Application startup complete") to stderr, which Railway files as
+    # errors. Send them through the same stdout handler instead.
+    for name in ("uvicorn", "uvicorn.error"):
+        uv = logging.getLogger(name)
+        uv.handlers.clear()
+        uv.propagate = True
+
     # Quiet noisy third-party loggers in production.
     # httpx/httpcore log every outbound request (gateway, Telegram polling,
     # PostgREST) at INFO, which floods Railway logs.

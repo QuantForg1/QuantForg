@@ -31,11 +31,20 @@ from app.presentation.dependencies.execution import get_execution_audit_service
 from core.di.container import get_container
 
 
+class ServiceStartingError(RuntimeError):
+    """A dependency is not wired yet (deferred boot after a deploy).
+
+    Mapped to 503 + Retry-After by the error handler, so a request that lands
+    while the app is still starting gets a clean retry instead of a 500 and a
+    traceback. Subclasses RuntimeError so existing callers are unaffected.
+    """
+
+
 def get_mt5_adapter() -> MT5Adapter:
     adapter = getattr(get_container(), "mt5_adapter", None)
     if adapter is None:
         msg = "MT5 adapter is not available"
-        raise RuntimeError(msg)
+        raise ServiceStartingError(msg)
     return adapter  # type: ignore[no-any-return]
 
 

@@ -2741,6 +2741,10 @@ export function closedTradeStats(
   }
   const pnls: number[] = [];
   for (const deal of deals) {
+    // Results only: skip position-opening deals (profit 0) and balance rows.
+    const kind = String(deal.deal_type ?? "").trim().toLowerCase();
+    if (kind === "entry_in" || kind === "in" || deal.entry === 0 || deal.entry === "0") continue;
+    if (/^(balance|credit|deposit|withdrawal|bonus|correction)$/.test(kind)) continue;
     const pnl = Number(deal.profit);
     if (Number.isFinite(pnl)) pnls.push(pnl);
   }

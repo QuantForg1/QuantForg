@@ -69,7 +69,9 @@ def start_loop_watchdog(
                 logger.warning(
                     "event_loop_blocked",
                     blocked_s=round(lag, 1),
-                    stack=_stack_of(loop_thread_id),
+                    # Not "stack": structlog's console renderer reserves that
+                    # key for a string and crashes on a list.
+                    blocked_at=" <- ".join(reversed(_stack_of(loop_thread_id)[-6:])),
                 )
 
     threading.Thread(target=_run, name="qf-loop-watchdog", daemon=True).start()

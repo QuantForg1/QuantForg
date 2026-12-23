@@ -196,6 +196,29 @@ def register_exception_handlers(app: FastAPI) -> None:
             ),
         )
 
+    from app.presentation.dependencies.mt5 import ServiceStartingError
+
+    @app.exception_handler(ServiceStartingError)
+    async def service_starting_handler(
+        request: Request, exc: ServiceStartingError
+    ) -> JSONResponse:
+        logger.warning(
+            "service_starting_response",
+            method=request.method,
+            path=request.url.path,
+            reason=str(exc)[:160],
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            headers={"Retry-After": "5"},
+            content=_error_body(
+                code="service_starting",
+                message="QuantForg is starting up. Please try again in a few seconds.",
+                details=None,
+                request_id=_request_id_from(request),
+            ),
+        )
+
     @app.exception_handler(GatewayUnavailableError)
     async def gateway_unavailable_handler(
         request: Request, exc: GatewayUnavailableError
