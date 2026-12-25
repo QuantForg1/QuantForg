@@ -49,6 +49,9 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   experimental: {
+    // Vercel build containers were killed for running out of memory (webpack).
+    webpackMemoryOptimizations: true,
+    cpus: 2,
     optimizePackageImports: [
       "lucide-react",
       "@tanstack/react-query",
