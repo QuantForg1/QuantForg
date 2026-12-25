@@ -522,6 +522,8 @@ class TelegramDispatcher:
                     continue
                 if _handle_customer_start(message):
                     continue
+                if _handle_customer_chat(message):
+                    continue
                 if not self._chat_matches(message.get("chat")):
                     continue
                 sender = message.get("from")
@@ -593,6 +595,18 @@ def _handle_customer_start(message: dict[str, Any]) -> bool:
     except Exception:
         logger.warning("customer_telegram_start_failed")
         return True
+
+
+def _handle_customer_chat(message: dict[str, Any]) -> bool:
+    """Private chats with customers go to QuantForg AI. Never raises."""
+    try:
+        from app.application.services.telegram_coach import handle_private_message
+
+        return handle_private_message(message)
+    except Exception:
+        logger.warning("customer_telegram_chat_failed")
+        chat = message.get("chat")
+        return isinstance(chat, dict) and chat.get("type") == "private"
 
 
 def _telegram_result_list(response: object) -> list[dict[str, Any]]:
