@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, File, Request, UploadFile, status
+from fastapi import APIRouter, File, Request, Response, UploadFile, status
 
 from app.application.dto.platform import ProfileDTO, UpdateProfileCommand
 from app.domain.enums.platform import ProfileRiskLevel, TradingExperience
@@ -144,12 +145,24 @@ async def upload_avatar(
         raise ValidationError("PNG content does not match type", code="invalid_avatar")
     if content_type == "image/jpeg" and not (content.startswith(b"\xff\xd8\xff")):
         raise ValidationError("JPEG content does not match type", code="invalid_avatar")
+    if content_type == "image/webp" and not (
+        content[:4] == b"RIFF" and content[8:12] == b"WEBP"
+    ):
+        raise ValidationError("WEBP content does not match type", code="invalid_avatar")
+    from app.application.services import avatar_store
+
+    if len(content) > avatar_store.MAX_BYTES:
+        raise ValidationError(
+            "Photo is too large. Use a picture under 2 MB.", code="avatar_too_large"
+        )
     ext = allowed_types[content_type]
     auth_folder = str(user.auth_user_id or user.id)
     object_path = f"{auth_folder}/{uuid4()}.{ext}"
-    # Metadata persistence; binary upload to Supabase Storage is handled by
-    # the storage adapter when configured (service role / user JWT).
-    public_url = f"supabase://avatars/{object_path}"
+    # The photo itself is kept in Postgres and served by GET /profile/avatar.
+    version = await asyncio.to_thread(
+        avatar_store.save, str(user.id), content, content_type
+    )
+    public_url = avatar_store.public_path(str(user.id), version)
     dto = await platform.set_avatar.execute(
         user_id=user.id,
         object_path=object_path,
@@ -158,3 +171,30 @@ async def upload_avatar(
         size_bytes=len(content),
     )
     return AvatarUploadResponse(avatar_url=dto.avatar_url, object_path=object_path)
+
+
+@router.get("/avatar/{user_id}", include_in_schema=False)
+async def get_avatar(user_id: UUID) -> Response:
+    """Public profile photo. URLs carry ?v=<version>, so caching is safe."""
+    from app.application.services import avatar_store
+
+    row = await asyncio.to_thread(avatar_store.load, str(user_id))
+    if row is None:
+        return Response(status_code=404, headers={"Cache-Control": "no-store"})
+    return Response(
+        content=bytes(row["content"]),
+        media_type=str(row["content_type"]),
+        headers={
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'",
+        },
+    )
+
+
+@router.delete("/avatar", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_avatar(user: CurrentUser) -> Response:
+    from app.application.services import avatar_store
+
+    await asyncio.to_thread(avatar_store.remove, str(user.id))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
