@@ -33,6 +33,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ["/tools/prop-firm", 0.8, "monthly"],
     ["/tools/sessions", 0.8, "daily"],
     ["/tools/economic-calendar", 0.85, "daily"],
+    ["/tools/trading-plan", 0.7, "monthly"],
+    ["/tools/broker-check", 0.8, "monthly"],
     ["/courses", 0.8, "weekly"],
     ["/gold-signals", 0.8, "daily"],
     ["/register", 0.7, "monthly"],

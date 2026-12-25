@@ -72,6 +72,22 @@ export const TOOLS: ToolEntry[] = [
       "Free economic calendar: this week's scheduled releases such as NFP, CPI and FOMC, shown in your local time, with high-impact events marked.",
     keywords: ["economic calendar", "forex news calendar", "NFP date", "gold news today"],
   },
+  {
+    slug: "trading-plan",
+    title: "Trading plan and pre-trade checklist",
+    short: "Write your rules once; check every trade against them.",
+    description:
+      "Free trading plan builder and pre-trade checklist. Set your risk limit, trade limit, daily stop and news buffer, and see before each trade whether it fits your plan.",
+    keywords: ["trading plan template", "pre-trade checklist", "forex trading rules"],
+  },
+  {
+    slug: "broker-check",
+    title: "Check a broker or signal seller",
+    short: "Official regulator registers and the red flags of a scam.",
+    description:
+      "Free broker and signal seller check: links to official regulator registers (CMA Rwanda, CMA Kenya, FSCA, FCA, CySEC, ASIC) and a red-flag checklist to spot forex scams before you send money.",
+    keywords: ["is my forex broker regulated", "forex scam check", "CMA Kenya forex brokers list", "forex broker Rwanda"],
+  },
 ];
 
 export function tool(slug: string): ToolEntry {
