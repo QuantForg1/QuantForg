@@ -60,6 +60,7 @@ ALTER TABLE public.connect_accounts ADD COLUMN IF NOT EXISTS sync_status TEXT;
 ALTER TABLE public.connect_accounts ADD COLUMN IF NOT EXISTS sync_error TEXT;
 ALTER TABLE public.connect_accounts ADD COLUMN IF NOT EXISTS
     history_synced_until TIMESTAMPTZ;
+ALTER TABLE public.connect_accounts ADD COLUMN IF NOT EXISTS secret_enc TEXT;
 ALTER TABLE public.connect_accounts ENABLE ROW LEVEL SECURITY;
 CREATE TABLE IF NOT EXISTS public.journal_trades (
     id TEXT PRIMARY KEY,
@@ -248,6 +249,7 @@ def create_account(
     provider_region: str | None = None,
     login: str | None = None,
     server: str | None = None,
+    secret_enc: str | None = None,
 ) -> dict[str, Any]:
     """Returns the account and, for EA links, the key (shown once)."""
     label = " ".join((label or "").split())[:60] or "My MT5 account"
@@ -263,8 +265,8 @@ def create_account(
         _exec(
             "INSERT INTO public.connect_accounts "
             "(id, user_id, label, source, key_hash, created_at, provider_ref, "
-            "provider_region, login, server, sync_status) "
-            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+            "provider_region, login, server, sync_status, secret_enc) "
+            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
             account_id,
             user_id,
             label,
@@ -276,6 +278,7 @@ def create_account(
             login,
             server,
             "connecting" if source == "direct" else None,
+            secret_enc,
         )
     else:
         _ACCOUNTS[account_id] = {
@@ -291,6 +294,7 @@ def create_account(
             "login": login,
             "server": server,
             "sync_status": "connecting" if source == "direct" else None,
+            "secret_enc": secret_enc,
         }
     acc = get_account(user_id, account_id)
     assert acc is not None
@@ -896,3 +900,32 @@ def set_sync_state(
         a.update(sync_status=status, sync_error=error)
         if history_until is not None:
             a["history_synced_until"] = history_until
+
+
+def reader_due(
+    limit: int = 20, *, now: datetime | None = None, every_s: int = 60
+) -> list[dict[str, Any]]:
+    """Direct accounts read by QuantForg's own MT5 reader, oldest sync first."""
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(seconds=every_s)
+    if _db():
+        return _fetch(
+            "SELECT * FROM public.connect_accounts WHERE source = 'direct' "
+            "AND provider_region = 'self' AND secret_enc IS NOT NULL "
+            "AND (sync_status IS NULL OR sync_status <> 'auth_failed') "
+            "AND (last_sync_at IS NULL OR last_sync_at < $1) "
+            "ORDER BY last_sync_at NULLS FIRST LIMIT $2",
+            cutoff,
+            limit,
+        )
+    rows = [
+        dict(a)
+        for a in _ACCOUNTS.values()
+        if a.get("source") == "direct"
+        and a.get("provider_region") == "self"
+        and a.get("secret_enc")
+        and a.get("sync_status") != "auth_failed"
+        and (a.get("last_sync_at") is None or a["last_sync_at"] < cutoff)
+    ]
+    rows.sort(key=lambda a: a.get("last_sync_at") or datetime.min.replace(tzinfo=UTC))
+    return rows[:limit]

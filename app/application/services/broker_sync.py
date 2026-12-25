@@ -1,12 +1,17 @@
 """Direct MT5 connection: broker, server, login and password.
 
-A cloud MT5 provider (MetaApi) runs the terminal and gives us the account
-state, open positions and the full deal history. QuantForg never stores the
-password: it is sent once to the provider, which keeps it encrypted, and we
-keep only the provider's account id. With the investor password the link is
-read-only by the broker's own rules. QuantForg never sends orders here.
+Two providers, chosen by Railway variables:
 
-Enabled when the owner sets METAAPI_TOKEN (Railway variable).
+* "self" (free, QF_READER_TOKEN): QuantForg's own MT5 terminal on a Windows
+  machine (services/mt5_reader_agent) logs into each account in turn with
+  the investor password and reports account state, positions and deals.
+  The password is stored encrypted (AES-256-GCM with the app secret) and
+  sent to the reader only inside a short-lived sealed envelope.
+* "metaapi" (paid per account, METAAPI_TOKEN): a cloud MT5 provider runs
+  the terminal; QuantForg keeps only the provider's account id.
+
+With the investor password the link is read-only by the broker's own rules.
+QuantForg never sends orders through either provider.
 """
 
 from __future__ import annotations
@@ -29,6 +34,8 @@ CLIENT = "https://mt-client-api-v1.{region}.agiliumtrade.ai"
 DEFAULT_REGION = "new-york"
 HISTORY_DAYS = 365
 MAX_DIRECT_PER_USER = 3
+MAX_DIRECT_SELF = 10
+SEAL_TTL_S = 300
 SYNC_EVERY_S = 60.0
 _CONCURRENCY = 5
 _LAST_LINK: dict[str, list[float]] = {}
@@ -47,8 +54,34 @@ def token() -> str:
     return os.environ.get("METAAPI_TOKEN", "").strip()
 
 
+def reader_token() -> str:
+    return os.environ.get("QF_READER_TOKEN", "").strip()
+
+
+def provider() -> str | None:
+    """'self' (free reader) wins when configured, else 'metaapi', else None."""
+    if len(reader_token()) >= 24:
+        return "self"
+    if token():
+        return "metaapi"
+    return None
+
+
+def reader_online(now: datetime | None = None) -> bool:
+    """The reader polls every few seconds; quiet for 3 minutes = offline."""
+    at = READER_SEEN.get("at")
+    if not at:
+        return False
+    when = datetime.fromisoformat(str(at))
+    return (now or datetime.now(UTC)) - when < timedelta(minutes=3)
+
+
 def available() -> bool:
-    return bool(token())
+    """Shown to customers only when it can actually read their account."""
+    p = provider()
+    if p == "self":
+        return reader_online()
+    return p == "metaapi"
 
 
 def _headers() -> dict[str, str]:
@@ -377,9 +410,10 @@ async def link(
     if not 4 <= len(password) <= 64:
         raise BrokerSyncError("password", "Enter the account password.")
     existing = await asyncio.to_thread(qc.list_accounts, user_id)
-    if sum(1 for a in existing if a["source"] == "direct") >= MAX_DIRECT_PER_USER:
+    limit = MAX_DIRECT_SELF if provider() == "self" else MAX_DIRECT_PER_USER
+    if sum(1 for a in existing if a["source"] == "direct") >= limit:
         raise BrokerSyncError(
-            "limit", f"You can connect up to {MAX_DIRECT_PER_USER} accounts this way."
+            "limit", f"You can connect up to {limit} accounts this way."
         )
     if any(
         a["source"] == "direct"
@@ -390,6 +424,21 @@ async def link(
         raise BrokerSyncError("duplicate", "This account is already connected.")
     if not _rate_ok(user_id):
         raise BrokerSyncError("busy", "Too many attempts. Try again in an hour.", 429)
+    if provider() == "self" and client is None:
+        created = await asyncio.to_thread(
+            qc.create_account,
+            user_id,
+            label or f"MT5 {login}",
+            "direct",
+            provider_region="self",
+            login=login,
+            server=server,
+            secret_enc=encrypt_secret(password),
+        )
+        logger.info(
+            "broker_sync_linked", user_id=user_id, server=server, provider="self"
+        )
+        return dict(created["account"])
     api = client or MetaApiClient()
     ref = await api.create_account(
         name=f"qf-{user_id[:8]}-{login}", login=login, password=password, server=server
@@ -529,3 +578,212 @@ async def sync_loop() -> None:
         except Exception:
             logger.exception("broker_sync_loop_failed")
         await asyncio.sleep(SYNC_EVERY_S)
+
+
+# ------------------------------------------------------ free self reader
+
+
+def _app_secret() -> str:
+    from core.config.settings import get_settings
+
+    raw = get_settings().secret_key.get_secret_value()
+    return f"{raw}|qf-connect-reader-v1"
+
+
+def encrypt_secret(password: str) -> str:
+    from core.security.credential_encryption import encrypt_aes256_gcm
+
+    return encrypt_aes256_gcm(password, secret_key=_app_secret())
+
+
+def decrypt_secret(token_: str) -> str:
+    from core.security.credential_encryption import decrypt_aes256_gcm
+
+    return decrypt_aes256_gcm(token_, secret_key=_app_secret())
+
+
+def _reader_fernet() -> Any:
+    import base64
+    import hashlib
+
+    from cryptography.fernet import Fernet
+
+    digest = hashlib.sha256(f"qf-reader-seal-v1|{reader_token()}".encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(digest))
+
+
+READER_SEEN: dict[str, Any] = {"at": None, "jobs": 0, "reports": 0}
+
+
+def reader_authorized(header_value: str | None) -> bool:
+    import hmac
+
+    tok = reader_token()
+    return bool(tok) and len(tok) >= 24 and hmac.compare_digest(tok, header_value or "")
+
+
+def reader_jobs(
+    limit: int = 20, *, now: datetime | None = None
+) -> list[dict[str, Any]]:
+    """Accounts the reader should read now, each with a sealed password."""
+    import json
+
+    from app.application.services import qf_connect as qc
+
+    now = now or datetime.now(UTC)
+    f = _reader_fernet()
+    out: list[dict[str, Any]] = []
+    for a in qc.reader_due(max(1, min(limit, 50)), now=now):
+        try:
+            secret = decrypt_secret(str(a["secret_enc"]))
+        except Exception:
+            qc.set_sync_state(a["id"], "error", "Please connect this account again.")
+            continue
+        since_raw = a.get("history_synced_until")
+        since = (
+            (
+                since_raw
+                if isinstance(since_raw, datetime)
+                else datetime.fromisoformat(str(since_raw))
+            )
+            - timedelta(days=2)
+            if since_raw
+            else now - timedelta(days=HISTORY_DAYS)
+        )
+        sealed = f.encrypt(
+            json.dumps({"account_id": a["id"], "password": secret}).encode()
+        ).decode()
+        out.append(
+            {
+                "account_id": a["id"],
+                "login": a.get("login"),
+                "server": a.get("server"),
+                "history_from": since.isoformat(),
+                "sealed": sealed,
+            }
+        )
+    return out
+
+
+def unseal_for_reader(sealed: str, reader_tok: str) -> dict[str, Any]:
+    """Used by the reader agent (and tests) to open a sealed job."""
+    import base64
+    import hashlib
+    import json
+
+    from cryptography.fernet import Fernet
+
+    digest = hashlib.sha256(f"qf-reader-seal-v1|{reader_tok}".encode()).digest()
+    data: dict[str, Any] = json.loads(
+        Fernet(base64.urlsafe_b64encode(digest)).decrypt(
+            sealed.encode(), ttl=SEAL_TTL_S
+        )
+    )
+    return data
+
+
+_MT5_DEAL_TYPE = {0: "DEAL_TYPE_BUY", 1: "DEAL_TYPE_SELL"}
+_MT5_ENTRY = {
+    0: "DEAL_ENTRY_IN",
+    1: "DEAL_ENTRY_OUT",
+    2: "DEAL_ENTRY_INOUT",
+    3: "DEAL_ENTRY_OUT_BY",
+}
+_MT5_MODE = {0: "demo", 1: "contest", 2: "real"}
+
+
+def _ts(v: Any) -> str:
+    try:
+        return datetime.fromtimestamp(float(v), tz=UTC).isoformat()
+    except (TypeError, ValueError, OSError):
+        return str(v)
+
+
+def normalize_mt5_deal(d: dict[str, Any]) -> dict[str, Any]:
+    """MetaTrader5 Python TradeDeal fields -> the provider-neutral shape."""
+    t = d.get("time_msc")
+    when = _ts(float(t) / 1000) if t else _ts(d.get("time"))
+    return {
+        "id": str(d.get("ticket")),
+        "type": _MT5_DEAL_TYPE.get(int(d.get("type", -1)), f"OTHER_{d.get('type')}"),
+        "entryType": _MT5_ENTRY.get(int(d.get("entry", -1)), ""),
+        "positionId": str(d.get("position_id") or ""),
+        "symbol": d.get("symbol"),
+        "volume": d.get("volume"),
+        "price": d.get("price"),
+        "profit": d.get("profit"),
+        "commission": _f(d.get("commission")) + _f(d.get("fee")),
+        "swap": d.get("swap"),
+        "time": when,
+        "stopLoss": d.get("sl") if d.get("sl") is not None else None,
+    }
+
+
+def apply_reader_report(report: dict[str, Any], *, now: datetime | None = None) -> str:
+    """Store what the reader read for one account. Returns the sync status."""
+    from app.application.services import qf_connect as qc
+
+    now = now or datetime.now(UTC)
+    acc = qc._raw_account(str(report.get("account_id") or ""))
+    if acc is None or acc.get("provider_region") != "self":
+        raise LookupError("unknown account")
+    if not report.get("ok"):
+        code = str(report.get("error") or "")
+        if code == "auth":
+            qc.set_sync_state(
+                acc["id"],
+                "auth_failed",
+                "The broker rejected this login, password or server. Remove the "
+                "account and connect it again with the correct investor password.",
+            )
+            return "auth_failed"
+        qc.set_sync_state(
+            acc["id"],
+            "broker_offline" if code == "offline" else "error",
+            "The broker server did not answer. QuantForg will keep trying.",
+        )
+        return "error"
+    info = report.get("account") or {}
+    positions = report.get("positions") or []
+    deals = [
+        normalize_mt5_deal(d)
+        for d in (report.get("deals") or [])
+        if isinstance(d, dict)
+    ]
+    trades = deals_to_trades(deals)
+    user_id = str(acc["user_id"])
+    for i in range(0, len(trades), qc.MAX_TRADES_PER_SYNC):
+        qc.upsert_trades(user_id, acc["id"], trades[i : i + qc.MAX_TRADES_PER_SYNC])
+    balance = _f(info.get("balance"))
+    payload = {
+        "account": {
+            "login": info.get("login"),
+            "server": info.get("server"),
+            "company": info.get("company"),
+            "currency": info.get("currency"),
+            "trade_mode": _MT5_MODE.get(int(info.get("trade_mode", -1))),
+            "balance": info.get("balance"),
+            "equity": info.get("equity"),
+            "margin": info.get("margin"),
+            "profit": info.get("profit"),
+            "day_start_balance": _day_start_balance(user_id, acc["id"], balance, now),
+        },
+        "positions": [
+            {
+                "ticket": p.get("ticket"),
+                "symbol": p.get("symbol"),
+                "side": "buy" if int(p.get("type", 0)) == 0 else "sell",
+                "volume": p.get("volume"),
+                "open_price": p.get("price_open"),
+                "sl": p.get("sl"),
+                "tp": p.get("tp"),
+                "profit": p.get("profit"),
+                "open_time": _ts(p.get("time")),
+            }
+            for p in positions
+            if isinstance(p, dict)
+        ],
+    }
+    qc.apply_sync(acc, payload, now=now)
+    qc.set_sync_state(acc["id"], "ok", None, history_until=now)
+    return "ok"
