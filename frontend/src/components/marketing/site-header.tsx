@@ -8,7 +8,7 @@ import { useAuthOptional } from "@/providers/auth-provider";
 
 const LINKS = [
   { href: "/", label: "Home" },
-  { href: "/courses", label: "Courses" },
+  { href: "/courses", label: "Academy" },
   { href: "/gold-signals", label: "Signals" },
   { href: "/live", label: "Live Market" },
   { href: "/gold-trading-robot", label: "Gold Robot" },

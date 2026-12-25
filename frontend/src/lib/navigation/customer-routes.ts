@@ -44,6 +44,8 @@ export const CUSTOMER_ROUTES: readonly string[] = [
   "/account-intelligence",
   "/referrals",
   "/community",
+  "/my-journal",
+  "/prop-companion",
 ];
 
 export function isCustomerRoute(pathname: string): boolean {

@@ -180,6 +180,8 @@ const TRADER_COMMAND_EXTRA = new Set([
   "/account-intelligence",
   "/referrals",
   "/community",
+  "/my-journal",
+  "/prop-companion",
 ]);
 
 export function isTraderFacingHref(href: string): boolean {
@@ -212,9 +214,18 @@ export const OPERATOR_RAIL_ORDER = TRADER_DESK_ORDER;
  * They exist and are allowed (CUSTOMER_ROUTES) but used to be reachable only
  * through search.
  */
-export const TRADER_MORE_ORDER = ["/referrals", "/community"] as const;
+export const TRADER_MORE_ORDER = [
+  "/my-journal",
+  "/prop-companion",
+  "/courses",
+  "/referrals",
+  "/community",
+] as const;
 
 const MORE_LABELS: Record<string, { label: string; hint: string }> = {
+  "/my-journal": { label: "My journal", hint: "Your own MT5 trades · AI coach" },
+  "/prop-companion": { label: "Prop firm companion", hint: "Live loss limits · alerts" },
+  "/courses": { label: "Academy", hint: "Lessons, quizzes, certificates" },
   "/referrals": { label: "Invite friends", hint: "Share your link · get a free month" },
   "/community": { label: "Feed", hint: "Posts and discussion with members" },
   "/trust": { label: "Verified performance", hint: "Broker-verified results" },
@@ -1622,6 +1633,24 @@ export const appNav: NavGroup[] = [
         label: "Account intelligence",
         icon: HeartPulse,
         hint: "Read-only · missing checks stay unknown",
+      },
+      {
+        href: "/my-journal",
+        label: "My journal",
+        icon: NotebookPen,
+        hint: "Your own MT5 trades · stats · AI coach",
+      },
+      {
+        href: "/prop-companion",
+        label: "Prop firm companion",
+        icon: ShieldCheck,
+        hint: "Live daily and maximum loss · alerts",
+      },
+      {
+        href: "/courses",
+        label: "Academy",
+        icon: GraduationCap,
+        hint: "Lessons, quizzes and certificates",
       },
       {
         href: "/referrals",
