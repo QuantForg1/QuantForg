@@ -31,8 +31,14 @@ class Entitlement:
 
 
 def check_trading_entitlement(
-    *, user_id: UUID, fetch: Any | None = None
+    *, user_id: UUID, fetch: Any | None = None, environment: str | None = None
 ) -> Entitlement:
+    """Paid licence (or operator role) gates the robot.
+
+    ``environment`` is the account type verified from MT5 (``demo``/``live``).
+    Only when it is ``demo`` does an active 30-day demo trial also allow
+    trading; callers that do not know the account never get the trial.
+    """
     if fetch is None:
         from app.infrastructure.persistence.direct_postgres import (
             direct_postgres_available,
@@ -82,4 +88,9 @@ def check_trading_entitlement(
         return Entitlement(False, "ACCESS_REMOVED_BY_ADMIN", "admin")
     if row.get("licensed"):
         return Entitlement(True, "license_active", "license")
+    if str(environment or "").strip().lower() in {"demo", "contest"}:
+        from app.application.services.demo_trial import demo_trial_active
+
+        if demo_trial_active(str(user_id)):
+            return Entitlement(True, "demo_trial", "trial")
     return Entitlement(False, "SUBSCRIPTION_INACTIVE", "none")

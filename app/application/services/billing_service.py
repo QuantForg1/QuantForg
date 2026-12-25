@@ -2012,6 +2012,15 @@ class BillingService:
         await apply_referral_rewards(
             session, user_id=user_id, order_id=str(order["id"]), now=now
         )
+        from app.application.services.affiliates import record_affiliate_commission
+
+        await record_affiliate_commission(
+            session,
+            user_id=user_id,
+            order_id=str(order["id"]),
+            amount_usd=order.get("amount_usd") if hasattr(order, "get") else None,
+            now=now,
+        )
         return "activated"
 
 

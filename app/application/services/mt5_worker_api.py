@@ -631,7 +631,10 @@ class Mt5WorkerApiFacade:
                 check_trading_entitlement,
             )
 
-            if not check_trading_entitlement(user_id=worker.user_id).allowed:
+            env = _verified_or_stored_environment(account_id, payload)
+            if not check_trading_entitlement(
+                user_id=worker.user_id, environment=env or None
+            ).allowed:
                 bcv.mark_idle(account_id)
                 try:
                     self.revoke(worker_id=worker_id)
@@ -1011,6 +1014,25 @@ class Mt5WorkerApiFacade:
             logger.warning(
                 "mt5_worker_cp_persist_failed worker_id=%s", worker.worker_id
             )
+
+
+def _verified_or_stored_environment(account_id: Any, payload: dict[str, Any]) -> str:
+    """demo/live for the entitlement check: MT5 trade_mode first, else stored."""
+    mode = str(payload.get("trade_mode") or "").strip().lower()
+    if mode in {"demo", "contest"}:
+        return "demo"
+    if mode in {"real", "live"}:
+        return "live"
+    try:
+        from app.infrastructure.persistence.direct_postgres import fetch
+
+        rows = fetch(
+            "SELECT environment FROM public.broker_accounts WHERE id = $1::uuid",
+            str(account_id),
+        )
+        return str(rows[0]["environment"] or "").lower() if rows else ""
+    except Exception:
+        return ""
 
 
 def _with_metadata(worker: WorkerRuntime, metadata: dict[str, Any]) -> WorkerRuntime:

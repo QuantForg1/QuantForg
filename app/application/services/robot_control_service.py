@@ -343,7 +343,10 @@ def apply_action(
     if action in {"resume", "start"}:
         from app.application.services.entitlements import check_trading_entitlement
 
-        ent = check_trading_entitlement(user_id=user_id)
+        ent = check_trading_entitlement(
+            user_id=user_id,
+            environment=str(account.get("environment") or "").lower() or None,
+        )
         if not ent.allowed:
             raise RobotControlError(
                 "subscription_required",

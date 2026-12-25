@@ -194,6 +194,32 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "label": "Send the morning brief (Telegram + phone)",
         "check": _onoff,
     },
+    "QF_DEMO_TRIAL": {
+        "help": (
+            "On = each customer can start one free 30-day robot trial that works "
+            "only on accounts MT5 reports as demo. Off = no new trials and "
+            "running trials stop. Default on."
+        ),
+        "label": "Free 30-day demo trial",
+        "check": _onoff,
+    },
+    "QF_COMPETITIONS": {
+        "help": (
+            "On = the monthly demo competition is open for entries and its "
+            "leaderboard is public. Default on."
+        ),
+        "label": "Monthly demo competition",
+        "check": _onoff,
+    },
+    "QF_AFFILIATE_RATE_PCT": {
+        "help": (
+            "Commission paid to affiliates on each confirmed payment by a "
+            "customer they referred, in percent (0 = commissions off). "
+            "Payouts are approved and sent by the owner. Default 20."
+        ),
+        "label": "Affiliate commission (%)",
+        "check": _num(0, 50),
+    },
     "QF_TREND_REDUCE_AFTER_LOSSES": {
         "help": (
             "After this many losses in a row, risk per trade is halved until a win. "

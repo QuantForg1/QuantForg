@@ -280,7 +280,12 @@ def status_for_user(user_id: UUID | str, *, fetch: Any | None = None) -> dict[st
     from app.application.services.entitlements import check_trading_entitlement
 
     try:
-        subscribed = bool(check_trading_entitlement(user_id=UUID(str(user_id))).allowed)
+        subscribed = bool(
+            check_trading_entitlement(
+                user_id=UUID(str(user_id)),
+                environment=str(row.get("environment") or "").lower() or None,
+            ).allowed
+        )
     except Exception:
         subscribed = False
     verifier_online: bool | None = None

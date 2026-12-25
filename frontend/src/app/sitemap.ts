@@ -25,6 +25,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ["/track-record", 0.8, "daily"],
     ["/status", 0.4, "daily"],
     ["/tools", 0.9, "weekly"],
+    ["/competition", 0.8, "daily"],
+    ["/affiliates", 0.6, "monthly"],
     ["/tools/lot-size", 0.85, "monthly"],
     ["/tools/pip-value", 0.8, "monthly"],
     ["/tools/margin", 0.8, "monthly"],

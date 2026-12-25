@@ -223,7 +223,8 @@ def authorize_worker_execution(
 
     from app.application.services.entitlements import check_trading_entitlement
 
-    entitlement = check_trading_entitlement(user_id=worker.user_id)
+    # ``env`` is verified from MT5 trade_mode (unknown counts as live).
+    entitlement = check_trading_entitlement(user_id=worker.user_id, environment=env)
     if not entitlement.allowed:
         reasons.append(entitlement.reason)
 
