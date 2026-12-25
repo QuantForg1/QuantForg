@@ -42,7 +42,7 @@ function formatDate(iso?: string | null) {
     : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
-export function ReferralPanel() {
+export function ReferralPanel({ embedded = false }: { embedded?: boolean } = {}) {
   const summary = useQuery({
     queryKey: ["referrals"],
     queryFn: () => apiFetch<ReferralSummary>("/referrals/me"),
@@ -63,11 +63,13 @@ export function ReferralPanel() {
 
   return (
     <div className="qf-desk min-w-0 space-y-5 overflow-x-hidden">
-      <PageHeader
-        eyebrow="Account"
-        title="Invite friends, get a free month"
-        description="Share your link. When a friend you invited makes their first payment, you get 30 extra days on your subscription."
-      />
+      {embedded ? null : (
+        <PageHeader
+          eyebrow="Account"
+          title="Invite friends, get a free month"
+          description="Share your link. When a friend you invited makes their first payment, you get 30 extra days on your subscription."
+        />
+      )}
       <DeskQueryState
         isLoading={summary.isLoading}
         isError={summary.isError && !disabled}

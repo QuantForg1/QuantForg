@@ -158,7 +158,7 @@ function FeedCourses() {
   );
 }
 
-export function CommunityPanel() {
+export function CommunityPanel({ embedded = false }: { embedded?: boolean } = {}) {
   const posts = useQuery({
     queryKey: ["community-posts"],
     queryFn: () => apiFetch<Feed>("/community/posts"),
@@ -180,12 +180,14 @@ export function CommunityPanel() {
 
   return (
     <div className="qf-desk min-w-0 space-y-5 overflow-x-hidden">
-      <PageHeader
-        eyebrow="Account"
-        title="Feed"
-        description="Talk gold trading with other QuantForg members. Be respectful: no spam, no promotions, no promises of profit."
-      />
-      <FeedCourses />
+      {embedded ? null : (
+        <PageHeader
+          eyebrow="Account"
+          title="Feed"
+          description="Talk gold trading with other QuantForg members. Be respectful: no spam, no promotions, no promises of profit."
+        />
+      )}
+      {embedded ? null : <FeedCourses />}
       <DeskQueryState
         isLoading={posts.isLoading}
         isError={posts.isError && !disabled}

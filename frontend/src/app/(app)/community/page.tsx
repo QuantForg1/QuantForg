@@ -1,7 +1,5 @@
-"use client";
-
-import { CommunityPanel } from "@/components/trading/community-panel";
+import { redirect } from "next/navigation";
 
 export default function CommunityPage() {
-  return <CommunityPanel />;
+  redirect("/academy?tab=feed");
 }
