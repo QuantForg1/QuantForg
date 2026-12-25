@@ -92,12 +92,16 @@ def reset_for_tests() -> None:
 
 
 def _r_multiple(t: dict[str, Any]) -> float | None:
-    op, cp, sl = t.get("open_price"), t.get("close_price"), t.get("sl")
+    try:
+        op = float(t.get("open_price") or 0)
+        cp = float(t.get("close_price") or 0)
+        sl = float(t.get("sl") or 0)
+    except (TypeError, ValueError):
+        return None
     if not op or not cp or not sl or op == sl:
         return None
-    sign = 1 if str(t.get("side")).lower() == "buy" else -1
-    risk = abs(op - sl)
-    return round(sign * (cp - op) / risk, 2)
+    sign = 1.0 if str(t.get("side")).lower() == "buy" else -1.0
+    return round(sign * (cp - op) / abs(op - sl), 2)
 
 
 def snapshot(
