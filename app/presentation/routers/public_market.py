@@ -156,3 +156,30 @@ async def public_risk_simulator(
     return await asyncio.to_thread(
         run, round(equity, 0), round(risk_pct, 2), round(daily_stop_pct, 1)
     )
+
+
+@router.get("/fx-rates")
+async def public_fx_rates() -> dict[str, Any]:
+    """Reference exchange rates, USD base (cached 6 hours). Not dealing prices."""
+    from app.application.services.fx_rates import rates
+
+    return await asyncio.to_thread(rates)
+
+
+@router.get("/economic-calendar")
+async def public_economic_calendar(
+    days: int = Query(7, ge=1, le=14),
+    high_only: bool = Query(False),
+) -> dict[str, Any]:
+    """This week's scheduled economic events from the configured calendar feed."""
+    import os
+
+    from app.application.services.news_alerts import upcoming_events
+
+    configured = bool(os.environ.get("ECONOMIC_CALENDAR_FEED_URL", "").strip())
+    events = await asyncio.to_thread(upcoming_events, days=days, high_only=high_only)
+    return {
+        "configured": configured,
+        "events": events,
+        "as_of": datetime.now(UTC).isoformat(),
+    }

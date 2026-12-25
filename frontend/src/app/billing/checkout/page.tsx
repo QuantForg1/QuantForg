@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { PlanPrice } from "@/components/billing/plan-price";
+import { LocalPrice } from "@/components/billing/local-price";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { BrandMark } from "@/components/brand/brand-logo";
@@ -134,7 +135,10 @@ function CheckoutInner() {
       <article className="qf-glass-card space-y-3 p-6">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-lg font-semibold">{plan.name}</h2>
-          <PlanPrice plan={plan} size="sm" suffix="/ mo" className="justify-end" />
+          <div className="text-right">
+            <PlanPrice plan={plan} size="sm" suffix="/ mo" className="justify-end" />
+            <LocalPrice usd={plan.monthlyPriceUsd} suffix="/ mo" />
+          </div>
         </div>
         <p className="text-sm text-[var(--fg-muted)]">{plan.positioning}</p>
         <dl className="space-y-2 text-sm">

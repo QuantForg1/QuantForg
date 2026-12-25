@@ -29,6 +29,9 @@ const COLUMNS = [
   {
     title: "Resources",
     links: [
+      { href: "/tools", label: "Free trading tools" },
+      { href: "/tools/lot-size", label: "Lot size calculator" },
+      { href: "/tools/economic-calendar", label: "Economic calendar" },
       { href: "/strategies", label: "Gold Trading Strategies" },
       { href: "/live", label: "Live Gold Chart" },
       { href: "/contact", label: "Contact Sales" },

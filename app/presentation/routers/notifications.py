@@ -203,3 +203,40 @@ async def push_test(user: CurrentUser) -> dict[str, object]:
         "/notifications",
     )
     return {"sent": sent}
+
+
+# --- High-impact news alerts (phone + Telegram), off until the customer turns them on.
+
+
+@router.get("/news-alerts")
+async def news_alert_prefs(user: CurrentUser) -> dict[str, object]:
+    import asyncio
+
+    from app.application.services.news_alerts import get_prefs
+
+    return await asyncio.to_thread(get_prefs, str(user.id))
+
+
+@router.put("/news-alerts")
+async def update_news_alert_prefs(
+    user: CurrentUser, body: dict[str, object]
+) -> dict[str, object]:
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from app.application.services.news_alerts import set_prefs
+
+    raw_minutes = body.get("minutes_before", 15)
+    raw_cur = body.get("currencies")
+    try:
+        minutes = int(raw_minutes) if isinstance(raw_minutes, (int, float, str)) else 15
+        return await asyncio.to_thread(
+            set_prefs,
+            str(user.id),
+            enabled=bool(body.get("enabled")),
+            minutes_before=minutes,
+            currencies=[str(c) for c in raw_cur] if isinstance(raw_cur, list) else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
