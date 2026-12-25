@@ -57,7 +57,7 @@ export function LotSizeTool() {
     >
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Panel title="Your trade">
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-3 sm:grid-cols-2 sm:gap-4">
             <SelectField label="Instrument" value={symbol} onChange={setSymbol} options={instrumentOptions} />
             <SelectField label="Account currency" value={account} onChange={setAccount} options={accountOptions} />
             <NumField label="Account balance" value={balance} onChange={setBalance} suffix={account} />

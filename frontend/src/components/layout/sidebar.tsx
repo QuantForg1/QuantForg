@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useId, useRef, useState, Fragment, Suspense } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -134,7 +135,14 @@ function NavBody({
   }, []);
 
   return (
-    <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-3 [scrollbar-width:thin]" aria-label="Primary">
+    <nav
+      className={cn(
+        "min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-3 [scrollbar-width:thin]",
+        // Soft fade at the bottom so a long list reads as scrollable, not cut off.
+        touch && "pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent)]",
+      )}
+      aria-label="Primary"
+    >
       <ul className="space-y-1">
         {rail.map((item, index) => {
           const prev = index > 0 ? rail[index - 1] : undefined;
@@ -368,8 +376,9 @@ export function MobileNav() {
       >
         {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
       </Button>
-      {open ? (
-        <div className="fixed inset-0 z-[45] lg:hidden">
+      {open && typeof document !== "undefined"
+        ? createPortal(
+        <div className="fixed inset-0 z-[65] lg:hidden">
           <button
             type="button"
             className="qf-nav-scrim absolute inset-0 bg-black/55"
@@ -392,9 +401,9 @@ export function MobileNav() {
               const end = e.changedTouches[0]?.clientX;
               if (start !== null && end !== undefined && start - end > 60) setOpen(false);
             }}
-            className="qf-nav-surface qf-nav-drawer absolute left-0 top-0 flex max-w-[14.5rem] flex-col overflow-hidden border-r"
+            className="qf-nav-surface qf-nav-drawer absolute left-0 top-0 flex max-w-[16.5rem] flex-col overflow-hidden border-r"
             style={{
-              width: "min(14.5rem, 70vw)",
+              width: "min(16.5rem, 82vw)",
               paddingTop: "env(safe-area-inset-top)",
               height: "calc(100dvh - var(--shell-mobile-tab-height) - env(safe-area-inset-bottom))",
             }}
@@ -416,7 +425,7 @@ export function MobileNav() {
             <Suspense fallback={<div className="flex-1" aria-hidden />}>
               <NavBody touch onNavigate={() => setOpen(false)} />
             </Suspense>
-            <div className="shrink-0 border-t border-transparent p-2">
+            <div className="shrink-0 border-t border-[var(--nav-edge,var(--border))] p-2">
               <Button
                 type="button"
                 variant="ghost"
@@ -431,8 +440,10 @@ export function MobileNav() {
               </Button>
             </div>
           </aside>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

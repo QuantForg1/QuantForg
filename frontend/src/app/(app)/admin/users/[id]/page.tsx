@@ -372,7 +372,7 @@ export default function AdminUserDetailPage() {
       ) : null}
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="w-[min(94vw,460px)]">
+        <DialogContent className="sm:w-[min(94vw,460px)]">
           <form
             className="space-y-3"
             onSubmit={(e) => {

@@ -171,7 +171,7 @@ export function TerminalEquityChart({
       </div>
       {chart(280)}
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>
-        <DialogContent className="max-w-[min(96vw,1200px)]">
+        <DialogContent className="sm:max-w-[min(96vw,1200px)]">
           <DialogTitle className="mb-3 pr-10">Equity curve</DialogTitle>
           {chart(420)}
         </DialogContent>

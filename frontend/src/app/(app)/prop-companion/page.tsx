@@ -168,7 +168,15 @@ function ChallengeCard({ c }: { c: PropChallenge }) {
   );
 }
 
-function NewChallengeDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+function NewChallengeDialog({
+  open,
+  onOpenChange,
+  onLinkAccount,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onLinkAccount: () => void;
+}) {
   const qc = useQueryClient();
   const accounts = useQuery({ queryKey: ["connect", "accounts"], queryFn: connectApi.accounts, enabled: open });
   const presets = useQuery({ queryKey: ["connect", "prop-presets"], queryFn: connectApi.propPresets, enabled: open, staleTime: Infinity });
@@ -222,7 +230,8 @@ function NewChallengeDialog({ open, onOpenChange }: { open: boolean; onOpenChang
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
   });
-  const field = "h-10 w-full rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-sm text-[var(--fg)]";
+  const field =
+    "h-11 w-full min-w-0 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--surface-2)] px-3 text-base text-[var(--fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:text-sm";
   const num = (k: keyof typeof f, label: string, suffix?: string) => (
     <label className="block min-w-0">
       <span className="mb-1 block text-xs font-medium text-[var(--fg-muted)]">{label}</span>
@@ -234,18 +243,42 @@ function NewChallengeDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   );
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="sm:max-w-xl">
         <DialogTitle>Track a prop firm challenge</DialogTitle>
         <DialogDescription>
           Enter your firm&apos;s rules. Presets are starting points: always check your firm&apos;s current terms.
         </DialogDescription>
-        {accounts.isSuccess && eaAccounts.length === 0 ? (
-          <p className="mt-4 rounded-[var(--radius-sm)] border border-[var(--border)] p-3 text-sm text-[var(--fg-muted)]">
-            Live tracking needs an account linked with the QuantForg Connect EA. Close this window and press &quot;Link an
-            account&quot; first.
-          </p>
+        {accounts.isLoading ? (
+          <div className="mt-5 space-y-3" aria-busy="true">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-11 animate-pulse rounded-[var(--radius-sm)] bg-[var(--surface-2)]" />
+            ))}
+          </div>
+        ) : accounts.isError ? (
+          <div className="mt-5 space-y-3 rounded-[var(--radius-os)] border border-[var(--border)] p-4 text-sm text-[var(--fg-muted)]">
+            <p>Your linked accounts could not be loaded.</p>
+            <Button variant="secondary" className="h-11 w-full" onClick={() => void accounts.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : eaAccounts.length === 0 ? (
+          <div className="mt-5 space-y-4 rounded-[var(--radius-os)] border border-[var(--border)] bg-[var(--surface-2)] p-4">
+            <p className="text-sm leading-6 text-[var(--fg-muted)]">
+              Live tracking reads your prop account every minute, so first link it with the free QuantForg Connect app.
+              It only reads the account and never places trades.
+            </p>
+            <Button
+              className="h-11 w-full"
+              onClick={() => {
+                onOpenChange(false);
+                onLinkAccount();
+              }}
+            >
+              Link my prop account
+            </Button>
+          </div>
         ) : (
-          <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-4">
             <label className="col-span-2 block">
               <span className="mb-1 block text-xs font-medium text-[var(--fg-muted)]">Account</span>
               <select value={f.account_id} onChange={(e) => setF((x) => ({ ...x, account_id: e.target.value }))} className={field}>
@@ -276,19 +309,19 @@ function NewChallengeDialog({ open, onOpenChange }: { open: boolean; onOpenChang
             {num("target_pct", "Profit target", "%")}
             {num("daily_loss_pct", "Daily loss limit", "%")}
             {num("max_loss_pct", "Maximum loss", "%")}
-            <label className="block">
+            <label className="col-span-2 block">
               <span className="mb-1 block text-xs font-medium text-[var(--fg-muted)]">Maximum loss type</span>
               <select value={f.drawdown} onChange={(e) => setF((x) => ({ ...x, drawdown: e.target.value }))} className={field}>
                 <option value="static">Static (from the start)</option>
                 <option value="trailing">Trailing (from the highest balance)</option>
               </select>
             </label>
-            {num("min_days", "Minimum trading days")}
-            <label className="col-span-2 block">
-              <span className="mb-1 block text-xs font-medium text-[var(--fg-muted)]">Challenge start date</span>
+            {num("min_days", "Min. trading days")}
+            <label className="block min-w-0">
+              <span className="mb-1 block text-xs font-medium text-[var(--fg-muted)]">Start date</span>
               <input type="date" value={f.start_date} onChange={(e) => setF((x) => ({ ...x, start_date: e.target.value }))} className={field} />
             </label>
-            <Button className="col-span-2 mt-1" onClick={() => save.mutate()} disabled={save.isPending || !f.account_id}>
+            <Button className="col-span-2 mt-2 h-11" onClick={() => save.mutate()} disabled={save.isPending || !f.account_id}>
               {save.isPending ? "Saving…" : "Start tracking"}
             </Button>
           </div>
@@ -321,8 +354,25 @@ export default function PropCompanionPage() {
         }
       />
       <LinkAccountDialog open={linkOpen} onOpenChange={setLinkOpen} />
-      <NewChallengeDialog open={newOpen} onOpenChange={setNewOpen} />
+      <NewChallengeDialog open={newOpen} onOpenChange={setNewOpen} onLinkAccount={() => setLinkOpen(true)} />
 
+      {q.isLoading ? (
+        <div className="space-y-4" aria-busy="true">
+          {[0, 1].map((i) => (
+            <div key={i} className="h-44 animate-pulse rounded-[var(--radius-os)] bg-[var(--surface-2)]" />
+          ))}
+        </div>
+      ) : null}
+      {q.isError ? (
+        <Card>
+          <CardContent className="flex flex-col items-start gap-3 p-5 text-sm text-[var(--fg-muted)] sm:flex-row sm:items-center sm:justify-between">
+            <p>Your challenges could not be loaded right now.</p>
+            <Button variant="secondary" onClick={() => void q.refetch()}>
+              Try again
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
       {q.isSuccess && list.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-4 px-6 py-12 text-center">

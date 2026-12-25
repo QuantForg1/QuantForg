@@ -51,7 +51,7 @@ export function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[min(96vw,440px)]" aria-describedby="confirm-desc">
+      <DialogContent className="sm:w-[min(96vw,440px)]" aria-describedby="confirm-desc">
         <DialogTitle className="pr-10">{title}</DialogTitle>
         <p id="confirm-desc" className="mt-2 text-sm text-[var(--fg-muted)]">
           {description}

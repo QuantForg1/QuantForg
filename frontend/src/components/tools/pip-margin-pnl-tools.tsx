@@ -38,7 +38,7 @@ export function PipValueTool() {
     >
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Position">
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-3 sm:grid-cols-2 sm:gap-4">
             <SelectField label="Instrument" value={symbol} onChange={setSymbol} options={instrumentOptions} />
             <SelectField label="Account currency" value={account} onChange={setAccount} options={accountOptions} />
             <div className="sm:col-span-2">
@@ -88,7 +88,7 @@ export function MarginTool() {
     >
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Trade">
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-3 sm:grid-cols-2 sm:gap-4">
             <SelectField label="Instrument" value={symbol} onChange={setSymbol} options={instrumentOptions} />
             <SelectField label="Account currency" value={account} onChange={setAccount} options={accountOptions} />
             <NumField label="Lot size" value={lots} onChange={setLots} suffix="lots" step="0.01" />
@@ -156,7 +156,7 @@ export function ProfitLossTool() {
     >
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Trade">
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-3 sm:grid-cols-2 sm:gap-4">
             <SelectField label="Instrument" value={symbol} onChange={setSymbol} options={instrumentOptions} />
             <SelectField label="Account currency" value={account} onChange={setAccount} options={accountOptions} />
             <Segmented label="Direction" value={side} onChange={setSide} options={[{ value: "buy", label: "Buy" }, { value: "sell", label: "Sell" }]} />

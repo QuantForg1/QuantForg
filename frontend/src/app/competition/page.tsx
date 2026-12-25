@@ -31,13 +31,19 @@ export default async function CompetitionPage() {
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/competitions" className={pricingBtnPrimary}>
-            Join this month
+            {c && !c.open_for_entries && c.live ? "Get ready for next month" : "Join this month"}
           </Link>
           <Link href="/tools" className={pricingBtnSecondary}>
             Free trading tools
           </Link>
         </div>
 
+        {c && !c.open_for_entries && c.live ? (
+          <p className="mt-6 rounded-[var(--radius-os)] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm text-[var(--fg-muted)]">
+            Entries for {monthLabel(c.month)} are closed. The next competition opens on the 1st: link a demo account now
+            so you are ready.
+          </p>
+        ) : null}
         {c ? (
           <>
             <section className="mt-10" aria-labelledby="board">

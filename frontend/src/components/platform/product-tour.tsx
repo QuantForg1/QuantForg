@@ -81,7 +81,7 @@ export function ProductTour({ forceOpen = false, onClose }: ProductTourProps) {
         if (!next) close(true);
       }}
     >
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogTitle>
           {current.title}
           <span className="ml-2 text-xs font-normal text-[var(--fg-muted)]">

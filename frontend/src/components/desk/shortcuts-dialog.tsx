@@ -18,7 +18,7 @@ export function DeskShortcutsDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogTitle>{title}</DialogTitle>
         <ul className="mt-3 space-y-2">
           {shortcuts.map((row) => (

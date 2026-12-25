@@ -414,15 +414,34 @@ body {
   }
 }
 
+/* Uses transform only for the small lift: positioning comes from the
+   `translate` property (Tailwind v4), and the two add up. */
 @keyframes qf-motion-pop {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.98);
+    transform: translateY(12px) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: none;
   }
+}
+
+/* Dialogs and sheets sit on a solid panel, never the see-through glass. */
+.qf-dialog-overlay {
+  background: rgba(2, 10, 22, 0.62);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.light .qf-dialog-overlay {
+  background: rgba(6, 27, 53, 0.35);
+}
+.qf-dialog-panel {
+  background: #0a2140;
+  color: var(--fg);
+}
+.light .qf-dialog-panel {
+  background: #ffffff;
 }
 
 @keyframes qf-motion-slide-up {
@@ -994,8 +1013,8 @@ body {
     letter-spacing: 0.04em;
   }
 
-  [data-radix-dialog-content],
-  [role="dialog"] {
+  [data-radix-dialog-content]:not(.qf-dialog-panel),
+  [role="dialog"]:not(.qf-dialog-panel):not(.qf-nav-drawer) {
     width: min(100vw - 1.25rem, 1100px);
     max-height: min(92dvh, 920px);
     overflow-y: auto;
