@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -64,6 +64,93 @@ function Meter({
         {used} of {limit}
         {room ? <span className="text-[var(--fg-subtle)]"> · room {room}</span> : null}
       </p>
+    </div>
+  );
+}
+
+/** XAUUSD: 1 lot = 100 oz, so a $1 move is $100 per lot. */
+const GOLD_OZ_PER_LOT = 100;
+
+function TradeCheck({ s, ccy, size }: { s: PropStatus; ccy: string; size: number }) {
+  const [open, setOpen] = useState(false);
+  const [entry, setEntry] = useState("");
+  const [stop, setStop] = useState("");
+  const [lots, setLots] = useState("0.10");
+  const e = Number(entry);
+  const sl = Number(stop);
+  const lot = Number(lots);
+  const distance = Math.abs(e - sl);
+  const ready = e > 0 && sl > 0 && distance > 0 && lot > 0;
+  const loss = ready ? distance * GOLD_OZ_PER_LOT * lot : 0;
+  const room = Math.min(s.daily_room ?? 0, s.max_room ?? 0);
+  const binding = (s.daily_room ?? 0) <= (s.max_room ?? 0) ? "daily loss limit" : "maximum loss limit";
+  const share = room > 0 ? loss / room : Infinity;
+  const safeLot = ready && room > 0 ? Math.floor(((room * 0.5) / (distance * GOLD_OZ_PER_LOT)) * 100) / 100 : 0;
+  const onePct = ready ? Math.floor(((size * 0.01) / (distance * GOLD_OZ_PER_LOT)) * 100) / 100 : 0;
+  const verdict = !ready
+    ? null
+    : share >= 1
+      ? { tone: "var(--danger)", title: "This trade can fail your challenge", body: `If the stop is hit you lose about ${fmtMoney(loss, ccy)}, more than the ${fmtMoney(room, ccy)} left before your ${binding}.` }
+      : share > 0.5
+        ? { tone: "var(--warning)", title: "Risky: one loss uses most of your room", body: `A stop-out costs about ${fmtMoney(loss, ccy)}, ${Math.round(share * 100)}% of the ${fmtMoney(room, ccy)} left before your ${binding}.` }
+        : { tone: "var(--success)", title: "Within your limits", body: `A stop-out costs about ${fmtMoney(loss, ccy)}, ${Math.round(share * 100)}% of the ${fmtMoney(room, ccy)} you have left today.` };
+  const input = "h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm tabular-nums focus:border-[var(--accent)] focus:outline-none";
+  return (
+    <div className="mt-4 rounded-[var(--radius-os)] border border-[var(--border)]">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+      >
+        <span>
+          <span className="block text-sm font-semibold text-[var(--fg)]">Check a trade before you take it</span>
+          <span className="block text-xs text-[var(--fg-muted)]">See if a stop-out would break your rules, and the lot size that keeps you safe.</span>
+        </span>
+        <ChevronDown className={cn("size-4 shrink-0 text-[var(--fg-muted)] transition-transform", open && "rotate-180")} aria-hidden />
+      </button>
+      {open ? (
+        <div className="space-y-4 border-t border-[var(--border)] p-4">
+          <div className="grid grid-cols-3 gap-3">
+            <label className="min-w-0">
+              <span className="mb-1 block text-xs text-[var(--fg-muted)]">Entry (XAUUSD)</span>
+              <input inputMode="decimal" value={entry} onChange={(x) => setEntry(x.target.value)} placeholder="2410.50" className={input} />
+            </label>
+            <label className="min-w-0">
+              <span className="mb-1 block text-xs text-[var(--fg-muted)]">Stop loss</span>
+              <input inputMode="decimal" value={stop} onChange={(x) => setStop(x.target.value)} placeholder="2404.00" className={input} />
+            </label>
+            <label className="min-w-0">
+              <span className="mb-1 block text-xs text-[var(--fg-muted)]">Lots</span>
+              <input inputMode="decimal" value={lots} onChange={(x) => setLots(x.target.value)} className={input} />
+            </label>
+          </div>
+          {verdict ? (
+            <div className="rounded-md border p-3" style={{ borderColor: verdict.tone }}>
+              <p className="text-sm font-semibold" style={{ color: verdict.tone }}>
+                {verdict.title}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--fg-muted)]">{verdict.body}</p>
+              <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                <div>
+                  <dt className="text-[var(--fg-subtle)]">Safer lot (uses half your room)</dt>
+                  <dd className="text-sm font-semibold tabular-nums text-[var(--fg)]">{safeLot > 0 ? safeLot.toFixed(2) : "Don't trade today"}</dd>
+                </div>
+                <div>
+                  <dt className="text-[var(--fg-subtle)]">Lot for 1% of the challenge</dt>
+                  <dd className="text-sm font-semibold tabular-nums text-[var(--fg)]">{onePct > 0 ? onePct.toFixed(2) : "–"}</dd>
+                </div>
+              </dl>
+            </div>
+          ) : (
+            <p className="text-xs text-[var(--fg-muted)]">Enter your entry, stop loss and lot size.</p>
+          )}
+          <p className="text-[11px] text-[var(--fg-subtle)]">
+            Gold only: 1 lot = 100 oz. Spread, slippage and commission can make the real loss bigger. Room already includes open trades.
+            {ccy !== "USD" ? " Your account is not in USD, so treat amounts as approximate." : ""}
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -161,6 +248,9 @@ function ChallengeCard({ c }: { c: PropChallenge }) {
                 </dd>
               </div>
             </dl>
+            {s.state === "active" || s.state === "target_reached_need_days" ? (
+              <TradeCheck s={s} ccy={ccy} size={c.size} />
+            ) : null}
           </>
         )}
       </CardContent>

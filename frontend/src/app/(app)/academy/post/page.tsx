@@ -1,7 +1,8 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Eye, Globe, Lock, Send, ShieldCheck, Sparkles } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, CandlestickChart, Eye, Globe, Lock, Send, ShieldCheck, Sparkles, X } from "lucide-react";
+import { TradeCard, type SharedTrade } from "@/components/community/trade-card";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -46,6 +47,14 @@ export default function CreatePostPage() {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
   const [restored, setRestored] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [trade, setTrade] = useState<SharedTrade | null>(null);
+  const myTrades = useQuery({
+    queryKey: ["community", "my-trades"],
+    queryFn: () => apiFetch<{ trades: SharedTrade[] }>("/community/my-trades"),
+    enabled: picking,
+    staleTime: 60_000,
+  });
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -86,7 +95,7 @@ export default function CreatePostPage() {
     try {
       const r = await apiFetch<Record<string, unknown>>("/community/posts", {
         method: "POST",
-        body: { body: full, visibility },
+        body: { body: full, visibility, trade_id: trade?.id ?? null },
       });
       if (r.status === "rejected" || r.status === "unavailable") {
         const key = r.status === "unavailable" ? "unavailable" : String(r.reason ?? "");
@@ -231,6 +240,67 @@ export default function CreatePostPage() {
                 </div>
                 <span className={cn("text-xs tabular-nums", left < 100 ? "text-[var(--warning)]" : "text-[var(--fg-subtle)]")}>{left}</span>
               </div>
+            </div>
+            <div className="rounded-[var(--radius-os)] border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+              {trade ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-[var(--fg-muted)]">Trade attached</span>
+                    <button type="button" onClick={() => setTrade(null)} className="inline-flex items-center gap-1 text-xs text-[var(--fg-muted)] hover:text-[var(--danger)]">
+                      <X className="size-3.5" aria-hidden /> Remove
+                    </button>
+                  </div>
+                  <TradeCard t={trade} />
+                </div>
+              ) : picking ? (
+                <div>
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="text-sm font-medium text-[var(--fg)]">Pick a closed trade</span>
+                    <button type="button" onClick={() => setPicking(false)} className="text-xs text-[var(--fg-muted)]">
+                      Cancel
+                    </button>
+                  </div>
+                  {myTrades.isLoading ? (
+                    <div className="h-20 animate-pulse rounded-md bg-[var(--surface-2)]" />
+                  ) : (myTrades.data?.trades ?? []).length === 0 ? (
+                    <p className="text-sm text-[var(--fg-muted)]">
+                      No closed trades yet.{" "}
+                      <Link href="/my-journal" className="text-[var(--accent)]">
+                        Link your MT5 account
+                      </Link>{" "}
+                      to share verified trades.
+                    </p>
+                  ) : (
+                    <ul className="max-h-80 space-y-2 overflow-y-auto">
+                      {(myTrades.data?.trades ?? []).map((t) => (
+                        <li key={t.id}>
+                          <button
+                            type="button"
+                            className="block w-full rounded-lg text-left ring-[var(--accent)] hover:ring-1"
+                            onClick={() => {
+                              setTrade(t);
+                              setPicking(false);
+                              if (!topic) setTopic("trade-review");
+                            }}
+                          >
+                            <TradeCard t={t} compact />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : (
+                <button type="button" onClick={() => setPicking(true)} className="flex w-full items-center gap-3 text-left">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-md bg-[var(--accent)]/15 text-[var(--accent)]">
+                    <CandlestickChart className="size-5" aria-hidden />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-[var(--fg)]">Attach a trade from your journal</span>
+                    <span className="block text-xs text-[var(--fg-muted)]">Shows entry, exit, % and R, verified from your broker. Never your money amounts.</span>
+                  </span>
+                </button>
+              )}
             </div>
             <button
               type="button"
