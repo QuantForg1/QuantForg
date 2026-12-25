@@ -27,6 +27,24 @@ const securityHeaders = [
   },
 ];
 
+/**
+ * The Telegram mini app (/tg) loads Telegram's WebApp script and is shown
+ * inside Telegram (a webview on phones, an iframe on Telegram Web). Browsers
+ * use CSP frame-ancestors over X-Frame-Options when both are present.
+ */
+const telegramMiniAppHeaders = securityHeaders.map((h) =>
+  h.key === "Content-Security-Policy"
+    ? {
+        key: h.key,
+        value: h.value
+          .replace("frame-ancestors 'none'", "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org")
+          .replace("https://www.googletagmanager.com", "https://www.googletagmanager.com https://telegram.org"),
+      }
+    : h.key === "X-Frame-Options"
+      ? { key: h.key, value: "SAMEORIGIN" }
+      : h,
+);
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
@@ -128,7 +146,10 @@ const nextConfig: NextConfig = {
     ];
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/tg", headers: telegramMiniAppHeaders },
+    ];
   },
   /**
    * Same-origin reverse proxy to the Railway API.

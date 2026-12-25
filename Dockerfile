@@ -81,6 +81,8 @@ COPY --from=builder /build/alembic.ini ./alembic.ini
 COPY --from=builder /build/docs/auth/email-templates ./docs/auth/email-templates
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
 COPY scripts/railway_self_check.py ./scripts/railway_self_check.py
+# Read-only QuantForg Connect EA source, served by GET /connect/ea.
+COPY mql5/QuantForgConnect/QuantForgConnect.mq5 ./mql5/QuantForgConnect/QuantForgConnect.mq5
 
 RUN chmod +x ./docker-entrypoint.sh \
     && chown -R quantforg:quantforg ${APP_HOME}

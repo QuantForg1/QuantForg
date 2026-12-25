@@ -162,6 +162,7 @@ _ROUTER_SPECS: tuple[tuple[str, str], ...] = (
     ("trading_coach", "app.presentation.routers.trading_coach"),
     ("referrals", "app.presentation.routers.referrals"),
     ("connect", "app.presentation.routers.connect"),
+    ("growth", "app.presentation.routers.growth"),
     ("community", "app.presentation.routers.community"),
     ("courses", "app.presentation.routers.courses"),
     ("household_portfolio", "app.presentation.routers.household_portfolio"),
@@ -1008,6 +1009,21 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                     )
             except Exception:
                 logger.exception("billing_reconcile_loop_start_failed")
+            if os.environ.get("QF_TELEGRAM_MINIAPP", "1").lower() not in {
+                "0",
+                "false",
+                "off",
+            }:
+                try:
+                    from app.application.services.telegram_webapp import (
+                        set_menu_button,
+                    )
+
+                    _app.state.miniapp_menu_task = asyncio.create_task(
+                        asyncio.to_thread(set_menu_button), name="miniapp-menu"
+                    )
+                except Exception:
+                    logger.exception("miniapp_menu_start_failed")
             try:
                 from app.application.services.academy_seed import seed_academy
 

@@ -27,6 +27,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { PageMotion } from "@/components/desk/motion";
+import { DemoTrialCard } from "@/components/growth/demo-trial-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -292,6 +293,7 @@ export default function RobotControlCenterPage() {
         </div>
       ) : null}
       <PageMotion className="space-y-4">
+        <DemoTrialCard />
         {concealed ? null : (
         <section
           aria-label="Robot operating summary"

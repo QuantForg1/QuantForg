@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  HandCoins,
   AlertTriangle,
   ArrowUpFromLine,
   BadgeCheck,
@@ -182,6 +183,8 @@ const TRADER_COMMAND_EXTRA = new Set([
   "/community",
   "/my-journal",
   "/prop-companion",
+  "/competitions",
+  "/affiliate",
 ]);
 
 export function isTraderFacingHref(href: string): boolean {
@@ -217,7 +220,9 @@ export const OPERATOR_RAIL_ORDER = TRADER_DESK_ORDER;
 export const TRADER_MORE_ORDER = [
   "/my-journal",
   "/prop-companion",
+  "/competitions",
   "/courses",
+  "/affiliate",
   "/referrals",
   "/community",
 ] as const;
@@ -225,6 +230,8 @@ export const TRADER_MORE_ORDER = [
 const MORE_LABELS: Record<string, { label: string; hint: string }> = {
   "/my-journal": { label: "My journal", hint: "Your own MT5 trades · AI coach" },
   "/prop-companion": { label: "Prop firm companion", hint: "Live loss limits · alerts" },
+  "/competitions": { label: "Demo competition", hint: "Monthly leaderboard · free" },
+  "/affiliate": { label: "Affiliate program", hint: "Earn on every payment you refer" },
   "/courses": { label: "Academy", hint: "Lessons, quizzes, certificates" },
   "/referrals": { label: "Invite friends", hint: "Share your link · get a free month" },
   "/community": { label: "Feed", hint: "Posts and discussion with members" },
@@ -1216,6 +1223,12 @@ export const appNav: NavGroup[] = [
         hint: "Write and publish free courses · OWNER/ADMIN",
       },
       {
+        href: "/admin/partners",
+        label: "Affiliates and competitions",
+        icon: HandCoins,
+        hint: "Affiliate payouts · competition winners · OWNER/ADMIN",
+      },
+      {
         href: "/symbol-management",
         label: "Symbol Management",
         icon: ListOrdered,
@@ -1645,6 +1658,18 @@ export const appNav: NavGroup[] = [
         label: "Prop firm companion",
         icon: ShieldCheck,
         hint: "Live daily and maximum loss · alerts",
+      },
+      {
+        href: "/competitions",
+        label: "Demo competition",
+        icon: Trophy,
+        hint: "Monthly demo leaderboard · free to enter",
+      },
+      {
+        href: "/affiliate",
+        label: "Affiliate program",
+        icon: HandCoins,
+        hint: "Earn a share of every payment you refer",
       },
       {
         href: "/courses",
