@@ -25,6 +25,12 @@ function loadExampleApiBase() {
 }
 
 const env = { ...process.env };
+// Cap the V8 heap so garbage collection runs before the build container
+// (8 GB on Vercel, shared by the build worker and static page workers) is
+// exhausted. Keep any value set in the project environment.
+if (!/max-old-space-size/.test(env.NODE_OPTIONS ?? "")) {
+  env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ""} --max-old-space-size=3072`.trim();
+}
 if (!env.NEXT_PUBLIC_API_BASE_URL?.trim()) {
   const fromExample = loadExampleApiBase();
   if (!fromExample) {
