@@ -164,6 +164,8 @@ _ROUTER_SPECS: tuple[tuple[str, str], ...] = (
     ("connect", "app.presentation.routers.connect"),
     ("growth", "app.presentation.routers.growth"),
     ("habits", "app.presentation.routers.habits"),
+    ("traders", "app.presentation.routers.traders"),
+    ("outlook", "app.presentation.routers.outlook"),
     ("community", "app.presentation.routers.community"),
     ("courses", "app.presentation.routers.courses"),
     ("household_portfolio", "app.presentation.routers.household_portfolio"),
@@ -1023,6 +1025,19 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                     )
                 except Exception:
                     logger.exception("trader_reports_start_failed")
+            if os.environ.get("QF_WEEKLY_OUTLOOK", "1").lower() not in {
+                "0",
+                "false",
+                "off",
+            }:
+                try:
+                    from app.application.services.weekly_outlook import outlook_loop
+
+                    _app.state.weekly_outlook_task = asyncio.create_task(
+                        outlook_loop(), name="weekly-outlook"
+                    )
+                except Exception:
+                    logger.exception("weekly_outlook_start_failed")
             if os.environ.get("QF_TELEGRAM_MINIAPP", "1").lower() not in {
                 "0",
                 "false",

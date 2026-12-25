@@ -66,7 +66,8 @@ export function UserAvatar({
   ring?: boolean;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
-  const showImg = Boolean(src) && failed !== src;
+  const url = avatarSrc(src);
+  const showImg = Boolean(url) && failed !== url;
   return (
     <span
       className={cn(
@@ -79,7 +80,7 @@ export function UserAvatar({
     >
       {showImg ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src!} alt="" className="h-full w-full object-cover" onError={() => setFailed(src ?? null)} draggable={false} />
+        <img src={url!} alt="" className="h-full w-full object-cover" onError={() => setFailed(url)} draggable={false} />
       ) : (
         <span className="tracking-wide">{initialsOf(name)}</span>
       )}

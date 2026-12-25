@@ -172,6 +172,31 @@ async def affiliate_admin(_: OwnerAdmin) -> dict[str, Any]:
     return await asyncio.to_thread(af.admin_overview)
 
 
+class AffiliateAccountUpdate(BaseModel):
+    tier: str = "affiliate"
+    custom_rate_pct: float | None = Field(default=None, ge=0, le=60)
+    status: str = "active"
+
+
+@router.post("/affiliate/admin/accounts/{user_id}")
+async def affiliate_admin_account(
+    user_id: str, body: AffiliateAccountUpdate, _: OwnerAdmin
+) -> dict[str, Any]:
+    from app.application.services import affiliates as af
+
+    try:
+        await asyncio.to_thread(
+            af.admin_set_account,
+            user_id,
+            tier=body.tier,
+            custom_rate_pct=body.custom_rate_pct,
+            status=body.status,
+        )
+    except af.AffiliateError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"ok": True}
+
+
 class PayoutDecision(BaseModel):
     status: str
     note: str | None = Field(default=None, max_length=300)

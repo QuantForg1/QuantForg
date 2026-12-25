@@ -42,6 +42,8 @@ export type CompetitionMe = {
 
 export type AffiliateDashboard = {
   joined: boolean;
+  tier?: "affiliate" | "educator";
+  students?: { signed_up: number; paying: number };
   status: string | null;
   payout_method: string | null;
   payout_destination: string | null;
@@ -72,6 +74,14 @@ export type AffiliateDashboard = {
 
 export type AffiliateAdmin = {
   affiliates: number;
+  accounts?: {
+    user_id: string;
+    email: string | null;
+    status: "active" | "suspended";
+    tier: "affiliate" | "educator";
+    custom_rate_pct: number | null;
+    students: { signed_up: number; paying: number };
+  }[];
   rate_pct: number;
   payouts: {
     id: string;
@@ -106,6 +116,8 @@ export const growthApi = {
     }),
   requestPayout: () => apiFetch<AffiliateDashboard>("/growth/affiliate/payout", { method: "POST" }),
   affiliateAdmin: () => apiFetch<AffiliateAdmin>("/growth/affiliate/admin"),
+  setAffiliate: (userId: string, body: { tier: string; custom_rate_pct: number | null; status: string }) =>
+    apiFetch<{ ok: boolean }>(`/growth/affiliate/admin/accounts/${userId}`, { method: "POST", body }),
   setPayout: (id: string, status: "paid" | "rejected", note: string | null) =>
     apiFetch<{ ok: boolean }>(`/growth/affiliate/admin/payouts/${id}`, {
       method: "POST",

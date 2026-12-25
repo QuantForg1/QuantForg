@@ -65,6 +65,36 @@ def rate_pct() -> Decimal:
     return max(Decimal("0"), min(Decimal("50"), value))
 
 
+def personal_rate(acc: dict[str, Any] | None) -> Decimal:
+    custom = acc.get("custom_rate_pct") if acc else None
+    if custom is not None:
+        return max(Decimal("0"), min(Decimal("60"), Decimal(str(custom))))
+    return rate_pct()
+
+
+def students(user_id: str) -> dict[str, int]:
+    """People who signed up with this affiliate's link, and how many paid."""
+    if _db():
+        signed = _fetch(
+            "SELECT count(*) AS n FROM referral_attributions "
+            "WHERE referrer_user_id::text = $1",
+            user_id,
+        )[0]["n"]
+        paying = _fetch(
+            "SELECT count(DISTINCT customer_user_id) AS n FROM "
+            "public.affiliate_commissions WHERE affiliate_user_id = $1 "
+            "AND status <> 'void'",
+            user_id,
+        )[0]["n"]
+        return {"signed_up": int(signed), "paying": int(paying)}
+    paying = {
+        c.get("customer_user_id", c["id"])
+        for c in _MEM["commissions"].values()
+        if c["affiliate_user_id"] == user_id and c["status"] != "void"
+    }
+    return {"signed_up": len(paying), "paying": len(paying)}
+
+
 def commission_for(amount_usd: Decimal, rate: Decimal) -> Decimal:
     return (amount_usd * rate / Decimal("100")).quantize(
         Decimal("0.01"), rounding=ROUND_DOWN
@@ -103,14 +133,15 @@ async def record_affiliate_commission(
     try:
         rate = rate_pct()
         amount = Decimal(str(amount_usd or "0"))
-        if rate <= 0 or amount <= 0:
+        if amount <= 0:
             return "off"
         async with session.begin_nested():
             ref = (
                 (
                     await session.execute(
                         text(
-                            "SELECT a.referrer_user_id FROM referral_attributions a "
+                            "SELECT a.referrer_user_id, f.custom_rate_pct "
+                            "FROM referral_attributions a "
                             "JOIN affiliate_accounts f "
                             "ON f.user_id = a.referrer_user_id::text "
                             "WHERE a.referred_user_id = :uid AND f.status = 'active' "
@@ -127,6 +158,11 @@ async def record_affiliate_commission(
             affiliate = str(ref["referrer_user_id"])
             if affiliate == user_id:
                 return "self_referral"
+            custom = ref.get("custom_rate_pct") if hasattr(ref, "get") else None
+            if custom is not None:
+                rate = max(Decimal("0"), min(Decimal("60"), Decimal(str(custom))))
+            if rate <= 0:
+                return "off"
             commission = commission_for(amount, rate)
             if commission <= 0:
                 return "zero"
@@ -297,7 +333,9 @@ def dashboard(user_id: str) -> dict[str, Any]:
         "payout_method": acc["payout_method"] if acc else None,
         "payout_destination": acc["payout_destination"] if acc else None,
         "methods": METHODS,
-        "rate_pct": float(rate_pct()),
+        "rate_pct": float(personal_rate(acc)),
+        "tier": (acc.get("tier") if acc else None) or "affiliate",
+        "students": students(user_id) if acc else {"signed_up": 0, "paying": 0},
         "hold_days": HOLD_DAYS,
         "min_payout_usd": float(MIN_PAYOUT_USD),
         "balances": {k: float(v) for k, v in b.items()},
@@ -382,8 +420,32 @@ def admin_overview() -> dict[str, Any]:
         if _db()
         else len(_MEM["accounts"])
     )
+    accounts = (
+        _fetch(
+            "SELECT a.user_id, a.status, a.tier, a.custom_rate_pct, a.created_at, "
+            "u.email FROM public.affiliate_accounts a LEFT JOIN public.users u "
+            "ON u.id::text = a.user_id ORDER BY a.created_at DESC LIMIT 300"
+        )
+        if _db()
+        else [dict(v, email=None) for v in _MEM["accounts"].values()]
+    )
     return {
         "affiliates": int(affiliates),
+        "accounts": [
+            {
+                "user_id": a["user_id"],
+                "email": a.get("email"),
+                "status": a.get("status") or "active",
+                "tier": a.get("tier") or "affiliate",
+                "custom_rate_pct": (
+                    float(a["custom_rate_pct"])
+                    if a.get("custom_rate_pct") is not None
+                    else None
+                ),
+                "students": students(str(a["user_id"])),
+            }
+            for a in accounts
+        ],
         "rate_pct": float(rate_pct()),
         "payouts": [
             {
@@ -428,3 +490,33 @@ def admin_set_payout(payout_id: str, status: str, note: str | None = None) -> No
     if p is None or p["status"] != "requested":
         raise AffiliateError("Payout not found or already processed.")
     p.update(status=status, note=clean_note, processed_at=now)
+
+
+def admin_set_account(
+    user_id: str, *, tier: str, custom_rate_pct: float | None, status: str = "active"
+) -> None:
+    if tier not in ("affiliate", "educator"):
+        raise AffiliateError("Tier must be affiliate or educator.")
+    if status not in ("active", "suspended"):
+        raise AffiliateError("Status must be active or suspended.")
+    rate = None
+    if custom_rate_pct is not None:
+        rate = Decimal(str(custom_rate_pct))
+        if not Decimal("0") <= rate <= Decimal("60"):
+            raise AffiliateError("Rate must be between 0 and 60.")
+    if _db():
+        rows = _fetch(
+            "UPDATE public.affiliate_accounts SET tier = $1, custom_rate_pct = $2, "
+            "status = $3, updated_at = NOW() WHERE user_id = $4 RETURNING user_id",
+            tier,
+            rate,
+            status,
+            user_id,
+        )
+        if not rows:
+            raise AffiliateError("Affiliate not found.")
+        return
+    acc = _MEM["accounts"].get(user_id)
+    if acc is None:
+        raise AffiliateError("Affiliate not found.")
+    acc.update(tier=tier, custom_rate_pct=rate, status=status)

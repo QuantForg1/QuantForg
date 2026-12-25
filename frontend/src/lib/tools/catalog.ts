@@ -57,6 +57,14 @@ export const TOOLS: ToolEntry[] = [
     keywords: ["prop firm calculator", "FTMO calculator", "prop firm challenge risk"],
   },
   {
+    slug: "market-replay",
+    title: "Market replay",
+    short: "Practise on real gold history, one candle at a time.",
+    description:
+      "Free gold market replay: start on a random day in XAUUSD history, play the candles forward and practise entries with a stop and a target. Results in R and dollars.",
+    keywords: ["market replay", "gold backtest", "XAUUSD replay", "trading simulator"],
+  },
+  {
     slug: "sessions",
     title: "Forex market hours",
     short: "Which sessions are open now, in your own time zone.",

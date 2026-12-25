@@ -133,6 +133,75 @@ function Payouts() {
   );
 }
 
+function Educators() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["growth", "affiliate-admin"], queryFn: growthApi.affiliateAdmin });
+  const [edit, setEdit] = useState<Record<string, { tier: string; rate: string; status: string }>>({});
+  const m = useMutation({
+    mutationFn: (v: { id: string; tier: string; rate: string; status: string }) =>
+      growthApi.setAffiliate(v.id, { tier: v.tier, custom_rate_pct: v.rate.trim() === "" ? null : Number(v.rate), status: v.status }),
+    onSuccess: () => {
+      toast.success("Partner updated.");
+      void qc.invalidateQueries({ queryKey: ["growth", "affiliate-admin"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const rows = q.data?.accounts ?? [];
+  const sel = "h-10 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg-elevated)] px-2 text-sm";
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <p className="text-base font-semibold text-[var(--fg)]">Affiliates and educator partners</p>
+        <p className="mt-1 text-sm text-[var(--fg-muted)]">
+          Give an educator a personal rate (empty = the default {q.data?.rate_pct ?? ""}%). Suspended partners stop earning.
+        </p>
+        {rows.length === 0 ? <p className="mt-3 text-sm text-[var(--fg-muted)]">No affiliates yet.</p> : null}
+        <ul className="mt-3 space-y-3">
+          {rows.map((a) => {
+            const e = edit[a.user_id] ?? {
+              tier: a.tier,
+              rate: a.custom_rate_pct == null ? "" : String(a.custom_rate_pct),
+              status: a.status,
+            };
+            const set = (patch: Partial<typeof e>) => setEdit((x) => ({ ...x, [a.user_id]: { ...e, ...patch } }));
+            return (
+              <li key={a.user_id} className="rounded-[var(--radius-sm)] border border-[var(--border)] p-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="min-w-0 truncate text-sm font-medium text-[var(--fg)]">{a.email ?? a.user_id}</p>
+                  <p className="text-xs text-[var(--fg-subtle)]">
+                    {a.students.signed_up} signed up · {a.students.paying} paying
+                  </p>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <select className={sel} value={e.tier} onChange={(ev) => set({ tier: ev.target.value })} aria-label="Tier">
+                    <option value="affiliate">Affiliate</option>
+                    <option value="educator">Educator</option>
+                  </select>
+                  <input
+                    className={`${sel} w-24`}
+                    inputMode="decimal"
+                    placeholder="Rate %"
+                    value={e.rate}
+                    onChange={(ev) => set({ rate: ev.target.value })}
+                    aria-label="Personal rate"
+                  />
+                  <select className={sel} value={e.status} onChange={(ev) => set({ status: ev.target.value })} aria-label="Status">
+                    <option value="active">Active</option>
+                    <option value="suspended">Suspended</option>
+                  </select>
+                  <Button size="sm" onClick={() => m.mutate({ id: a.user_id, ...e })} disabled={m.isPending}>
+                    Save
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
 function Winners() {
   const [month, setMonth] = useState(previousMonth());
   const q = useQuery({
@@ -192,6 +261,7 @@ export default function AdminPartnersPage() {
         description="Pay affiliate payout requests and see each month's competition winners."
       />
       <Payouts />
+      <Educators />
       <Winners />
     </div>
   );

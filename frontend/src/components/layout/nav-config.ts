@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  Globe,
   Calculator,
   HandCoins,
   AlertTriangle,
@@ -188,6 +189,7 @@ const TRADER_COMMAND_EXTRA = new Set([
   "/affiliate",
   "/calculators",
   "/discipline",
+  "/public-profile",
 ]);
 
 export function isTraderFacingHref(href: string): boolean {
@@ -226,6 +228,7 @@ export const TRADER_MORE_ORDER = [
   "/discipline",
   "/prop-companion",
   "/competitions",
+  "/public-profile",
   "/courses",
   "/affiliate",
   "/referrals",
@@ -235,6 +238,7 @@ export const TRADER_MORE_ORDER = [
 const MORE_LABELS: Record<string, { label: string; hint: string }> = {
   "/calculators": { label: "Trading tools", hint: "Lot size, risk, prop planner, calendar" },
   "/discipline": { label: "Discipline", hint: "Daily score, streaks, reports" },
+  "/public-profile": { label: "Public profile", hint: "Share your verified results" },
   "/my-journal": { label: "My journal", hint: "Your own MT5 trades · AI coach" },
   "/prop-companion": { label: "Prop firm companion", hint: "Live loss limits · alerts" },
   "/competitions": { label: "Demo competition", hint: "Monthly leaderboard · free" },
@@ -1683,6 +1687,12 @@ export const appNav: NavGroup[] = [
         label: "Demo competition",
         icon: Trophy,
         hint: "Monthly demo leaderboard · free to enter",
+      },
+      {
+        href: "/public-profile",
+        label: "Public profile",
+        icon: Globe,
+        hint: "Share your verified results in percent",
       },
       {
         href: "/affiliate",

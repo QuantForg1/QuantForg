@@ -30,6 +30,7 @@ const COLUMNS = [
     title: "Resources",
     links: [
       { href: "/tools", label: "Free trading tools" },
+      { href: "/weekly-outlook", label: "Weekly gold outlook" },
       { href: "/competition", label: "Monthly demo competition" },
       { href: "/affiliates", label: "Affiliate program" },
       { href: "/tools/lot-size", label: "Lot size calculator" },

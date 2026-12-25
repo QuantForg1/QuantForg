@@ -28,6 +28,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ["/competition", 0.8, "daily"],
     ["/affiliates", 0.6, "monthly"],
     ["/tools/lot-size", 0.85, "monthly"],
+    ["/tools/market-replay", 0.8, "monthly"],
+    ["/weekly-outlook", 0.8, "weekly"],
     ["/tools/pip-value", 0.8, "monthly"],
     ["/tools/margin", 0.8, "monthly"],
     ["/tools/profit-loss", 0.75, "monthly"],
