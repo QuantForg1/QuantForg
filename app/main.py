@@ -161,6 +161,7 @@ _ROUTER_SPECS: tuple[tuple[str, str], ...] = (
     ("reliability_center", "app.presentation.routers.reliability_center"),
     ("trading_coach", "app.presentation.routers.trading_coach"),
     ("referrals", "app.presentation.routers.referrals"),
+    ("connect", "app.presentation.routers.connect"),
     ("community", "app.presentation.routers.community"),
     ("courses", "app.presentation.routers.courses"),
     ("household_portfolio", "app.presentation.routers.household_portfolio"),
@@ -1007,6 +1008,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                     )
             except Exception:
                 logger.exception("billing_reconcile_loop_start_failed")
+            try:
+                from app.application.services.academy_seed import seed_academy
+
+                _app.state.academy_seed_task = asyncio.create_task(
+                    asyncio.to_thread(seed_academy), name="academy-seed"
+                )
+            except Exception:
+                logger.exception("academy_seed_start_failed")
             total_ms = round((time.perf_counter() - t0) * 1000.0, 1)
             logger.info("startup_complete", startup_total_ms=total_ms)
             print(f"Startup Total: {total_ms}ms", flush=True)

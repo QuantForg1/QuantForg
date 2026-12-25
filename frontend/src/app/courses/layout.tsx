@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PublicMarketProviders } from "@/providers/public-market-providers";
 
 export const metadata: Metadata = {
-  title: "Courses · QuantForg",
+  title: "QuantForg Academy: free trading courses",
   description:
     "Free QuantForg courses on gold (XAUUSD) trading, risk and using the robot. Written by the QuantForg team. Education only, not financial advice.",
   alternates: { canonical: "/courses" },

@@ -36,7 +36,7 @@ const COLUMNS = [
       { href: "/live", label: "Live Gold Chart" },
       { href: "/contact", label: "Contact Sales" },
       { href: "mailto:support@quantforg.com", label: "Support" },
-      { href: "/courses", label: "Courses" },
+      { href: "/courses", label: "QuantForg Academy" },
       { href: "/gold-signals", label: "Gold signals" },
       { href: "/learn", label: "Product guides" },
     ],
