@@ -9,7 +9,9 @@ import { CourseSummary, LEVEL_LABEL, formatMinutes } from "@/lib/courses/types";
 type Catalog = { courses: CourseSummary[]; available?: boolean };
 
 /** Course list with search and level filter, shared by /courses and /learn. */
-export function CourseCatalog() {
+export type CourseProgress = Record<string, { completed: number; total: number; percent: number }>;
+
+export function CourseCatalog({ progress, compact = false }: { progress?: CourseProgress; compact?: boolean } = {}) {
   const [q, setQ] = useState("");
   const [level, setLevel] = useState<"all" | CourseSummary["level"]>("all");
   const query = useQuery({
@@ -28,7 +30,7 @@ export function CourseCatalog() {
 
   return (
     <div>
-    <div className="mt-8 flex flex-wrap items-center gap-3">
+    <div className={compact ? "flex flex-wrap items-center gap-3" : "mt-8 flex flex-wrap items-center gap-3"}>
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
@@ -49,7 +51,7 @@ export function CourseCatalog() {
       </select>
     </div>
 
-    <section className="mt-8" aria-live="polite">
+    <section className={compact ? "mt-4" : "mt-8"} aria-live="polite">
       {query.isLoading ? (
         <p className="text-sm text-[var(--fg-muted)]">Loading courses…</p>
       ) : query.isError ? (
@@ -78,7 +80,16 @@ export function CourseCatalog() {
                 <p className="mt-4 text-xs text-[var(--fg-muted)]">
                   {c.lesson_count} {c.lesson_count === 1 ? "lesson" : "lessons"} ·{" "}
                   {formatMinutes(c.total_minutes)} · Free
+                  {progress?.[c.slug]?.percent ? ` · ${progress[c.slug].percent}% done` : ""}
                 </p>
+                {progress?.[c.slug]?.percent ? (
+                  <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-[var(--border)]" aria-hidden>
+                    <span
+                      className="block h-full rounded-full bg-[var(--accent)]"
+                      style={{ width: `${Math.min(100, progress[c.slug].percent)}%` }}
+                    />
+                  </span>
+                ) : null}
               </Link>
             </li>
           ))}

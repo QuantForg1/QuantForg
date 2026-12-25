@@ -63,3 +63,24 @@ def test_quiz_parse_grade_and_public_view():
     for bad in ("Q?\nA\nB", "Q?\n*A\n*B", "Q?\nonly one"):
         with pytest.raises(CourseError):
             parse_quiz(bad)
+
+
+def test_my_progress_lists_every_published_course(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.presentation.routers import courses as router
+
+    class FakeStore:
+        async def list_courses(self, *, published_only):
+            return [
+                {"id": "c1", "slug": "risk", "lesson_count": 4},
+                {"id": "c2", "slug": "empty", "lesson_count": 0},
+            ]
+
+        async def completed(self, user_id, course_id):
+            return ["l1"] if course_id == "c1" else []
+
+    monkeypatch.setattr(router, "_store", lambda: FakeStore())
+    out = asyncio.run(router.my_progress(SimpleNamespace(id="u1")))
+    assert out == {"progress": {"risk": {"completed": 1, "total": 4, "percent": 25}}}
