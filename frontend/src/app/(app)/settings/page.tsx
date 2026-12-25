@@ -1,5 +1,6 @@
 "use client";
 
+import { AvatarEditor } from "@/components/profile/avatar-editor";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -512,14 +513,6 @@ export default function SettingsPage() {
   }
 
   const shownUserId = numericUserId(user?.id);
-  const profileTitle = profileForm.full_name || user?.display_name || "Account";
-  const initials =
-    profileTitle
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? "")
-      .join("") || "QF";
   const verified = ["active", "verified", "enabled"].includes(
     String(user?.status || "").toLowerCase(),
   );
@@ -657,23 +650,8 @@ export default function SettingsPage() {
                   </Button>
                 }
               >
-                <div className="mb-4 flex min-w-0 items-center gap-3">
-                  <span className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-base font-semibold text-[var(--accent-fg)] shadow-[0_10px_24px_rgba(0,212,224,0.28)]">
-                    {initials}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-1.5 truncate text-base font-semibold text-[var(--fg)]">
-                      {profileTitle}
-                      {verified ? (
-                        <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--success)] text-[10px] text-white" aria-label="Verified account">
-                          ✓
-                        </span>
-                      ) : null}
-                    </p>
-                    <p className="truncate text-sm text-[var(--fg-muted)]">
-                      {user?.email || "Email unavailable"}
-                    </p>
-                  </div>
+                <div className="mb-5 rounded-[var(--radius-os)] border border-[var(--border)] bg-[var(--surface-2)] p-4">
+                  <AvatarEditor verified={verified} />
                 </div>
                 <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
                   <Field

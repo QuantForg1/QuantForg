@@ -1,5 +1,6 @@
 "use client";
 
+import { MyAvatar } from "@/components/profile/user-avatar";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, LogOut, Search, Wallet } from "lucide-react";
@@ -109,17 +110,10 @@ export function Topbar({
   onOpenCommand: () => void;
   compact?: boolean;
 }) {
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const desk = workspaceLabel(pathname);
-  const initials =
-    user?.display_name
-      ?.split(/\s+/)
-      .map((p) => p[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() || "QF";
   const unreadQ = useQuery({
     queryKey: ["shell-unread-notifications"],
     queryFn: () => platformApi.notifications(true),
@@ -205,9 +199,7 @@ export function Topbar({
           asChild
         >
           <Link href="/settings" aria-label="Profile and settings">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-semibold text-[var(--accent-fg)]">
-              {initials}
-            </span>
+            <MyAvatar size={compact ? 28 : 32} />
           </Link>
         </Button>
         <Button
