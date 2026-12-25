@@ -174,7 +174,13 @@ async def direct_status(user: CurrentUser) -> dict[str, Any]:
     from app.application.services import broker_sync as bs
 
     _ = user
-    return {"available": bs.available(), "max_accounts": bs.MAX_DIRECT_PER_USER}
+    p = bs.provider()
+    return {
+        "available": bs.available(),
+        "provider": p,
+        "max_accounts": bs.MAX_DIRECT_SELF if p == "self" else bs.MAX_DIRECT_PER_USER,
+        "reader_online": bs.reader_online() if p == "self" else None,
+    }
 
 
 @router.post("/direct")
@@ -196,7 +202,7 @@ async def direct_link(body: DirectBody, user: CurrentUser) -> dict[str, Any]:
     from app.application.services import qf_connect as qc
 
     raw = await asyncio.to_thread(qc._raw_account, account["id"])
-    if raw:
+    if raw and raw.get("provider_ref"):
         task = asyncio.create_task(bs.sync_account(raw))
         _BG.add(task)
         task.add_done_callback(_BG.discard)
@@ -204,6 +210,45 @@ async def direct_link(body: DirectBody, user: CurrentUser) -> dict[str, Any]:
 
 
 _BG: set[asyncio.Task[Any]] = set()
+
+
+# ------------------------------------------- QuantForg's own MT5 reader
+
+
+@router.get("/reader/jobs")
+async def reader_jobs(
+    limit: int = 20, x_qf_reader: str | None = Header(default=None)
+) -> dict[str, Any]:
+    """Called by services/mt5_reader_agent on QuantForg's Windows machine."""
+    from app.application.services import broker_sync as bs
+
+    if not bs.reader_authorized(x_qf_reader):
+        raise HTTPException(status_code=401, detail="Unknown reader")
+    jobs = await asyncio.to_thread(bs.reader_jobs, limit)
+    bs.READER_SEEN.update(at=datetime.now(UTC).isoformat(), jobs=len(jobs))
+    return {"jobs": jobs, "interval_s": 60}
+
+
+@router.post("/reader/report")
+async def reader_report(
+    request: Request, x_qf_reader: str | None = Header(default=None)
+) -> dict[str, Any]:
+    from app.application.services import broker_sync as bs
+
+    if not bs.reader_authorized(x_qf_reader):
+        raise HTTPException(status_code=401, detail="Unknown reader")
+    raw = await request.body()
+    if len(raw) > 8_000_000:
+        raise HTTPException(status_code=413, detail="Report too large")
+    try:
+        body = json.loads(raw)
+        status = await asyncio.to_thread(bs.apply_reader_report, body)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Unknown account") from exc
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail="Bad report") from exc
+    bs.READER_SEEN["reports"] = int(bs.READER_SEEN.get("reports") or 0) + 1
+    return {"status": status}
 
 
 @router.post("/accounts/{account_id}/resync")

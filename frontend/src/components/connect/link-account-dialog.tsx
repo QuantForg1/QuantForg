@@ -145,10 +145,11 @@ export function LinkAccountDialog({
             <div className="flex items-start gap-3">
               <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-[var(--success)]" aria-hidden />
               <div>
-                <p className="text-base font-semibold text-[var(--fg)]">Account {linked.login} is connected</p>
+                <p className="text-base font-semibold text-[var(--fg)]">Account {linked.login} is added</p>
                 <p className="mt-1 text-sm leading-6 text-[var(--fg-muted)]">
-                  QuantForg is importing your full trade history now. Balance, positions and new trades then update every
-                  minute, even when MT5 is closed on your phone or computer.
+                  QuantForg is logging in to your broker and importing your full trade history. This usually takes under two
+                  minutes; if the password is wrong you will see it on the account. Balance, positions and new trades then
+                  update every minute, even when MT5 is closed on your phone or computer.
                 </p>
               </div>
             </div>
