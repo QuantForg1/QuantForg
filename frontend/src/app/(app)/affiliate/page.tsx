@@ -155,6 +155,18 @@ export default function AffiliatePage() {
             </Card>
           ) : (
             <>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                {d.tier === "educator" ? (
+                  <Badge tone="accent">Educator partner · {d.rate_pct}%</Badge>
+                ) : (
+                  <Badge tone="neutral">Affiliate · {d.rate_pct}%</Badge>
+                )}
+                {d.students ? (
+                  <span className="text-[var(--fg-muted)]">
+                    {d.students.signed_up} signed up with your link · {d.students.paying} paying
+                  </span>
+                ) : null}
+              </div>
               <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {[
                   { k: "Available", v: d.balances.available, hint: "Ready to pay out" },
@@ -274,7 +286,9 @@ export default function AffiliatePage() {
             </>
           )}
           <p className="text-xs leading-5 text-[var(--fg-subtle)]">
-            Promote QuantForg honestly: no profit promises and no fake results. Self-referrals do not earn commission.
+            Teach traders or run a trading community? Ask QuantForg support about the educator partner tier, with a higher
+            rate for active educators. Promote QuantForg honestly: no profit promises and no fake results. Self-referrals do
+            not earn commission.
             Payouts are reviewed by the QuantForg team before they are sent.
           </p>
         </div>

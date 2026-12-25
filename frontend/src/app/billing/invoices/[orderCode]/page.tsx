@@ -1,5 +1,6 @@
 "use client";
 
+import { LocalPrice } from "@/components/billing/local-price";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -101,6 +102,11 @@ export default function BillingInvoiceDetailPage() {
                     ? `${formatUsd(Number(invoice.amount_usd))} ${str(invoice.currency, "USD").toUpperCase()}`
                     : "—"}
                 </dd>
+                {invoice.amount_usd != null ? (
+                  <dd className="mt-0.5">
+                    <LocalPrice usd={Number(invoice.amount_usd)} suffix="(reference rate on the day you view this)" />
+                  </dd>
+                ) : null}
               </div>
               <div>
                 <dt className="text-[var(--fg-subtle)]">Payment method</dt>

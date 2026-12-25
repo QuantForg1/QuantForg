@@ -66,6 +66,7 @@ export function UserAvatar({
   ring?: boolean;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
+  src = avatarSrc(src);
   const showImg = Boolean(src) && failed !== src;
   return (
     <span

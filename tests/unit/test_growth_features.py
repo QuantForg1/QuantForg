@@ -406,3 +406,38 @@ def test_menu_button_posts_web_app(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (
         sent["body"]["menu_button"]["web_app"]["url"] == "https://www.quantforg.com/tg"
     )
+
+
+def test_educator_tier_rate() -> None:
+    af.join("edu", "payoneer", "edu@example.com")
+    assert af.dashboard("edu")["tier"] == "affiliate"
+    af.admin_set_account("edu", tier="educator", custom_rate_pct=35)
+    d = af.dashboard("edu")
+    assert d["tier"] == "educator" and d["rate_pct"] == 35.0
+    with pytest.raises(af.AffiliateError):
+        af.admin_set_account("edu", tier="vip", custom_rate_pct=None)
+    with pytest.raises(af.AffiliateError):
+        af.admin_set_account("nobody", tier="educator", custom_rate_pct=10)
+
+
+@pytest.mark.asyncio
+async def test_custom_rate_used_in_commission(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(af, "rate_pct", lambda: Decimal("20"))
+
+    class S(FakeSession):
+        async def execute(self, stmt: Any, params: dict[str, Any]) -> _Result:
+            if str(stmt).startswith("SELECT"):
+                return _Result(
+                    {"referrer_user_id": "edu", "custom_rate_pct": Decimal("35")}
+                )
+            return await super().execute(stmt, params)
+
+    s = S("edu")
+    now = datetime.now(UTC)
+    assert (
+        await af.record_affiliate_commission(
+            s, user_id="c", order_id="o9", amount_usd="100", now=now
+        )
+        == "recorded"
+    )
+    assert s.inserts[0]["commission"] == Decimal("35.00")

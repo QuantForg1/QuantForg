@@ -19,6 +19,7 @@ import { useNotificationsStream } from "@/hooks/realtime";
 import { TelegramAlertsCard } from "@/components/notifications/telegram-alerts-card";
 import { PushCard } from "@/components/notifications/push-card";
 import { NewsAlertsCard } from "@/components/notifications/news-alerts-card";
+import { TradingViewAlertsCard } from "@/components/notifications/tradingview-alerts-card";
 
 const SECTIONS = [
   { id: "all", label: "All" },
@@ -134,6 +135,7 @@ export default function NotificationsPage() {
       <PushCard />
       <NewsAlertsCard />
       <TelegramAlertsCard />
+      <TradingViewAlertsCard />
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Notification categories">
