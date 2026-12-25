@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
+  BadgeCheck,
+  ThumbsUp,
   Flag,
   GraduationCap,
   LineChart,
@@ -16,6 +18,8 @@ import {
   UserX,
 } from "lucide-react";
 import { ReasonDialog } from "@/components/admin/reason-dialog";
+import { TradeCard, type SharedTrade } from "@/components/community/trade-card";
+import { UserAvatar } from "@/components/profile/user-avatar";
 import { OutlookView, type Outlook } from "@/components/growth/outlook-view";
 import { growthApi, type Competition } from "@/lib/growth/api";
 import { splitTopic, topicLabel } from "@/lib/community/post-topics";
@@ -26,9 +30,12 @@ import { ApiError, apiFetch } from "@/lib/api/client";
 import Link from "next/link";
 import { CourseSummary, LEVEL_LABEL, formatMinutes } from "@/lib/courses/types";
 
+type Author = { handle: string; name?: string | null; avatar_url?: string | null } | null;
+
 type Comment = {
   comment_id: string;
   author_id: string;
+  author?: Author;
   body: string;
   created_at?: string | null;
   mine?: boolean;
@@ -44,9 +51,13 @@ type Post = {
   mine?: boolean;
   can_delete?: boolean;
   comments?: Comment[];
+  author?: Author;
+  trade?: SharedTrade | null;
+  likes?: { count: number; mine: boolean };
+  following_author?: boolean;
 };
 
-type Feed = { available?: boolean; is_moderator?: boolean; posts?: Post[] };
+type Feed = { available?: boolean; is_moderator?: boolean; posts?: Post[]; following?: string[] };
 
 type Report = {
   report_id: string;
@@ -56,8 +67,10 @@ type Report = {
   reports_on_target?: number;
 };
 
-function who(id: string, mine?: boolean) {
-  return mine ? "You" : `Member ${id.slice(0, 6).toUpperCase()}`;
+function who(id: string, mine?: boolean, author?: Author) {
+  if (mine) return "You";
+  if (author) return author.name?.trim() || `@${author.handle}`;
+  return `Member ${id.slice(0, 6).toUpperCase()}`;
 }
 
 function when(iso?: string | null) {
@@ -181,10 +194,11 @@ type StreamItem =
   | { kind: "outlook"; at: number; outlook: Outlook }
   | { kind: "competition"; at: number; competition: Competition };
 
-type Filter = "all" | "post" | "course" | "outlook";
+type Filter = "all" | "following" | "post" | "course" | "outlook";
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Everything" },
+  { id: "following", label: "Following" },
   { id: "post", label: "Members" },
   { id: "course", label: "Courses" },
   { id: "outlook", label: "Outlooks" },
@@ -324,7 +338,13 @@ export function CommunityPanel({ embedded = false, stream = false }: { embedded?
     }
     return out.sort((a, b) => b.at - a.at);
   }, [posts.data, courses.data, outlooks.data, competition.data, stream]);
-  const shown = items.filter((it) => filter === "all" || it.kind === filter);
+  const followingIds = new Set(posts.data?.following ?? []);
+  const shown = items.filter(
+    (it) =>
+      filter === "all" ||
+      it.kind === filter ||
+      (filter === "following" && it.kind === "post" && (followingIds.has(it.post.author_id) || !!it.post.mine)),
+  );
   const memberCount = items.filter((i) => i.kind === "post").length;
 
   return (
@@ -404,9 +424,44 @@ export function CommunityPanel({ embedded = false, stream = false }: { embedded?
               <li key={post.post_id} className={cn(card, "text-sm")}>
                 <div className="flex items-start justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <Avatar id={post.author_id} mine={post.mine} />
+                    {post.author?.avatar_url && !post.mine ? (
+                      <UserAvatar name={who(post.author_id, false, post.author)} src={post.author.avatar_url} size={36} />
+                    ) : (
+                      <Avatar id={post.author_id} mine={post.mine} />
+                    )}
                     <span className="min-w-0 text-xs">
-                      <span className="block truncate font-semibold text-[var(--fg)]">{who(post.author_id, post.mine)}</span>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {post.author && !post.mine ? (
+                          <Link href={`/t/${post.author.handle}`} className="truncate font-semibold text-[var(--fg)] hover:underline">
+                            {who(post.author_id, false, post.author)}
+                          </Link>
+                        ) : (
+                          <span className="truncate font-semibold text-[var(--fg)]">{who(post.author_id, post.mine)}</span>
+                        )}
+                        {post.author && !post.mine ? (
+                          <BadgeCheck className="size-3.5 shrink-0 text-[var(--accent)]" aria-label="Public trader profile" />
+                        ) : null}
+                        {!post.mine ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              act(
+                                `/community/follows/${post.author_id}`,
+                                { method: post.following_author ? "DELETE" : "POST" },
+                                post.following_author ? "Unfollowed." : "Following. Their posts show under Following.",
+                              )
+                            }
+                            className={cn(
+                              "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
+                              post.following_author
+                                ? "border border-[var(--border)] text-[var(--fg-muted)]"
+                                : "bg-[var(--accent)]/15 text-[var(--accent)]",
+                            )}
+                          >
+                            {post.following_author ? "Following" : "Follow"}
+                          </button>
+                        ) : null}
+                      </span>
                       <span className="text-[var(--fg-muted)]">
                         {when(post.created_at)}
                         {post.visibility === "private" ? " · only you" : ""}
@@ -483,12 +538,36 @@ export function CommunityPanel({ embedded = false, stream = false }: { embedded?
                     </>
                   );
                 })()}
+                {post.trade ? (
+                  <div className="mt-3">
+                    <TradeCard t={post.trade} />
+                  </div>
+                ) : null}
+                <div className="mt-3 flex items-center gap-4 text-xs text-[var(--fg-muted)]">
+                  <button
+                    type="button"
+                    aria-pressed={!!post.likes?.mine}
+                    onClick={() =>
+                      act(`/community/posts/${post.post_id}/like`, { method: post.likes?.mine ? "DELETE" : "POST" }, "")
+                    }
+                    className={cn(
+                      "inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 transition-colors hover:bg-[var(--surface-2)]",
+                      post.likes?.mine && "text-[var(--accent)]",
+                    )}
+                  >
+                    <ThumbsUp className={cn("size-3.5", post.likes?.mine && "fill-current")} aria-hidden /> Helpful
+                    {post.likes?.count ? <span className="tabular-nums">{post.likes.count}</span> : null}
+                  </button>
+                  <span className="inline-flex items-center gap-1.5">
+                    <MessageSquare className="size-3.5" aria-hidden /> {(post.comments ?? []).length}
+                  </span>
+                </div>
 
                 <div className="mt-3 space-y-2.5 border-t border-[var(--border)] pt-3">
                   {(post.comments ?? []).map((c) => (
                     <div key={c.comment_id} className="flex items-start justify-between gap-2 text-xs">
                       <p className="min-w-0 break-words rounded-lg bg-[var(--surface-2)] px-3 py-2">
-                        <span className="font-semibold">{who(c.author_id, c.mine)}</span>{" "}
+                        <span className="font-semibold">{who(c.author_id, c.mine, c.author)}</span>{" "}
                         <span className="text-[var(--fg-subtle)]">{when(c.created_at)}</span>
                         <span className="mt-0.5 block text-[var(--fg)]">{c.body}</span>
                       </p>

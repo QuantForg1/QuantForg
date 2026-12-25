@@ -762,6 +762,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                     _app.state.news_alerts_task = asyncio.create_task(
                         news_alerts_loop(), name="news-alerts"
                     )
+                    from app.application.services.session_alerts import (
+                        session_alerts_loop,
+                    )
+
+                    _app.state.session_alerts_task = asyncio.create_task(
+                        session_alerts_loop(), name="session-alerts"
+                    )
                 except Exception:
                     logger.exception("trend_research_start_failed")
                 # Private operator alerts (Telegram, send-only) watch broker

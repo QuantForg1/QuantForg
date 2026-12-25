@@ -240,3 +240,42 @@ async def update_news_alert_prefs(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+# --- Trading session reminders (phone + Telegram), off until turned on.
+
+
+@router.get("/session-alerts")
+async def session_alert_prefs(user: CurrentUser) -> dict[str, object]:
+    import asyncio
+
+    from app.application.services.session_alerts import get_prefs
+
+    return await asyncio.to_thread(get_prefs, str(user.id))
+
+
+@router.put("/session-alerts")
+async def update_session_alert_prefs(
+    user: CurrentUser, body: dict[str, object]
+) -> dict[str, object]:
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from app.application.services.session_alerts import set_prefs
+
+    raw_minutes = body.get("minutes_before", 15)
+    raw_sessions = body.get("sessions")
+    try:
+        minutes = int(raw_minutes) if isinstance(raw_minutes, (int, float, str)) else 15
+        return await asyncio.to_thread(
+            set_prefs,
+            str(user.id),
+            enabled=bool(body.get("enabled")),
+            sessions=(
+                [str(s) for s in raw_sessions] if isinstance(raw_sessions, list) else []
+            ),
+            minutes_before=minutes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

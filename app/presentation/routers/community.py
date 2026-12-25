@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from app.application.services import community_social as social
 from app.application.services.community_board import CommunityBoard, StoreUnavailable
 from app.domain.identity.designated_owner import is_designated_owner_email
 from app.infrastructure.persistence.community_store import PostgresCommunityStore
@@ -24,6 +27,7 @@ class ProfileUpdate(BaseModel):
 class PostCreate(BaseModel):
     body: str = Field(min_length=1, max_length=2000)
     visibility: str = "private"
+    trade_id: str | None = Field(default=None, max_length=64)
 
 
 class PostUpdate(BaseModel):
@@ -58,6 +62,13 @@ def _enabled() -> None:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Community is not enabled",
         )
+
+
+def _uuid(value: str) -> str:
+    try:
+        return str(UUID(value))
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Not found") from exc
 
 
 def _role(user: Any) -> str:
@@ -99,12 +110,13 @@ async def list_posts(
 ) -> dict[str, Any]:
     _enabled()
     try:
-        return await _board().feed(
+        feed = await _board().feed(
             viewer_id=str(user.id),
             page=page,
             page_size=page_size,
             viewer_role=_role(user),
         )
+        return await asyncio.to_thread(social.enrich_feed, feed, str(user.id))
     except StoreUnavailable:
         return {"available": False, "page": 1, "page_size": 20, "posts": []}
 
@@ -113,11 +125,51 @@ async def list_posts(
 async def create_post(body: PostCreate, user: CurrentUser) -> dict[str, Any]:
     _enabled()
     try:
-        return await _board().write_post(
+        result = await _board().write_post(
             author_id=str(user.id), body=body.body, visibility=body.visibility
         )
     except StoreUnavailable:
         return {"status": "unavailable"}
+    if body.trade_id and result.get("status") == "created":
+        result["trade"] = await asyncio.to_thread(
+            social.attach_trade, str(result["post_id"]), str(user.id), body.trade_id
+        )
+    return result
+
+
+@router.get("/my-trades")
+async def my_trades(user: CurrentUser) -> dict[str, Any]:
+    """Closed trades from the member's journal that can be attached to a post."""
+    _enabled()
+    return {"trades": await asyncio.to_thread(social.shareable_trades, str(user.id))}
+
+
+@router.post("/follows/{user_id}")
+async def follow_member(user_id: str, user: CurrentUser) -> dict[str, Any]:
+    _enabled()
+    await asyncio.to_thread(social.follow, str(user.id), _uuid(user_id))
+    return {"following": True}
+
+
+@router.delete("/follows/{user_id}")
+async def unfollow_member(user_id: str, user: CurrentUser) -> dict[str, Any]:
+    _enabled()
+    await asyncio.to_thread(social.unfollow, str(user.id), _uuid(user_id))
+    return {"following": False}
+
+
+@router.post("/posts/{post_id}/like")
+async def like_post(post_id: str, user: CurrentUser) -> dict[str, Any]:
+    _enabled()
+    await asyncio.to_thread(social.like, _uuid(post_id), str(user.id))
+    return {"liked": True}
+
+
+@router.delete("/posts/{post_id}/like")
+async def unlike_post(post_id: str, user: CurrentUser) -> dict[str, Any]:
+    _enabled()
+    await asyncio.to_thread(social.unlike, _uuid(post_id), str(user.id))
+    return {"liked": False}
 
 
 @router.patch("/posts/{post_id}")

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { InstallPrompt } from "@/components/pwa/install-prompt";
 import { AppProviders } from "@/providers/app-providers";
 
 export const metadata: Metadata = {
@@ -13,5 +14,10 @@ export default function ProtectedLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <AppProviders>{children}</AppProviders>;
+  return (
+    <AppProviders>
+      {children}
+      <InstallPrompt />
+    </AppProviders>
+  );
 }
