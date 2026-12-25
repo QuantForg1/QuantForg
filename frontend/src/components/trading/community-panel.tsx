@@ -1,8 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Flag, MessageSquare, MessageSquareWarning, ShieldCheck, Trash2, UserX } from "lucide-react";
+import {
+  ArrowRight,
+  Flag,
+  GraduationCap,
+  LineChart,
+  Lock,
+  MessageSquare,
+  MessageSquareWarning,
+  Send,
+  ShieldCheck,
+  Trash2,
+  Trophy,
+  UserX,
+} from "lucide-react";
+import { ReasonDialog } from "@/components/admin/reason-dialog";
+import { OutlookView, type Outlook } from "@/components/growth/outlook-view";
+import { growthApi, type Competition } from "@/lib/growth/api";
+import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/layout/page-header";
 import { DeskQueryState } from "@/components/desk/query-state";
 import { ApiError, apiFetch } from "@/lib/api/client";
@@ -158,16 +175,135 @@ function FeedCourses() {
   );
 }
 
-export function CommunityPanel({ embedded = false }: { embedded?: boolean } = {}) {
+type StreamItem =
+  | { kind: "post"; at: number; post: Post }
+  | { kind: "course"; at: number; course: CourseSummary }
+  | { kind: "outlook"; at: number; outlook: Outlook }
+  | { kind: "competition"; at: number; competition: Competition };
+
+type Filter = "all" | "post" | "course" | "outlook";
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: "all", label: "Everything" },
+  { id: "post", label: "Members" },
+  { id: "course", label: "Courses" },
+  { id: "outlook", label: "Outlooks" },
+];
+
+const ts = (iso?: string | null) => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(t) ? 0 : t;
+};
+
+function Avatar({ id, mine }: { id: string; mine?: boolean }) {
+  const hue = [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  return (
+    <span
+      aria-hidden
+      className="grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold text-white"
+      style={{ background: mine ? "var(--accent)" : `hsl(${hue} 45% 38%)` }}
+    >
+      {mine ? "YOU" : id.slice(0, 2).toUpperCase()}
+    </span>
+  );
+}
+
+function SystemBadge({ icon: Icon, label }: { icon: typeof GraduationCap; label: string }) {
+  return (
+    <span className="flex items-center gap-2.5">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--accent)]/15 text-[var(--accent)]">
+        <Icon className="size-4" aria-hidden />
+      </span>
+      <span className="text-xs">
+        <span className="block font-semibold text-[var(--fg)]">QuantForg</span>
+        <span className="text-[var(--fg-muted)]">{label}</span>
+      </span>
+    </span>
+  );
+}
+
+const card = "rounded-[var(--radius-os)] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 sm:p-5";
+
+function CourseCard({ c }: { c: CourseSummary }) {
+  return (
+    <article className={card}>
+      <div className="flex items-center justify-between gap-2">
+        <SystemBadge icon={GraduationCap} label={`Academy · ${when(c.updated_at)}`} />
+        <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--fg-muted)]">
+          {LEVEL_LABEL[c.level]}
+        </span>
+      </div>
+      <h3 className="mt-3 text-base font-semibold text-[var(--fg)]">{c.title}</h3>
+      <p className="mt-1 text-sm leading-relaxed text-[var(--fg-muted)]">{c.summary}</p>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-[var(--fg-subtle)]">
+          {c.lesson_count} lessons · {formatMinutes(c.total_minutes)} · Free with a certificate
+        </span>
+        <Link
+          href={`/courses/${c.slug}`}
+          className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)]"
+        >
+          Start course <ArrowRight className="size-3.5" aria-hidden />
+        </Link>
+      </div>
+    </article>
+  );
+}
+
+function monthName(m: string) {
+  const d = new Date(`${m}-01T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? m : d.toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+function CompetitionCard({ c }: { c: Competition }) {
+  const month = monthName(c.month);
+  const leader = c.rows.find((r) => r.rank === 1);
+  return (
+    <article className={card}>
+      <SystemBadge icon={Trophy} label={`Monthly demo competition · ${month}`} />
+      <p className="mt-3 text-sm text-[var(--fg)]">
+        {c.open_for_entries
+          ? `Entries are open: ${c.entries} trader${c.entries === 1 ? "" : "s"} so far. Trade a demo account, keep drawdown under ${c.rules.max_drawdown_pct}% and place at least ${c.rules.min_trades} trades.`
+          : `Entries for ${month} are closed. ${c.entries} traders are competing.`}
+        {leader ? ` Current leader: ${leader.display_name} (${leader.return_pct.toFixed(1)}%).` : ""}
+      </p>
+      <Link href="/competitions" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-[var(--accent)]">
+        {c.open_for_entries ? "Join with a demo account" : "See the leaderboard"} <ArrowRight className="size-3.5" aria-hidden />
+      </Link>
+    </article>
+  );
+}
+
+export function CommunityPanel({ embedded = false, stream = false }: { embedded?: boolean; stream?: boolean } = {}) {
   const posts = useQuery({
     queryKey: ["community-posts"],
     queryFn: () => apiFetch<Feed>("/community/posts"),
     retry: false,
   });
+  const courses = useQuery({
+    queryKey: ["courses-catalog"],
+    queryFn: () => apiFetch<{ courses: CourseSummary[] }>("/courses", { auth: false }),
+    enabled: stream,
+  });
+  const outlooks = useQuery({
+    queryKey: ["outlook"],
+    queryFn: () => apiFetch<{ outlooks: Outlook[] }>("/outlook", { auth: false }),
+    enabled: stream,
+    staleTime: 10 * 60_000,
+  });
+  const competition = useQuery({
+    queryKey: ["growth", "competition"],
+    queryFn: growthApi.competition,
+    enabled: stream,
+    retry: false,
+  });
   const [body, setBody] = useState("");
   const [visibility, setVisibility] = useState("public");
   const [notice, setNotice] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [reporting, setReporting] = useState<{ type: "post" | "comment"; id: string } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const disabled = posts.error instanceof ApiError && posts.error.status === 404;
   const refresh = () => void posts.refetch();
   const act = (path: string, init: { method: string; body?: unknown }, ok: string) =>
@@ -178,8 +314,23 @@ export function CommunityPanel({ embedded = false }: { embedded?: boolean } = {}
       })
       .catch(() => setNotice("That didn't work. Try again."));
 
+  const items = useMemo<StreamItem[]>(() => {
+    const out: StreamItem[] = (posts.data?.posts ?? []).map((post) => ({ kind: "post", at: ts(post.created_at), post }));
+    if (stream) {
+      for (const c of courses.data?.courses ?? []) out.push({ kind: "course", at: ts(c.updated_at), course: c });
+      for (const o of (outlooks.data?.outlooks ?? []).slice(0, 4))
+        out.push({ kind: "outlook", at: ts(o.generated_at), outlook: o });
+      const comp = competition.data;
+      if (comp && comp.enabled !== false && (comp.open_for_entries || comp.live))
+        out.push({ kind: "competition", at: Date.now() - 6 * 3600_000, competition: comp });
+    }
+    return out.sort((a, b) => b.at - a.at);
+  }, [posts.data, courses.data, outlooks.data, competition.data, stream]);
+  const shown = items.filter((it) => filter === "all" || it.kind === filter);
+  const memberCount = items.filter((i) => i.kind === "post").length;
+
   return (
-    <div className="qf-desk min-w-0 space-y-5 overflow-x-hidden">
+    <div className="qf-desk min-w-0 space-y-4 overflow-x-hidden">
       {embedded ? null : (
         <PageHeader
           eyebrow="Account"
@@ -202,7 +353,7 @@ export function CommunityPanel({ embedded = false }: { embedded?: boolean } = {}
       >
         <ModerationQueue />
         <form
-          className="space-y-2 rounded-xl border border-[var(--border)] p-4"
+          className={cn(card, "space-y-3")}
           onSubmit={(event) => {
             event.preventDefault();
             act("/community/posts", { method: "POST", body: { body, visibility } }, "Posted.");
@@ -215,27 +366,31 @@ export function CommunityPanel({ embedded = false }: { embedded?: boolean } = {}
             aria-label="New post"
             placeholder="Share an idea, a question or a lesson from your trading…"
             maxLength={2000}
-            className="min-h-24 w-full rounded-md border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
+            className="min-h-20 w-full resize-y rounded-md border border-[var(--border)] bg-[var(--bg)]/40 px-3 py-2.5 text-sm placeholder:text-[var(--fg-subtle)] focus:border-[var(--accent)] focus:outline-none"
           />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-xs text-[var(--fg-muted)]">
-              Who can see it
+          <div className="flex items-center justify-between gap-2">
+            <label className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--fg-muted)]">
+              {visibility === "private" ? <Lock className="size-3.5 shrink-0" aria-hidden /> : null}
+              <span className="sr-only">Who can see it</span>
               <select
                 value={visibility}
                 onChange={(event) => setVisibility(event.target.value)}
-                className="ml-2 rounded-md border border-[var(--border)] bg-transparent px-2 py-1 text-sm"
+                className="h-9 min-w-0 rounded-md border border-[var(--border)] bg-transparent px-2 text-xs"
               >
-                <option value="public">Everyone in the community</option>
-                <option value="private">Only me</option>
+                <option value="public">Everyone</option>
+                <option value="private">Only me (a note)</option>
               </select>
             </label>
-            <button
-              type="submit"
-              disabled={!body.trim()}
-              className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--accent-fg)] disabled:opacity-50"
-            >
-              Post
-            </button>
+            <span className="flex items-center gap-3">
+              <span className="text-[11px] tabular-nums text-[var(--fg-subtle)]">{body.length ? `${body.length}/2000` : ""}</span>
+              <button
+                type="submit"
+                disabled={!body.trim()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-fg)] disabled:opacity-40"
+              >
+                <Send className="size-3.5" aria-hidden /> Post
+              </button>
+            </span>
           </div>
         </form>
         {notice ? (
@@ -244,139 +399,205 @@ export function CommunityPanel({ embedded = false }: { embedded?: boolean } = {}
           </p>
         ) : null}
 
-        <ul className="space-y-3">
-          {(posts.data?.posts ?? []).map((post) => (
-            <li key={post.post_id} className="rounded-xl border border-[var(--border)] p-4 text-sm">
-              <div className="flex items-center justify-between gap-2 text-xs text-[var(--fg-muted)]">
-                <span>
-                  {who(post.author_id, post.mine)} · {when(post.created_at)}
-                  {post.visibility === "private" ? " · only you" : ""}
-                </span>
-                <span className="flex gap-3">
-                  {!post.mine ? (
-                    <>
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1 hover:text-[var(--fg)]"
-                        onClick={() => {
-                          const reason = window.prompt("Why are you reporting this post?");
-                          if (reason?.trim())
-                            act(
-                              "/community/reports",
-                              { method: "POST", body: { target_type: "post", target_id: post.post_id, reason } },
-                              "Thanks. A moderator will review it.",
-                            );
-                        }}
-                      >
-                        <Flag className="h-3.5 w-3.5" /> Report
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1 hover:text-[var(--fg)]"
-                        onClick={() =>
-                          act(
-                            "/community/blocks",
-                            { method: "POST", body: { user_id: post.author_id } },
-                            "Blocked. You won't see this member any more.",
-                          )
-                        }
-                      >
-                        <UserX className="h-3.5 w-3.5" /> Block
-                      </button>
-                    </>
-                  ) : null}
-                  {post.can_delete ? (
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 hover:text-[var(--danger)]"
-                      onClick={() => {
-                        if (window.confirm("Delete this post?"))
-                          act(`/community/posts/${post.post_id}`, { method: "DELETE" }, "Post deleted.");
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" /> Delete
-                    </button>
-                  ) : null}
-                </span>
-              </div>
-              <p className="mt-2 whitespace-pre-wrap break-words">{post.body}</p>
+        {stream ? (
+          <div role="radiogroup" aria-label="Show" className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={filter === f.id}
+                onClick={() => setFilter(f.id)}
+                className={cn(
+                  "h-8 shrink-0 rounded-full border px-3.5 text-xs font-medium transition-colors",
+                  filter === f.id
+                    ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                    : "border-[var(--border)] text-[var(--fg-muted)] hover:text-[var(--fg)]",
+                )}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
-              <div className="mt-3 space-y-2 border-t border-[var(--border)] pt-3">
-                {(post.comments ?? []).map((c) => (
-                  <div key={c.comment_id} className="flex items-start justify-between gap-2 text-xs">
-                    <p className="min-w-0 break-words">
-                      <span className="font-semibold">{who(c.author_id, c.mine)}:</span> {c.body}
-                    </p>
-                    <span className="flex shrink-0 gap-2 text-[var(--fg-muted)]">
-                      {!c.mine ? (
-                        <button
-                          type="button"
-                          aria-label="Report comment"
-                          onClick={() => {
-                            const reason = window.prompt("Why are you reporting this comment?");
-                            if (reason?.trim())
-                              act(
-                                "/community/reports",
-                                {
-                                  method: "POST",
-                                  body: { target_type: "comment", target_id: c.comment_id, reason },
-                                },
-                                "Thanks. A moderator will review it.",
-                              );
-                          }}
-                        >
-                          <Flag className="h-3.5 w-3.5" />
-                        </button>
-                      ) : null}
-                      {c.can_delete ? (
-                        <button
-                          type="button"
-                          aria-label="Delete comment"
-                          onClick={() => act(`/community/comments/${c.comment_id}`, { method: "DELETE" }, "Comment deleted.")}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      ) : null}
+        <ul className="space-y-3">
+          {shown.map((it) => {
+            if (it.kind === "course") return <li key={`c-${it.course.id}`}><CourseCard c={it.course} /></li>;
+            if (it.kind === "competition") return <li key="comp"><CompetitionCard c={it.competition} /></li>;
+            if (it.kind === "outlook")
+              return (
+                <li key={`o-${it.outlook.week}`} className="space-y-2">
+                  <SystemBadge icon={LineChart} label={`Weekly gold outlook · ${when(it.outlook.generated_at)}`} />
+                  <OutlookView o={it.outlook} compact />
+                </li>
+              );
+            const post = it.post;
+            return (
+              <li key={post.post_id} className={cn(card, "text-sm")}>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Avatar id={post.author_id} mine={post.mine} />
+                    <span className="min-w-0 text-xs">
+                      <span className="block truncate font-semibold text-[var(--fg)]">{who(post.author_id, post.mine)}</span>
+                      <span className="text-[var(--fg-muted)]">
+                        {when(post.created_at)}
+                        {post.visibility === "private" ? " · only you" : ""}
+                      </span>
                     </span>
-                  </div>
-                ))}
-                <form
-                  className="flex gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const text = drafts[post.post_id] ?? "";
-                    if (!text.trim()) return;
-                    act(
-                      `/community/posts/${post.post_id}/comments`,
-                      { method: "POST", body: { body: text } },
-                      "Comment added.",
-                    );
-                    setDrafts((d) => ({ ...d, [post.post_id]: "" }));
-                  }}
-                >
-                  <input
-                    value={drafts[post.post_id] ?? ""}
-                    onChange={(e) => setDrafts((d) => ({ ...d, [post.post_id]: e.target.value }))}
-                    aria-label="Write a comment"
-                    placeholder="Write a comment…"
-                    maxLength={1000}
-                    className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-transparent px-3 py-1.5 text-xs"
-                  />
-                  <button type="submit" className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-3 text-xs">
-                    <MessageSquare className="h-3.5 w-3.5" /> Reply
-                  </button>
-                </form>
-              </div>
-            </li>
-          ))}
+                  </span>
+                  <span className="flex shrink-0 gap-1 text-xs text-[var(--fg-muted)]">
+                    {!post.mine ? (
+                      <>
+                        <button
+                          type="button"
+                          aria-label="Report post"
+                          className="grid size-8 place-items-center rounded-md hover:bg-[var(--surface-2)] hover:text-[var(--fg)]"
+                          onClick={() => setReporting({ type: "post", id: post.post_id })}
+                        >
+                          <Flag className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Block member"
+                          className="grid size-8 place-items-center rounded-md hover:bg-[var(--surface-2)] hover:text-[var(--fg)]"
+                          onClick={() =>
+                            act(
+                              "/community/blocks",
+                              { method: "POST", body: { user_id: post.author_id } },
+                              "Blocked. You won't see this member any more.",
+                            )
+                          }
+                        >
+                          <UserX className="size-3.5" />
+                        </button>
+                      </>
+                    ) : null}
+                    {post.can_delete ? (
+                      deleting === post.post_id ? (
+                        <span className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            className="h-8 rounded-md bg-[var(--danger)] px-2.5 font-semibold text-white"
+                            onClick={() => {
+                              setDeleting(null);
+                              act(`/community/posts/${post.post_id}`, { method: "DELETE" }, "Post deleted.");
+                            }}
+                          >
+                            Delete
+                          </button>
+                          <button type="button" className="h-8 rounded-md px-2" onClick={() => setDeleting(null)}>
+                            Cancel
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label="Delete post"
+                          className="grid size-8 place-items-center rounded-md hover:bg-[var(--surface-2)] hover:text-[var(--danger)]"
+                          onClick={() => setDeleting(post.post_id)}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      )
+                    ) : null}
+                  </span>
+                </div>
+                <p className="mt-3 whitespace-pre-wrap break-words leading-relaxed text-[var(--fg)]">{post.body}</p>
+
+                <div className="mt-3 space-y-2.5 border-t border-[var(--border)] pt-3">
+                  {(post.comments ?? []).map((c) => (
+                    <div key={c.comment_id} className="flex items-start justify-between gap-2 text-xs">
+                      <p className="min-w-0 break-words rounded-lg bg-[var(--surface-2)] px-3 py-2">
+                        <span className="font-semibold">{who(c.author_id, c.mine)}</span>{" "}
+                        <span className="text-[var(--fg-subtle)]">{when(c.created_at)}</span>
+                        <span className="mt-0.5 block text-[var(--fg)]">{c.body}</span>
+                      </p>
+                      <span className="flex shrink-0 gap-1 text-[var(--fg-muted)]">
+                        {!c.mine ? (
+                          <button
+                            type="button"
+                            aria-label="Report comment"
+                            className="grid size-7 place-items-center rounded-md hover:text-[var(--fg)]"
+                            onClick={() => setReporting({ type: "comment", id: c.comment_id })}
+                          >
+                            <Flag className="size-3.5" />
+                          </button>
+                        ) : null}
+                        {c.can_delete ? (
+                          <button
+                            type="button"
+                            aria-label="Delete comment"
+                            className="grid size-7 place-items-center rounded-md hover:text-[var(--danger)]"
+                            onClick={() => act(`/community/comments/${c.comment_id}`, { method: "DELETE" }, "Comment deleted.")}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        ) : null}
+                      </span>
+                    </div>
+                  ))}
+                  <form
+                    className="flex gap-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const text = drafts[post.post_id] ?? "";
+                      if (!text.trim()) return;
+                      act(`/community/posts/${post.post_id}/comments`, { method: "POST", body: { body: text } }, "Comment added.");
+                      setDrafts((d) => ({ ...d, [post.post_id]: "" }));
+                    }}
+                  >
+                    <input
+                      value={drafts[post.post_id] ?? ""}
+                      onChange={(e) => setDrafts((d) => ({ ...d, [post.post_id]: e.target.value }))}
+                      aria-label="Write a comment"
+                      placeholder="Write a comment…"
+                      maxLength={1000}
+                      className="h-9 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-transparent px-3 text-xs focus:border-[var(--accent)] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex h-9 items-center gap-1 rounded-md border border-[var(--border)] px-3 text-xs hover:border-[var(--accent)]"
+                    >
+                      <MessageSquare className="size-3.5" /> Reply
+                    </button>
+                  </form>
+                </div>
+              </li>
+            );
+          })}
         </ul>
-        {posts.data?.posts?.length === 0 ? (
-          <p className="text-sm text-[var(--fg-muted)]">No posts yet. Be the first to start a conversation.</p>
+        {shown.length === 0 ? (
+          <div className={cn(card, "text-center")}>
+            <MessageSquare className="mx-auto size-6 text-[var(--accent)]" aria-hidden />
+            <p className="mt-2 text-sm font-medium text-[var(--fg)]">
+              {filter === "all" || filter === "post" ? "No member posts yet" : "Nothing here yet"}
+            </p>
+            <p className="mt-1 text-xs text-[var(--fg-muted)]">Start the conversation: ask a question or share a lesson from your trading.</p>
+          </div>
+        ) : stream && memberCount === 0 && filter === "all" ? (
+          <p className="text-center text-xs text-[var(--fg-muted)]">No member posts yet. Be the first to start a conversation.</p>
         ) : null}
         <p className="text-[11px] text-[var(--fg-subtle)]">
           Posts are opinions of members, not financial advice. Report anything that breaks the rules.
         </p>
       </DeskQueryState>
+      <ReasonDialog
+        open={reporting !== null}
+        title={reporting?.type === "comment" ? "Report this comment" : "Report this post"}
+        body="Tell the moderators what is wrong, for example spam, a scam, abuse or promises of profit."
+        confirmLabel="Send report"
+        onCancel={() => setReporting(null)}
+        onConfirm={(reason) => {
+          if (reporting)
+            act(
+              "/community/reports",
+              { method: "POST", body: { target_type: reporting.type, target_id: reporting.id, reason } },
+              "Thanks. A moderator will review it.",
+            );
+          setReporting(null);
+        }}
+      />
     </div>
   );
 }

@@ -242,6 +242,27 @@ async def catalog() -> dict[str, Any]:
         return {"courses": [], "available": False}
 
 
+@router.get("/me/progress")
+async def my_progress(user: CurrentUser) -> dict[str, Any]:
+    """Progress on every published course, for the Academy dashboard."""
+    store = _store()
+    try:
+        out: dict[str, Any] = {}
+        for course in await store.list_courses(published_only=True):
+            total = int(course.get("lesson_count") or 0)
+            if total < 1:
+                continue
+            done = await store.completed(str(user.id), course["id"])
+            out[course["slug"]] = {
+                "completed": len(done),
+                "total": total,
+                "percent": percent_complete(len(done), total),
+            }
+        return {"progress": out}
+    except StoreUnavailable:
+        return {"progress": {}, "available": False}
+
+
 @router.get("/{slug}")
 async def detail(slug: str) -> dict[str, Any]:
     store = _store()
