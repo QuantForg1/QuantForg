@@ -187,6 +187,7 @@ const TRADER_COMMAND_EXTRA = new Set([
   "/competitions",
   "/affiliate",
   "/calculators",
+  "/discipline",
 ]);
 
 export function isTraderFacingHref(href: string): boolean {
@@ -222,6 +223,7 @@ export const OPERATOR_RAIL_ORDER = TRADER_DESK_ORDER;
 export const TRADER_MORE_ORDER = [
   "/calculators",
   "/my-journal",
+  "/discipline",
   "/prop-companion",
   "/competitions",
   "/courses",
@@ -232,6 +234,7 @@ export const TRADER_MORE_ORDER = [
 
 const MORE_LABELS: Record<string, { label: string; hint: string }> = {
   "/calculators": { label: "Trading tools", hint: "Lot size, risk, prop planner, calendar" },
+  "/discipline": { label: "Discipline", hint: "Daily score, streaks, reports" },
   "/my-journal": { label: "My journal", hint: "Your own MT5 trades · AI coach" },
   "/prop-companion": { label: "Prop firm companion", hint: "Live loss limits · alerts" },
   "/competitions": { label: "Demo competition", hint: "Monthly leaderboard · free" },
@@ -1662,6 +1665,12 @@ export const appNav: NavGroup[] = [
         label: "My journal",
         icon: NotebookPen,
         hint: "Your own MT5 trades · stats · AI coach",
+      },
+      {
+        href: "/discipline",
+        label: "Discipline",
+        icon: Flame,
+        hint: "Daily score for following your plan · streaks · reports",
       },
       {
         href: "/prop-companion",

@@ -163,6 +163,7 @@ _ROUTER_SPECS: tuple[tuple[str, str], ...] = (
     ("referrals", "app.presentation.routers.referrals"),
     ("connect", "app.presentation.routers.connect"),
     ("growth", "app.presentation.routers.growth"),
+    ("habits", "app.presentation.routers.habits"),
     ("community", "app.presentation.routers.community"),
     ("courses", "app.presentation.routers.courses"),
     ("household_portfolio", "app.presentation.routers.household_portfolio"),
@@ -1009,6 +1010,19 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                     )
             except Exception:
                 logger.exception("billing_reconcile_loop_start_failed")
+            if os.environ.get("QF_TRADER_REPORTS", "1").lower() not in {
+                "0",
+                "false",
+                "off",
+            }:
+                try:
+                    from app.application.services.trader_reports import report_loop
+
+                    _app.state.trader_reports_task = asyncio.create_task(
+                        report_loop(), name="trader-reports"
+                    )
+                except Exception:
+                    logger.exception("trader_reports_start_failed")
             if os.environ.get("QF_TELEGRAM_MINIAPP", "1").lower() not in {
                 "0",
                 "false",

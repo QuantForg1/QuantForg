@@ -48,6 +48,7 @@ export const CUSTOMER_ROUTES: readonly string[] = [
   "/prop-companion",
   "/competitions",
   "/calculators",
+  "/discipline",
   "/affiliate",
 ];
 
