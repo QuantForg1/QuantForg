@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  Gift,
   Globe,
   Calculator,
   HandCoins,
@@ -63,6 +64,8 @@ export type NavItem = {
   icon: LucideIcon;
   /** Short job description for command palette */
   hint?: string;
+  /** Extra paths that mark this item active (hubs that absorbed old pages). */
+  match?: string[];
 };
 
 export type NavGroup = {
@@ -190,6 +193,8 @@ const TRADER_COMMAND_EXTRA = new Set([
   "/calculators",
   "/discipline",
   "/public-profile",
+  "/academy",
+  "/invite",
 ]);
 
 export function isTraderFacingHref(href: string): boolean {
@@ -229,15 +234,15 @@ export const TRADER_MORE_ORDER = [
   "/prop-companion",
   "/competitions",
   "/public-profile",
-  "/courses",
-  "/affiliate",
-  "/referrals",
-  "/community",
+  "/academy",
+  "/invite",
 ] as const;
 
 const MORE_LABELS: Record<string, { label: string; hint: string }> = {
   "/calculators": { label: "Trading tools", hint: "Lot size, risk, prop planner, calendar" },
   "/discipline": { label: "Discipline", hint: "Daily score, streaks, reports" },
+  "/academy": { label: "Learn & community", hint: "Academy, feed, weekly outlook" },
+  "/invite": { label: "Invite & earn", hint: "Free months and cash commissions" },
   "/public-profile": { label: "Public profile", hint: "Share your verified results" },
   "/my-journal": { label: "My journal", hint: "Your own MT5 trades · AI coach" },
   "/prop-companion": { label: "Prop firm companion", hint: "Live loss limits · alerts" },
@@ -1687,6 +1692,20 @@ export const appNav: NavGroup[] = [
         label: "Demo competition",
         icon: Trophy,
         hint: "Monthly demo leaderboard · free to enter",
+      },
+      {
+        href: "/academy",
+        label: "Learn & community",
+        icon: GraduationCap,
+        hint: "Academy courses, members' feed, weekly gold outlook",
+        match: ["/academy", "/community"],
+      },
+      {
+        href: "/invite",
+        label: "Invite & earn",
+        icon: Gift,
+        hint: "One link: free months and cash commissions",
+        match: ["/invite", "/referrals", "/affiliate"],
       },
       {
         href: "/public-profile",

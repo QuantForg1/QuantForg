@@ -1,7 +1,5 @@
-"use client";
-
-import { ReferralPanel } from "@/components/trading/referral-panel";
+import { redirect } from "next/navigation";
 
 export default function ReferralsPage() {
-  return <ReferralPanel />;
+  redirect("/invite");
 }
