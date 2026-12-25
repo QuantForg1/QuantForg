@@ -74,8 +74,10 @@ async def create_ticket(
         body=str(payload.get("body") or payload.get("message") or ""),
         ai_session_id=payload.get("ai_session_id"),
     )
+    from app.application.services.support_notify import notify_owner
     from app.domain.customer_operations.support_center import customer_ticket_view
 
+    notify_owner(created, "new")
     return customer_ticket_view(created)
 
 
@@ -106,8 +108,10 @@ async def post_ticket_message(
     )
     if updated is None:
         return {"ok": False, "error": "not_found"}
+    from app.application.services.support_notify import notify_owner
     from app.domain.customer_operations.support_center import customer_ticket_view
 
+    notify_owner(updated, "reply")
     return customer_ticket_view(updated)
 
 
@@ -125,6 +129,9 @@ async def post_request_human(
     )
     if updated is None:
         return {"ok": False, "error": "not_found"}
+    from app.application.services.support_notify import notify_owner
+
+    notify_owner(updated, "human")
     return updated
 
 

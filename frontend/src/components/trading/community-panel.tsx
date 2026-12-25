@@ -7,10 +7,9 @@ import {
   Flag,
   GraduationCap,
   LineChart,
-  Lock,
   MessageSquare,
   MessageSquareWarning,
-  Send,
+  Plus,
   ShieldCheck,
   Trash2,
   Trophy,
@@ -19,6 +18,7 @@ import {
 import { ReasonDialog } from "@/components/admin/reason-dialog";
 import { OutlookView, type Outlook } from "@/components/growth/outlook-view";
 import { growthApi, type Competition } from "@/lib/growth/api";
+import { splitTopic, topicLabel } from "@/lib/community/post-topics";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/layout/page-header";
 import { DeskQueryState } from "@/components/desk/query-state";
@@ -297,8 +297,6 @@ export function CommunityPanel({ embedded = false, stream = false }: { embedded?
     enabled: stream,
     retry: false,
   });
-  const [body, setBody] = useState("");
-  const [visibility, setVisibility] = useState("public");
   const [notice, setNotice] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -352,55 +350,15 @@ export function CommunityPanel({ embedded = false, stream = false }: { embedded?
         }}
       >
         <ModerationQueue />
-        <form
-          className={cn(card, "space-y-3")}
-          onSubmit={(event) => {
-            event.preventDefault();
-            act("/community/posts", { method: "POST", body: { body, visibility } }, "Posted.");
-            setBody("");
-          }}
-        >
-          <textarea
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-            aria-label="New post"
-            placeholder="Share an idea, a question or a lesson from your trading…"
-            maxLength={2000}
-            className="min-h-20 w-full resize-y rounded-md border border-[var(--border)] bg-[var(--bg)]/40 px-3 py-2.5 text-sm placeholder:text-[var(--fg-subtle)] focus:border-[var(--accent)] focus:outline-none"
-          />
-          <div className="flex items-center justify-between gap-2">
-            <label className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--fg-muted)]">
-              {visibility === "private" ? <Lock className="size-3.5 shrink-0" aria-hidden /> : null}
-              <span className="sr-only">Who can see it</span>
-              <select
-                value={visibility}
-                onChange={(event) => setVisibility(event.target.value)}
-                className="h-9 min-w-0 rounded-md border border-[var(--border)] bg-transparent px-2 text-xs"
-              >
-                <option value="public">Everyone</option>
-                <option value="private">Only me (a note)</option>
-              </select>
-            </label>
-            <span className="flex items-center gap-3">
-              <span className="text-[11px] tabular-nums text-[var(--fg-subtle)]">{body.length ? `${body.length}/2000` : ""}</span>
-              <button
-                type="submit"
-                disabled={!body.trim()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-fg)] disabled:opacity-40"
-              >
-                <Send className="size-3.5" aria-hidden /> Post
-              </button>
-            </span>
-          </div>
-        </form>
         {notice ? (
           <p className="text-sm" role="status">
             {notice}
           </p>
         ) : null}
 
+        <div className="flex items-center gap-3">
         {stream ? (
-          <div role="radiogroup" aria-label="Show" className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
+          <div role="radiogroup" aria-label="Show" className="flex min-w-0 flex-1 gap-2 overflow-x-auto [scrollbar-width:none]">
             {FILTERS.map((f) => (
               <button
                 key={f.id}
@@ -419,7 +377,16 @@ export function CommunityPanel({ embedded = false, stream = false }: { embedded?
               </button>
             ))}
           </div>
-        ) : null}
+        ) : (
+          <span className="flex-1" />
+        )}
+          <Link
+            href="/academy/post"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-fg)] shadow-sm hover:opacity-90"
+          >
+            <Plus className="size-4" aria-hidden /> Post
+          </Link>
+        </div>
 
         <ul className="space-y-3">
           {shown.map((it) => {
@@ -503,7 +470,19 @@ export function CommunityPanel({ embedded = false, stream = false }: { embedded?
                     ) : null}
                   </span>
                 </div>
-                <p className="mt-3 whitespace-pre-wrap break-words leading-relaxed text-[var(--fg)]">{post.body}</p>
+                {(() => {
+                  const { topic, text } = splitTopic(post.body);
+                  return (
+                    <>
+                      {topic ? (
+                        <span className="mt-3 inline-block rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">
+                          {topicLabel(topic)}
+                        </span>
+                      ) : null}
+                      <p className="mt-2 whitespace-pre-wrap break-words leading-relaxed text-[var(--fg)]">{text}</p>
+                    </>
+                  );
+                })()}
 
                 <div className="mt-3 space-y-2.5 border-t border-[var(--border)] pt-3">
                   {(post.comments ?? []).map((c) => (
@@ -573,7 +552,7 @@ export function CommunityPanel({ embedded = false, stream = false }: { embedded?
             <p className="mt-2 text-sm font-medium text-[var(--fg)]">
               {filter === "all" || filter === "post" ? "No member posts yet" : "Nothing here yet"}
             </p>
-            <p className="mt-1 text-xs text-[var(--fg-muted)]">Start the conversation: ask a question or share a lesson from your trading.</p>
+            <p className="mt-1 text-xs text-[var(--fg-muted)]">Tap Post to ask a question or share a lesson from your trading.</p>
           </div>
         ) : stream && memberCount === 0 && filter === "all" ? (
           <p className="text-center text-xs text-[var(--fg-muted)]">No member posts yet. Be the first to start a conversation.</p>

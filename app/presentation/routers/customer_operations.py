@@ -173,6 +173,10 @@ async def support_update(
         public_message=payload.get("public_message") or payload.get("staff_reply"),
         human_accepted=payload.get("human_accepted"),
     )
+    if updated and (payload.get("public_message") or payload.get("staff_reply")):
+        from app.application.services.support_notify import notify_customer
+
+        notify_customer(updated)
     return updated or {"ok": False, "error": "not_found"}
 
 
