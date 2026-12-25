@@ -5,7 +5,7 @@ import { getRuntimeApiBaseUrl } from "@/lib/env";
 export type ConnectAccount = {
   id: string;
   label: string;
-  source: "ea" | "upload";
+  source: "ea" | "upload" | "direct";
   login: string | null;
   server: string | null;
   company: string | null;
@@ -30,6 +30,8 @@ export type ConnectAccount = {
   last_sync_at: string | null;
   online: boolean;
   created_at: string;
+  sync_status?: "connecting" | "ok" | "error" | "auth_failed" | "broker_offline" | "paused" | null;
+  sync_error?: string | null;
 };
 
 export type JournalTrade = {
@@ -132,6 +134,11 @@ export type PropPreset = {
 };
 
 export const connectApi = {
+  directStatus: () => apiFetch<{ available: boolean; max_accounts: number }>("/connect/direct/status"),
+  linkDirect: (body: { label: string; login: string; password: string; server: string }) =>
+    apiFetch<{ account: ConnectAccount }>("/connect/direct", { method: "POST", body, timeoutMs: 120_000 }),
+  resync: (id: string) =>
+    apiFetch<{ status: string; account: ConnectAccount }>(`/connect/accounts/${id}/resync`, { method: "POST", timeoutMs: 120_000 }),
   accounts: () => apiFetch<{ accounts: ConnectAccount[] }>("/connect/accounts"),
   create: (label: string) =>
     apiFetch<{ account: ConnectAccount; key: string | null }>("/connect/accounts", {

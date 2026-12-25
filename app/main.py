@@ -1025,6 +1025,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                     )
                 except Exception:
                     logger.exception("trader_reports_start_failed")
+            try:
+                from app.application.services.broker_sync import sync_loop
+
+                _app.state.broker_sync_task = asyncio.create_task(
+                    sync_loop(), name="broker-sync"
+                )
+            except Exception:
+                logger.exception("broker_sync_start_failed")
             if os.environ.get("QF_WEEKLY_OUTLOOK", "1").lower() not in {
                 "0",
                 "false",

@@ -109,7 +109,7 @@ function ChallengeCard({ c }: { c: PropChallenge }) {
         {s.state === "waiting" || s.state === "account_removed" ? (
           <p className="mt-4 text-sm text-[var(--fg-muted)]">
             {s.message ?? "Link this account again to keep tracking."}{" "}
-            {c.account?.source === "upload" ? "Uploaded reports have no live balance: use the QuantForg Connect EA for live tracking." : null}
+            {c.account?.source === "upload" ? "Uploaded reports have no live balance: connect the account with Log in for live tracking." : null}
           </p>
         ) : (
           <>
@@ -192,7 +192,7 @@ function NewChallengeDialog({
     min_days: "4",
     start_date: new Date().toISOString().slice(0, 10),
   });
-  const eaAccounts = (accounts.data?.accounts ?? []).filter((a) => a.source === "ea");
+  const eaAccounts = (accounts.data?.accounts ?? []).filter((a) => a.source === "ea" || a.source === "direct");
   useEffect(() => {
     if (!f.account_id && eaAccounts[0]) setF((x) => ({ ...x, account_id: eaAccounts[0].id }));
   }, [eaAccounts, f.account_id]);
@@ -264,8 +264,8 @@ function NewChallengeDialog({
         ) : eaAccounts.length === 0 ? (
           <div className="mt-5 space-y-4 rounded-[var(--radius-os)] border border-[var(--border)] bg-[var(--surface-2)] p-4">
             <p className="text-sm leading-6 text-[var(--fg-muted)]">
-              Live tracking reads your prop account every minute, so first link it with the free QuantForg Connect app.
-              It only reads the account and never places trades.
+              Live tracking reads your prop account every minute, so first connect it with your login and investor password
+              (or the QuantForg Connect app). It only reads the account and never places trades.
             </p>
             <Button
               className="h-11 w-full"

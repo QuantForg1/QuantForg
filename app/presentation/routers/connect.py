@@ -143,11 +143,83 @@ async def connect_rotate(account_id: str, user: CurrentUser) -> dict[str, Any]:
 async def connect_delete(account_id: str, user: CurrentUser) -> dict[str, Any]:
     from app.application.services import qf_connect as qc
 
+    raw = await asyncio.to_thread(qc._raw_account, account_id)
+    if (
+        raw
+        and str(raw.get("user_id")) == str(user.id)
+        and raw.get("source") == "direct"
+    ):
+        from app.application.services import broker_sync as bs
+
+        await bs.unlink(raw)
     try:
         await asyncio.to_thread(qc.delete_account, str(user.id), account_id)
     except qc.ConnectError as exc:
         raise _bad(exc, 404) from exc
     return {"ok": True}
+
+
+# ---------------------------------------------------- direct (login) links
+
+
+class DirectBody(BaseModel):
+    label: str = Field(default="", max_length=60)
+    login: str = Field(min_length=3, max_length=16)
+    password: str = Field(min_length=4, max_length=64)
+    server: str = Field(min_length=2, max_length=80)
+
+
+@router.get("/direct/status")
+async def direct_status(user: CurrentUser) -> dict[str, Any]:
+    from app.application.services import broker_sync as bs
+
+    _ = user
+    return {"available": bs.available(), "max_accounts": bs.MAX_DIRECT_PER_USER}
+
+
+@router.post("/direct")
+async def direct_link(body: DirectBody, user: CurrentUser) -> dict[str, Any]:
+    """Connect with login, password and server. The password is passed to the
+    MT5 provider once and never stored or logged by QuantForg."""
+    from app.application.services import broker_sync as bs
+
+    try:
+        account = await bs.link(
+            str(user.id),
+            label=body.label,
+            login=body.login,
+            password=body.password,
+            server=body.server,
+        )
+    except bs.BrokerSyncError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+    from app.application.services import qf_connect as qc
+
+    raw = await asyncio.to_thread(qc._raw_account, account["id"])
+    if raw:
+        task = asyncio.create_task(bs.sync_account(raw))
+        _BG.add(task)
+        task.add_done_callback(_BG.discard)
+    return {"account": account}
+
+
+_BG: set[asyncio.Task[Any]] = set()
+
+
+@router.post("/accounts/{account_id}/resync")
+async def direct_resync(account_id: str, user: CurrentUser) -> dict[str, Any]:
+    from app.application.services import broker_sync as bs, qf_connect as qc
+
+    raw = await asyncio.to_thread(qc._raw_account, account_id)
+    if (
+        not raw
+        or str(raw.get("user_id")) != str(user.id)
+        or raw.get("source") != "direct"
+    ):
+        raise HTTPException(status_code=404, detail="Account not found")
+    status = await bs.sync_account(raw)
+    acc = await asyncio.to_thread(qc.get_account, str(user.id), account_id)
+    return {"status": status, "account": acc}
 
 
 @router.get("/accounts/{account_id}/equity")

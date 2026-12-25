@@ -1,6 +1,8 @@
 """QuantForg Connect: read-only links between a customer's MT5 accounts and QuantForg.
 
-Two ways in, both read-only (QuantForg never places orders through Connect):
+Three ways in, all read-only (QuantForg never places orders through Connect):
+• Direct: login, password and server, synced by a cloud MT5 provider
+  (see broker_sync.py). QuantForg keeps only the provider's account id.
 • The QuantForg Connect EA on the customer's own MT5 terminal posts the
   account state and newly closed trades every minute, authenticated by a
   per-account key that is shown once and stored only as a SHA-256 hash.
@@ -52,6 +54,12 @@ CREATE TABLE IF NOT EXISTS public.connect_accounts (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS connect_accounts_user ON public.connect_accounts (user_id);
+ALTER TABLE public.connect_accounts ADD COLUMN IF NOT EXISTS provider_ref TEXT;
+ALTER TABLE public.connect_accounts ADD COLUMN IF NOT EXISTS provider_region TEXT;
+ALTER TABLE public.connect_accounts ADD COLUMN IF NOT EXISTS sync_status TEXT;
+ALTER TABLE public.connect_accounts ADD COLUMN IF NOT EXISTS sync_error TEXT;
+ALTER TABLE public.connect_accounts ADD COLUMN IF NOT EXISTS
+    history_synced_until TIMESTAMPTZ;
 ALTER TABLE public.connect_accounts ENABLE ROW LEVEL SECURITY;
 CREATE TABLE IF NOT EXISTS public.journal_trades (
     id TEXT PRIMARY KEY,
@@ -195,6 +203,8 @@ def _public_account(r: dict[str, Any]) -> dict[str, Any]:
         "positions": positions,
         "last_sync_at": _iso(last),
         "online": online,
+        "sync_status": r.get("sync_status"),
+        "sync_error": r.get("sync_error"),
         "created_at": _iso(r.get("created_at")),
     }
 
@@ -229,10 +239,19 @@ def _raw_account(account_id: str) -> dict[str, Any] | None:
     return dict(a) if a else None
 
 
-def create_account(user_id: str, label: str, source: str = "ea") -> dict[str, Any]:
+def create_account(
+    user_id: str,
+    label: str,
+    source: str = "ea",
+    *,
+    provider_ref: str | None = None,
+    provider_region: str | None = None,
+    login: str | None = None,
+    server: str | None = None,
+) -> dict[str, Any]:
     """Returns the account and, for EA links, the key (shown once)."""
     label = " ".join((label or "").split())[:60] or "My MT5 account"
-    if source not in ("ea", "upload"):
+    if source not in ("ea", "upload", "direct"):
         raise ConnectError("Unknown source")
     if len(list_accounts(user_id)) >= MAX_ACCOUNTS_PER_USER:
         raise ConnectError(f"You can link up to {MAX_ACCOUNTS_PER_USER} accounts.")
@@ -243,14 +262,20 @@ def create_account(user_id: str, label: str, source: str = "ea") -> dict[str, An
     if _db():
         _exec(
             "INSERT INTO public.connect_accounts "
-            "(id, user_id, label, source, key_hash, created_at) "
-            "VALUES ($1, $2, $3, $4, $5, $6)",
+            "(id, user_id, label, source, key_hash, created_at, provider_ref, "
+            "provider_region, login, server, sync_status) "
+            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
             account_id,
             user_id,
             label,
             source,
             key_hash,
             now,
+            provider_ref,
+            provider_region,
+            login,
+            server,
+            "connecting" if source == "direct" else None,
         )
     else:
         _ACCOUNTS[account_id] = {
@@ -261,6 +286,11 @@ def create_account(user_id: str, label: str, source: str = "ea") -> dict[str, An
             "key_hash": key_hash,
             "positions": [],
             "created_at": now,
+            "provider_ref": provider_ref,
+            "provider_region": provider_region,
+            "login": login,
+            "server": server,
+            "sync_status": "connecting" if source == "direct" else None,
         }
     acc = get_account(user_id, account_id)
     assert acc is not None
@@ -591,6 +621,13 @@ def sync(
     acc = account_for_key(key)
     if acc is None:
         raise PermissionError("Unknown or revoked key")
+    return apply_sync(acc, payload, now=now)
+
+
+def apply_sync(
+    acc: dict[str, Any], payload: dict[str, Any], *, now: datetime | None = None
+) -> dict[str, Any]:
+    """Store an account state (EA or direct provider) and new closed trades."""
     now = now or datetime.now(UTC)
     raw_acc = payload.get("account")
     a: dict[str, Any] = raw_acc if isinstance(raw_acc, dict) else {}
@@ -817,3 +854,45 @@ def stats(trades: list[dict[str, Any]]) -> dict[str, Any]:
 
 def today_utc() -> date:
     return datetime.now(UTC).date()
+
+
+def direct_accounts() -> list[dict[str, Any]]:
+    if _db():
+        return _fetch(
+            "SELECT * FROM public.connect_accounts WHERE source = 'direct' "
+            "AND provider_ref IS NOT NULL"
+        )
+    return [dict(a) for a in _ACCOUNTS.values() if a.get("source") == "direct"]
+
+
+def set_sync_state(
+    account_id: str,
+    status: str,
+    error: str | None = None,
+    *,
+    history_until: datetime | None = None,
+) -> None:
+    if _db():
+        if history_until is not None:
+            _exec(
+                "UPDATE public.connect_accounts SET sync_status = $1, "
+                "sync_error = $2, history_synced_until = $3 WHERE id = $4",
+                status,
+                error,
+                history_until,
+                account_id,
+            )
+        else:
+            _exec(
+                "UPDATE public.connect_accounts SET sync_status = $1, "
+                "sync_error = $2 WHERE id = $3",
+                status,
+                error,
+                account_id,
+            )
+        return
+    a = _ACCOUNTS.get(account_id)
+    if a is not None:
+        a.update(sync_status=status, sync_error=error)
+        if history_until is not None:
+            a["history_synced_until"] = history_until
