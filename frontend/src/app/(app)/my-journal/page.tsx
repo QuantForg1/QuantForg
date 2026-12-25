@@ -170,7 +170,7 @@ export default function MyJournalPage() {
             <div>
               <p className="text-lg font-semibold text-[var(--fg)]">Link your first MT5 account</p>
               <p className="mx-auto mt-1 max-w-md text-sm text-[var(--fg-muted)]">
-                Use the free QuantForg Connect EA for live sync, or upload an MT5 history report. Works with every broker
+                Log in with your MT5 account number, server and investor password, or use the QuantForg Connect app or a history report. Works with every broker
                 and with prop firm accounts.
               </p>
             </div>
@@ -224,7 +224,13 @@ export default function MyJournalPage() {
                     {current.login ? <span className="ml-2 text-[var(--fg-subtle)]">#{current.login}</span> : null}
                   </p>
                   <p className="text-xs text-[var(--fg-muted)]">
-                    {current.source === "ea"
+                    {current.source === "direct"
+                      ? current.sync_status === "ok" && current.last_sync_at
+                        ? `${current.company ?? current.server ?? "MT5"} · connected · updated ${new Date(current.last_sync_at).toLocaleTimeString()}`
+                        : current.sync_status === "connecting" || !current.sync_status
+                          ? "Connecting to your broker and importing your history…"
+                          : current.sync_error ?? "The connection has a problem. Remove it and connect again."
+                      : current.source === "ea"
                       ? current.last_sync_at
                         ? `${current.company ?? current.server ?? "MT5"} · last sync ${new Date(current.last_sync_at).toLocaleString()}`
                         : "Waiting for the first sync from the EA. Check that MT5 is open and the key is pasted."

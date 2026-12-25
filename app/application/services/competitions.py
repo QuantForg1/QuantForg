@@ -157,7 +157,7 @@ def join(
     acc = get_account(user_id, account_id)
     if acc is None:
         raise CompetitionError("Choose one of your linked accounts.")
-    if acc["source"] != "ea":
+    if acc["source"] not in ("ea", "direct"):
         raise CompetitionError("Join with an account linked through QuantForg Connect.")
     if acc["trade_mode"] not in ("demo", "contest"):
         raise CompetitionError("Competitions are for demo accounts only.")

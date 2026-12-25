@@ -83,7 +83,8 @@ async def competition_me(user: CurrentUser) -> dict[str, Any]:
                 "online": a["online"],
             }
             for a in accounts
-            if a["source"] == "ea" and a["trade_mode"] in ("demo", "contest")
+            if a["source"] in ("ea", "direct")
+            and a["trade_mode"] in ("demo", "contest")
         ],
     }
 

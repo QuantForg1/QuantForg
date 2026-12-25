@@ -1,16 +1,17 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Download, FileUp, PlugZap } from "lucide-react";
-import { useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, CheckCircle2, Copy, Download, FileUp, KeyRound, PlugZap } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { DirectLoginForm } from "@/components/connect/direct-login-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { apiServerOrigin, connectApi, eaDownloadUrl, importStatement, type ImportResult } from "@/lib/connect/api";
+import { apiServerOrigin, connectApi, eaDownloadUrl, importStatement, type ConnectAccount, type ImportResult } from "@/lib/connect/api";
 import { cn } from "@/lib/utils";
 
-type Mode = "ea" | "upload";
+type Mode = "login" | "ea" | "upload";
 
 function CopyField({ label, value }: { label: string; value: string }) {
   const [done, setDone] = useState(false);
@@ -54,7 +55,13 @@ export function LinkAccountDialog({
   onLinked?: (accountId: string) => void;
 }) {
   const qc = useQueryClient();
-  const [mode, setMode] = useState<Mode>("ea");
+  const direct = useQuery({ queryKey: ["connect", "direct-status"], queryFn: connectApi.directStatus, enabled: open, staleTime: 5 * 60_000, retry: false });
+  const directOn = direct.data?.available === true;
+  const [mode, setMode] = useState<Mode>("login");
+  const [linked, setLinked] = useState<ConnectAccount | null>(null);
+  useEffect(() => {
+    if (direct.isSuccess && !directOn && mode === "login") setMode("ea");
+  }, [direct.isSuccess, directOn, mode]);
   const [label, setLabel] = useState("My MT5 account");
   const [key, setKey] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -83,7 +90,8 @@ export function LinkAccountDialog({
     if (!v) {
       setKey(null);
       setResult(null);
-      setMode("ea");
+      setLinked(null);
+      setMode(directOn ? "login" : "ea");
     }
     onOpenChange(v);
   };
@@ -93,16 +101,17 @@ export function LinkAccountDialog({
       <DialogContent className="sm:max-w-xl">
         <DialogTitle>Link an MT5 account</DialogTitle>
         <DialogDescription>
-          Read-only. QuantForg reads your balance and trades; it can never open or close a trade through this link.
+          Read-only. QuantForg reads your balance, positions and trade history; it can never open or close a trade through this link.
         </DialogDescription>
 
-        {!key && !result ? (
-          <div role="tablist" aria-label="How to link" className="mt-4 grid grid-cols-2 gap-1 rounded-[var(--radius-sm)] border border-[var(--border)] p-1">
+        {!key && !result && !linked ? (
+          <div role="tablist" aria-label="How to link" className={cn("mt-4 grid gap-1 rounded-[var(--radius-sm)] border border-[var(--border)] p-1", directOn ? "grid-cols-3" : "grid-cols-2")}>
             {(
               [
-                { v: "ea", l: "Live sync (EA)", i: PlugZap },
-                { v: "upload", l: "Upload a report", i: FileUp },
-              ] as const
+                ...(directOn ? [{ v: "login" as const, l: "Log in", i: KeyRound }] : []),
+                { v: "ea" as const, l: directOn ? "MT5 app" : "Live sync (EA)", i: PlugZap },
+                { v: "upload" as const, l: directOn ? "Report" : "Upload a report", i: FileUp },
+              ]
             ).map((o) => (
               <button
                 key={o.v}
@@ -119,6 +128,33 @@ export function LinkAccountDialog({
                 <span className="truncate">{o.l}</span>
               </button>
             ))}
+          </div>
+        ) : null}
+
+        {mode === "login" && directOn && !linked ? (
+          <DirectLoginForm
+            onDone={(a) => {
+              setLinked(a);
+              onLinked?.(a.id);
+            }}
+          />
+        ) : null}
+
+        {linked ? (
+          <div className="mt-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-[var(--success)]" aria-hidden />
+              <div>
+                <p className="text-base font-semibold text-[var(--fg)]">Account {linked.login} is connected</p>
+                <p className="mt-1 text-sm leading-6 text-[var(--fg-muted)]">
+                  QuantForg is importing your full trade history now. Balance, positions and new trades then update every
+                  minute, even when MT5 is closed on your phone or computer.
+                </p>
+              </div>
+            </div>
+            <Button className="h-11 w-full" onClick={() => reset(false)}>
+              Done
+            </Button>
           </div>
         ) : null}
 
