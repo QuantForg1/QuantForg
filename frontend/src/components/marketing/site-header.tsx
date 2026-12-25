@@ -14,6 +14,7 @@ const LINKS = [
   { href: "/gold-trading-robot", label: "Gold Robot" },
   { href: "/ai-trading-assistant", label: "QuantForg AI" },
   { href: "/strategies", label: "Strategies" },
+  { href: "/tools", label: "Free tools" },
   { href: "/learn", label: "Learn" },
   { href: "/pricing", label: "Pricing" },
 ] as const;
@@ -21,7 +22,7 @@ const LINKS = [
 export function SiteHeader({
   active,
 }: {
-  active?: "home" | "pricing" | "purchase" | "contact" | "live" | "billing" | "learn" | "courses" | "signals";
+  active?: "home" | "pricing" | "purchase" | "contact" | "live" | "billing" | "learn" | "courses" | "signals" | "tools";
 }) {
   const [open, setOpen] = useState(false);
   const auth = useAuthOptional();
@@ -41,6 +42,7 @@ export function SiteHeader({
               (item.href === "/pricing" && active === "pricing") ||
               (item.href === "/live" && active === "live") ||
               (item.href === "/learn" && active === "learn") ||
+              (item.href === "/tools" && active === "tools") ||
               (item.href === "/courses" && active === "courses") ||
               (item.href === "/gold-signals" && active === "signals");
             return (

@@ -3,6 +3,7 @@ import { RiskSimulator } from "@/components/billing/risk-simulator";
 import { PublicMarketProviders } from "@/providers/public-market-providers";
 import { CheckoutStatusNote } from "@/components/billing/checkout-status-note";
 import { PlanPrice } from "@/components/billing/plan-price";
+import { LocalCurrencyPicker, LocalPrice } from "@/components/billing/local-price";
 import Link from "next/link";
 import { Check, Shield } from "lucide-react";
 import { BrandMark } from "@/components/brand/brand-logo";
@@ -84,7 +85,11 @@ export default function PricingPage() {
             </p>
           ) : null}
 
-          <div className="mt-10 grid items-stretch gap-4 sm:gap-5 lg:grid-cols-3">
+          <div className="mt-8 flex justify-center">
+            <LocalCurrencyPicker />
+          </div>
+
+          <div className="mt-6 grid items-stretch gap-4 sm:gap-5 lg:grid-cols-3">
             {BILLING_PLANS.map((plan) => (
               <article
                 key={plan.id}
@@ -106,8 +111,9 @@ export default function PricingPage() {
                 <p className="mt-5">
                   <PlanPrice plan={plan} />
                 </p>
+                <LocalPrice usd={plan.monthlyPriceUsd} />
                 <p className="mt-1 text-xs text-[var(--fg-subtle)]">
-                  Monthly USD price · paid via {PAYMENT_METHOD_LABEL}
+                  Charged in USD · paid via {PAYMENT_METHOD_LABEL}
                 </p>
                 <ul className="mt-5 flex-1 space-y-2">
                   {plan.entitlements.map((item) => (

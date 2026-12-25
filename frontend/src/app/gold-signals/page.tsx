@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { PlanPrice } from "@/components/billing/plan-price";
+import { LocalPrice } from "@/components/billing/local-price";
 import Link from "next/link";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
@@ -103,6 +104,7 @@ export default function GoldSignalsPage() {
                 <p className="mt-2">
                   <PlanPrice plan={plan} />
                 </p>
+                <LocalPrice usd={plan.monthlyPriceUsd} />
                 <p className="mt-2 text-sm text-[var(--fg-muted)]">{plan.positioning}</p>
                 <Link
                   href={`/register?plan=${plan.id}`}
