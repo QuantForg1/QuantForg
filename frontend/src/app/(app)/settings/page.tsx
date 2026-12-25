@@ -1373,7 +1373,7 @@ export default function SettingsPage() {
         </div>
       )}
       <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
-        <DialogContent className="w-[min(92vw,28rem)]">
+        <DialogContent className="sm:w-[min(92vw,28rem)]">
           <DialogTitle>{confirm?.title}</DialogTitle>
           <DialogDescription className="mt-2">{confirm?.body}</DialogDescription>
           <div className="mt-5 flex flex-wrap justify-end gap-2">

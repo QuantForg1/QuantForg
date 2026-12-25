@@ -283,7 +283,7 @@ export function MfaSecurityPanel() {
           </>
         )}
         <Dialog open={disableId !== null} onOpenChange={(open) => { if (!open) setDisableId(null); }}>
-          <DialogContent className="w-[min(92vw,28rem)]">
+          <DialogContent className="sm:w-[min(92vw,28rem)]">
             <DialogTitle>Disable two-factor authentication?</DialogTitle>
             <DialogDescription className="mt-2">
               This authenticator factor stops protecting the account. Sign-in will no longer ask for a code from it.
@@ -307,7 +307,7 @@ export function MfaSecurityPanel() {
           </DialogContent>
         </Dialog>
         <Dialog open={confirmRegen} onOpenChange={setConfirmRegen}>
-          <DialogContent className="w-[min(92vw,28rem)]">
+          <DialogContent className="sm:w-[min(92vw,28rem)]">
             <DialogTitle>Replace recovery codes?</DialogTitle>
             <DialogDescription className="mt-2">
               New codes are shown once. Previously saved recovery codes stop working.

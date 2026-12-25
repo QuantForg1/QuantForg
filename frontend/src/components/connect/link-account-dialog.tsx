@@ -90,7 +90,7 @@ export function LinkAccountDialog({
 
   return (
     <Dialog open={open} onOpenChange={reset}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="sm:max-w-xl">
         <DialogTitle>Link an MT5 account</DialogTitle>
         <DialogDescription>
           Read-only. QuantForg reads your balance and trades; it can never open or close a trade through this link.
@@ -111,12 +111,12 @@ export function LinkAccountDialog({
                 aria-selected={mode === o.v}
                 onClick={() => setMode(o.v)}
                 className={cn(
-                  "inline-flex h-9 items-center justify-center gap-2 rounded-[calc(var(--radius-sm)-2px)] text-sm font-medium",
+                  "inline-flex h-11 min-w-0 items-center justify-center gap-2 rounded-[calc(var(--radius-sm)-2px)] px-2 text-sm font-medium transition-colors",
                   mode === o.v ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]",
                 )}
               >
-                <o.i className="h-4 w-4" aria-hidden />
-                {o.l}
+                <o.i className="h-4 w-4 shrink-0" aria-hidden />
+                <span className="truncate">{o.l}</span>
               </button>
             ))}
           </div>
@@ -130,9 +130,9 @@ export function LinkAccountDialog({
             </p>
             <label className="block">
               <span className="mb-1 block text-xs font-medium text-[var(--fg-muted)]">Account name</span>
-              <Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} />
+              <Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} className="h-11 text-base sm:text-sm" />
             </label>
-            <Button className="w-full" onClick={() => create.mutate()} disabled={create.isPending || !label.trim()}>
+            <Button className="h-11 w-full" onClick={() => create.mutate()} disabled={create.isPending || !label.trim()}>
               {create.isPending ? "Creating…" : "Create my Connect key"}
             </Button>
           </div>
@@ -174,7 +174,7 @@ export function LinkAccountDialog({
                 </span>
               </li>
             </ol>
-            <Button className="w-full" variant="secondary" onClick={() => reset(false)}>
+            <Button className="h-11 w-full" variant="secondary" onClick={() => reset(false)}>
               Done
             </Button>
           </div>
@@ -220,7 +220,7 @@ export function LinkAccountDialog({
               {result.duplicates ? ` · ${result.duplicates} already in your journal` : ""}
               {result.skipped ? ` · ${result.skipped} rows skipped (deposits, withdrawals or unreadable rows)` : ""}.
             </p>
-            <Button className="w-full" onClick={() => reset(false)}>
+            <Button className="h-11 w-full" onClick={() => reset(false)}>
               See my journal
             </Button>
           </div>

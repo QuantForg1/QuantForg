@@ -524,7 +524,7 @@ export default function RobotControlCenterPage() {
       </PageMotion>
 
       <Dialog open={subscribeOpen} onOpenChange={setSubscribeOpen}>
-        <DialogContent className="w-[min(94vw,460px)]" data-testid="rcc-activate-robot">
+        <DialogContent className="sm:w-[min(94vw,460px)]" data-testid="rcc-activate-robot">
           <DialogTitle>Activate Your QuantForg Robot</DialogTitle>
           <p className="text-sm text-[var(--fg-muted)]">
             Your broker has been successfully connected and verified. To activate automated
@@ -552,7 +552,7 @@ export default function RobotControlCenterPage() {
       </Dialog>
 
       <Dialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
-        <DialogContent className="w-[min(94vw,440px)]">
+        <DialogContent className="sm:w-[min(94vw,440px)]">
           {confirm ? (
             <form
               className="space-y-3"
