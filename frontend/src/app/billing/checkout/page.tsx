@@ -29,7 +29,28 @@ function CheckoutInner() {
   const params = useSearchParams();
   const { isAuthenticated, loading } = useAuth();
   const planId = (params.get("plan") || "professional") as PlanId;
-  const plan = useMemo(() => getPlan(planId), [planId]);
+  const basePlan = useMemo(() => getPlan(planId), [planId]);
+  const [livePrice, setLivePrice] = useState<number | null>(null);
+  // Show exactly what the server will charge (Admin price changes included).
+  useEffect(() => {
+    let active = true;
+    billingApi
+      .plans()
+      .then((value) => {
+        const plans = asRecord(value).plans;
+        const row = Array.isArray(plans) ? plans.map(asRecord).find((p) => p.id === planId) : undefined;
+        const price = Number(row?.monthly_price_usd);
+        if (active && Number.isFinite(price) && price > 0) setLivePrice(price);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [planId]);
+  const plan = useMemo(
+    () => (basePlan && livePrice !== null ? { ...basePlan, monthlyPriceUsd: livePrice } : basePlan),
+    [basePlan, livePrice],
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);

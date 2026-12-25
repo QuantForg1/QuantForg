@@ -170,15 +170,21 @@ class BillingService:
         from app.domain.billing.plan_overrides import list_plans_merged
 
         plans = plans_public()
-        uow = await _uow()
         try:
-            session = uow._require_session()
-            plans = await list_plans_merged(session)
-            await uow.rollback()
+            uow = await _uow()
         except Exception:
-            with contextlib.suppress(Exception):
+            # Database not ready (e.g. during a restart): show the standard
+            # catalog instead of an error on the pricing page.
+            uow = None
+        if uow is not None:
+            try:
+                session = uow._require_session()
+                plans = await list_plans_merged(session)
                 await uow.rollback()
-            plans = plans_public()
+            except Exception:
+                with contextlib.suppress(Exception):
+                    await uow.rollback()
+                plans = plans_public()
         active_plans = [p for p in plans if p.get("active", True) is not False]
         return {
             "plans": active_plans,
@@ -635,6 +641,22 @@ class BillingService:
         uow = await _uow()
         try:
             session = uow._require_session()
+            steps.append("resolve_price")
+            # Charge exactly what the pricing page shows: admin price overrides
+            # apply, and a plan switched off in Admin cannot be bought.
+            from app.domain.billing.plan_overrides import (
+                fetch_overrides,
+                resolve_plan_amount,
+            )
+
+            override = (await fetch_overrides(session)).get(plan.plan_id)
+            if override and override.get("active") is False:
+                raise ValidationError(
+                    "That plan is not available",
+                    code="UNKNOWN_PLAN",
+                    details={"plan_id": plan_id},
+                )
+            amount_usd = resolve_plan_amount(plan, override)
             steps.append("find_pending_invoice")
             # Idempotent reuse of a fresh pending invoice for the same plan.
             existing = (
@@ -648,13 +670,18 @@ class BillingService:
                         FROM billing_orders
                         WHERE user_id = :user_id
                           AND plan_id = :plan_id
+                          AND amount_usd = :amount_usd
                           AND status IN ('pending_payment', 'confirming', 'partially_paid')
                           AND created_at > (timezone('utc', now()) - interval '30 minutes')
                           AND invoice_url IS NOT NULL
                         ORDER BY created_at DESC
                         LIMIT 1
                         """),
-                        {"user_id": str(user_id), "plan_id": plan.plan_id},
+                        {
+                            "user_id": str(user_id),
+                            "plan_id": plan.plan_id,
+                            "amount_usd": amount_usd,
+                        },
                     )
                 )
                 .mappings()
@@ -692,7 +719,7 @@ class BillingService:
                     "user_id": str(user_id),
                     "plan_id": plan.plan_id,
                     "license_tier": plan.license_tier,
-                    "amount_usd": str(plan.amount_usd),
+                    "amount_usd": str(amount_usd),
                 },
             )
             await session.commit()
@@ -713,7 +740,7 @@ class BillingService:
 
             steps.append("create_invoice")
             body: dict[str, Any] = {
-                "price_amount": float(plan.amount_usd),
+                "price_amount": float(amount_usd),
                 "price_currency": "usd",
                 "order_id": code,
                 "order_description": f"QuantForg {plan.name} monthly subscription",
@@ -834,7 +861,7 @@ class BillingService:
                         payload={
                             "summary": (
                                 f"Invoice for {plan.name} "
-                                f"(${plan.amount_usd} USD) is ready for Crypto Payment."
+                                f"(${amount_usd} USD) is ready for Crypto Payment."
                             )
                         },
                     )
