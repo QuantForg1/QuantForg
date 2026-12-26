@@ -1291,6 +1291,12 @@
   .hero {
     margin-top: -60px;
     padding: 72px 0 64px;
+    /* Phones: the same mountain backdrop as the rest of the site. */
+    background-color: var(--qf-background);
+    background-image: var(--bg-ambient);
+    background-size: cover;
+    background-position: center bottom;
+    background-repeat: no-repeat;
   }
 
   .heroPicture {
