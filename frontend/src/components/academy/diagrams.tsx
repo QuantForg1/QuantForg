@@ -891,10 +891,10 @@ function LiquiditySweep() {
     <Frame label="Liquidity sweep above equal highs" h={260}>
       <line x1={40} x2={560} y1={80} y2={80} stroke={DOWN} strokeDasharray="6 4" />
       <T x={565} y={80} anchor="start" size={11} fill={DOWN}>equal highs</T>
-      <T x={300} y={50} size={11} fill={MUTED}>buy stops of sellers and breakout orders rest above</T>
+      <T x={40} y={34} anchor="start" size={11} fill={MUTED}>buy stops of sellers and breakout orders rest above</T>
       <Candles data={[[200, 160, 150, 205], [160, 120, 80, 170], [125, 170, 115, 180], [170, 130, 125, 175], [130, 95, 82, 140], [100, 140, 92, 150], [140, 110, 105, 150], [110, 105, 55, 125], [105, 160, 98, 168], [160, 200, 150, 210], [198, 225, 190, 235]]} x0={60} step={46} />
       <circle cx={382} cy={58} r={12} fill="none" stroke={ACC} strokeWidth={2} />
-      <T x={440} y={36} size={12} fill={ACC} weight={700}>sweep, then reversal</T>
+      <T x={402} y={56} anchor="start" size={12} fill={ACC} weight={700}>sweep, then reversal</T>
       <T x={320} y={252} size={11} fill={MUTED}>Illustration. Not every sweep reverses; treat it as one clue, not a rule.</T>
     </Frame>
   );
@@ -904,7 +904,7 @@ function FairValueGap() {
   return (
     <Frame label="Fair value gap" h={250}>
       <rect x={110} y={95} width={420} height={45} fill="color-mix(in srgb, var(--accent) 18%, transparent)" stroke={ACC} strokeDasharray="5 4" />
-      <T x={520} y={117} anchor="end" size={12} fill={ACC} weight={700}>gap between candle 1 high and candle 3 low</T>
+      <T x={530} y={170} anchor="end" size={12} fill={ACC} weight={700}>gap: candle 1 high to candle 3 low</T>
       <Candles data={[[200, 160, 140, 210], [160, 60, 52, 170], [70, 40, 30, 95], [45, 60, 38, 70], [60, 85, 55, 92], [85, 110, 80, 118], [108, 80, 72, 114]]} x0={100} step={60} w={24} />
       <T x={100} y={226} size={11} fill={MUTED}>1</T>
       <T x={160} y={226} size={11} fill={MUTED}>2</T>
@@ -918,7 +918,7 @@ function OrderBlock() {
   return (
     <Frame label="Order block" h={250}>
       <rect x={80} y={150} width={480} height={36} fill="color-mix(in srgb, var(--success) 16%, transparent)" stroke={UP} strokeDasharray="5 4" />
-      <T x={555} y={168} anchor="end" size={12} fill={UP} weight={700}>last down candle before the impulse</T>
+      <T x={555} y={204} anchor="end" size={12} fill={UP} weight={700}>order block: last down candle before the impulse</T>
       <Candles data={[[120, 150, 112, 158], [150, 182, 145, 190], [182, 150, 146, 186], [150, 90, 84, 156], [92, 55, 48, 98], [56, 70, 50, 78], [70, 110, 64, 118], [110, 150, 104, 160], [150, 128, 120, 154]]} x0={100} step={50} w={22} />
       <T x={320} y={240} size={11} fill={MUTED}>Illustration. A zone where a strong move began; a reaction on return is possible, not certain.</T>
     </Frame>
@@ -930,11 +930,11 @@ function BosChoch() {
     <Frame label="Break of structure and change of character" h={260}>
       <polyline points="30,210 90,150 120,175 180,110 210,140 270,80 300,115 340,160 380,130 430,190 470,165 540,225" fill="none" stroke={FG} strokeWidth={2.4} />
       <line x1={180} x2={290} y1={110} y2={110} stroke={UP} strokeDasharray="5 4" />
-      <T x={240} y={98} size={11} fill={UP} weight={700}>BOS (new high)</T>
+      <T x={292} y={74} anchor="start" size={11} fill={UP} weight={700}>BOS (new high)</T>
       <line x1={210} x2={360} y1={140} y2={140} stroke={DOWN} strokeDasharray="5 4" />
       <T x={330} y={180} size={11} fill={DOWN} weight={700}>CHoCH: breaks last higher low</T>
       <line x1={340} x2={480} y1={160} y2={160} stroke={DOWN} strokeDasharray="5 4" />
-      <T x={480} y={210} size={11} fill={DOWN} weight={700}>BOS down confirms</T>
+      <T x={430} y={228} anchor="end" size={11} fill={DOWN} weight={700}>BOS down confirms</T>
       <T x={320} y={250} size={11} fill={MUTED}>Same idea as classic market structure, with different labels.</T>
     </Frame>
   );
@@ -971,13 +971,13 @@ function WalkForward() {
       <T x={320} y={18} size={12} fill={SUB}>Walk-forward: optimise on one block, test on the next unseen block</T>
       {rows.map((i) => {
         const y = 40 + i * 58;
-        const x = 40 + i * 120;
+        const x = 30 + i * 100;
         return (
           <g key={i}>
-            <rect x={x} y={y} width={240} height={40} rx={6} fill="color-mix(in srgb, var(--accent) 22%, transparent)" stroke={ACC} />
-            <T x={x + 120} y={y + 20} size={12} weight={700}>In-sample (build)</T>
-            <rect x={x + 246} y={y} width={110} height={40} rx={6} fill="color-mix(in srgb, var(--success) 22%, transparent)" stroke={UP} />
-            <T x={x + 301} y={y + 20} size={12} weight={700}>Out-of-sample</T>
+            <rect x={x} y={y} width={220} height={40} rx={6} fill="color-mix(in srgb, var(--accent) 22%, transparent)" stroke={ACC} />
+            <T x={x + 110} y={y + 20} size={12} weight={700}>In-sample (build)</T>
+            <rect x={x + 226} y={y} width={110} height={40} rx={6} fill="color-mix(in srgb, var(--success) 22%, transparent)" stroke={UP} />
+            <T x={x + 281} y={y + 20} size={12} weight={700}>Out-of-sample</T>
           </g>
         );
       })}
