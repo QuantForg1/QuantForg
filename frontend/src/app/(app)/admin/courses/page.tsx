@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PhotoSlots } from "@/components/academy/photo-slots";
 import { useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ApiError, apiFetch } from "@/lib/api/client";
@@ -149,6 +150,8 @@ function Editor({ id, run, onGone }: { id: string; run: (fn: () => Promise<unkno
   const { course, lessons } = detail.data;
 
   return (
+    <div className="space-y-5">
+    <PhotoSlots courseId={id} />
     <div className="space-y-5 rounded-xl border border-[var(--border)] p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -281,6 +284,7 @@ function Editor({ id, run, onGone }: { id: string; run: (fn: () => Promise<unkno
           Add lesson
         </button>
       </div>
+    </div>
     </div>
   );
 }

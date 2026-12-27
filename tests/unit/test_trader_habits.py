@@ -103,7 +103,8 @@ def test_plan_validation_and_overview() -> None:
         created["key"],
         {"account": {"balance": 1000, "equity": 1000, "trade_mode": "demo"}},
     )
-    now = datetime.now(UTC)
+    # Midday UTC so "one hour ago" stays on the same local day in any default zone.
+    now = datetime.now(UTC).replace(hour=10, minute=0, second=0, microsecond=0)
     qc.upsert_trades(
         "u1", created["account"]["id"], [t(now - timedelta(hours=1), 20, 10, i=1)]
     )

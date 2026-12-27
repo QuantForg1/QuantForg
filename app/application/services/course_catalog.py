@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlparse
 
-LEVELS = ("beginner", "intermediate", "advanced")
+LEVELS = ("beginner", "intermediate", "advanced", "professional")
 STATUSES = ("draft", "published")
 
 
@@ -35,7 +35,9 @@ def clean_cover_url(value: str | None) -> str | None:
 
 def check_level(level: str) -> str:
     if level not in LEVELS:
-        raise CourseError("Level must be beginner, intermediate or advanced")
+        raise CourseError(
+            "Level must be beginner, intermediate, advanced or professional"
+        )
     return level
 
 
@@ -52,6 +54,7 @@ def percent_complete(done: int, total: int) -> int:
 
 MAX_QUESTIONS = 10
 PASS_RATIO = 0.7
+EXAM_PASS_RATIO = 0.8
 
 
 def parse_quiz(text: str | None) -> list[dict[str, object]]:
@@ -100,7 +103,7 @@ def public_quiz(quiz: list[dict[str, object]] | None) -> list[dict[str, object]]
 
 
 def grade_quiz(
-    quiz: list[dict[str, object]], answers: list[int]
+    quiz: list[dict[str, object]], answers: list[int], *, pass_ratio: float = PASS_RATIO
 ) -> tuple[int, int, bool]:
     total = len(quiz)
     if total == 0:
@@ -108,5 +111,22 @@ def grade_quiz(
     correct = sum(
         1 for i, q in enumerate(quiz) if i < len(answers) and answers[i] == q["answer"]
     )
-    needed = max(1, -(-int(total * PASS_RATIO * 100) // 100))
+    needed = max(1, -(-int(total * pass_ratio * 100) // 100))
     return correct, total, correct >= needed
+
+
+def review_quiz(
+    quiz: list[dict[str, object]], answers: list[int], *, passed: bool
+) -> list[dict[str, object]]:
+    """Per-question feedback. The right answer is shown only after a pass, so a
+    failed attempt teaches through the explanation without giving the key away."""
+    out: list[dict[str, object]] = []
+    for i, q in enumerate(quiz):
+        right = i < len(answers) and answers[i] == q["answer"]
+        item: dict[str, object] = {"correct": right}
+        if q.get("explain") and (right or passed):
+            item["explain"] = q["explain"]
+        if passed:
+            item["answer"] = q["answer"]
+        out.append(item)
+    return out
