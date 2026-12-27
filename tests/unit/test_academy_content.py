@@ -48,6 +48,11 @@ DIAGRAMS = {
     "trend-types",
     "candle-anatomy",
     "order-types",
+    "broker-models",
+    "cost-stack",
+    "margin-ladder",
+    "mt5-layout",
+    "recovery-gain",
 }
 CHARTS = {"uptrend", "downtrend", "range", "candles-basic"}
 BANNED = ("guaranteed profit", "risk-free", "can't lose", "sure profit")
