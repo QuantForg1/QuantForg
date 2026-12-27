@@ -601,6 +601,37 @@ function Mt5Layout() {
   );
 }
 
+function RecoveryGain() {
+  const data = [
+    [10, 11.1],
+    [20, 25],
+    [30, 42.9],
+    [50, 100],
+    [75, 300],
+    [90, 900],
+  ] as const;
+  const h = (v: number) => (Math.log10(1 + v) / Math.log10(1001)) * 190;
+  return (
+    <Frame label="Gain needed to recover a loss" h={290}>
+      <T x={320} y={18} size={12} fill={SUB}>Loss (red) and the gain needed to get back to the start (green)</T>
+      {data.map(([loss, gain], i) => {
+        const x = 50 + i * 95;
+        return (
+          <g key={loss}>
+            <rect x={x} y={240 - h(loss)} width={30} height={h(loss)} rx={4} fill={DOWN} opacity={0.85} />
+            <rect x={x + 34} y={240 - h(gain)} width={30} height={h(gain)} rx={4} fill={UP} opacity={0.85} />
+            <T x={x + 15} y={232 - h(loss)} size={11} weight={700} fill={DOWN}>−{loss}%</T>
+            <T x={x + 49} y={232 - h(gain)} size={11} weight={700} fill={UP}>+{gain}%</T>
+            <T x={x + 32} y={258} size={11} fill={MUTED}>lose {loss}%</T>
+          </g>
+        );
+      })}
+      <line x1={40} x2={610} y1={240} y2={240} stroke={LINE} />
+      <T x={320} y={280} size={11} fill={MUTED}>Needed gain = loss ÷ what is left. Bar heights use a log scale.</T>
+    </Frame>
+  );
+}
+
 const REGISTRY: Record<string, (props: P) => ReactNode> = {
   "fx-turnover": FxTurnover,
   "supply-demand": SupplyDemand,
@@ -623,6 +654,7 @@ const REGISTRY: Record<string, (props: P) => ReactNode> = {
   "cost-stack": CostStack,
   "margin-ladder": MarginLadder,
   "mt5-layout": Mt5Layout,
+  "recovery-gain": RecoveryGain,
 };
 
 export const DIAGRAM_NAMES = Object.keys(REGISTRY);

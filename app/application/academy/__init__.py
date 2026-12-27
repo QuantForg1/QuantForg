@@ -10,5 +10,6 @@ from typing import Any
 
 from app.application.academy.forex_fundamentals import COURSE as FOREX_FUNDAMENTALS
 from app.application.academy.platforms_brokers import COURSE as PLATFORMS_BROKERS
+from app.application.academy.risk_management import COURSE as RISK_MANAGEMENT
 
-COURSES: list[dict[str, Any]] = [FOREX_FUNDAMENTALS, PLATFORMS_BROKERS]
+COURSES: list[dict[str, Any]] = [FOREX_FUNDAMENTALS, PLATFORMS_BROKERS, RISK_MANAGEMENT]
