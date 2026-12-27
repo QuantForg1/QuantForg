@@ -5,12 +5,15 @@ from __future__ import annotations
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app.application.dto.auth import AuthUserDTO
 from app.application.services.community_board import StoreUnavailable
 from app.application.services.course_catalog import (
+    EXAM_PASS_RATIO,
+    PASS_RATIO,
     CourseError,
     check_level,
     check_publishable,
@@ -20,6 +23,7 @@ from app.application.services.course_catalog import (
     parse_quiz,
     percent_complete,
     public_quiz,
+    review_quiz,
     slugify,
 )
 from app.domain.enums.user import UserRole
@@ -56,7 +60,7 @@ class LessonIn(BaseModel):
 
 
 class QuizAnswers(BaseModel):
-    answers: list[int] = Field(max_length=20)
+    answers: list[int] = Field(max_length=40)
 
 
 class LessonEdit(BaseModel):
@@ -234,6 +238,109 @@ async def studio_delete_lesson(lesson_id: str, _: Studio) -> dict[str, Any]:
 # ---- Public catalog ----
 
 
+# ---- Lesson photos (owner uploads real, licensed photos into slots) ----
+
+_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+_MAX_IMAGE = 3 * 1024 * 1024
+
+
+@router.get("/media/{media_id}")
+async def media(media_id: str) -> Response:
+    try:
+        found = await _store().media(_uuid(media_id))
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+    if found is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    mime, data = found
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={"Cache-Control": "public, max-age=604800, immutable"},
+    )
+
+
+@router.get("/studio/{course_id}/photo-slots")
+async def studio_photo_slots(course_id: str, _: Studio) -> dict[str, Any]:
+    """Every photo the lessons ask for (from the lesson's photo blocks), with
+    the brief and whether a photo has been uploaded."""
+    store = _store()
+    cid = _uuid(course_id)
+    try:
+        lessons = await store.lessons(cid)
+        media_rows = await store.lesson_media(cid)
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+    filled = {(m["lesson_id"], m["slot"]): m for m in media_rows}
+    slots = [
+        {
+            "lesson_id": None,
+            "lesson_title": "Course cover",
+            "slot": "cover",
+            "brief": "Wide course cover photo, 1600x900 or larger.",
+            "media": filled.get((None, "cover")),
+        }
+    ]
+    for lesson in lessons:
+        for block in lesson.get("blocks") or []:
+            if isinstance(block, dict) and block.get("type") == "photo":
+                slot = str(block.get("slot") or "")
+                slots.append(
+                    {
+                        "lesson_id": lesson["id"],
+                        "lesson_title": lesson["title"],
+                        "slot": slot,
+                        "brief": block.get("brief") or "",
+                        "media": filled.get((lesson["id"], slot)),
+                    }
+                )
+    return {"slots": slots}
+
+
+@router.post("/studio/{course_id}/media", status_code=status.HTTP_201_CREATED)
+async def studio_upload_media(
+    course_id: str,
+    _: Studio,
+    file: Annotated[UploadFile, File()],
+    slot: Annotated[str, Form(max_length=60)],
+    lesson_id: Annotated[str | None, Form()] = None,
+    alt: Annotated[str, Form(max_length=300)] = "",
+    caption: Annotated[str, Form(max_length=300)] = "",
+    credit: Annotated[str, Form(max_length=200)] = "",
+) -> dict[str, Any]:
+    mime = (file.content_type or "").lower()
+    if mime not in _IMAGE_TYPES:
+        raise HTTPException(status_code=422, detail="Use a JPEG, PNG or WebP image")
+    data = await file.read(_MAX_IMAGE + 1)
+    if len(data) > _MAX_IMAGE:
+        raise HTTPException(status_code=413, detail="Images must be 3 MB or smaller")
+    if not alt.strip():
+        raise HTTPException(status_code=422, detail="Describe the photo (alt text)")
+    try:
+        media_id = await _store().save_media(
+            course_id=_uuid(course_id),
+            lesson_id=_uuid(lesson_id) if lesson_id else None,
+            slot=slot.strip(),
+            mime=mime,
+            data=data,
+            alt=alt.strip(),
+            caption=caption.strip(),
+            credit=credit.strip(),
+        )
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+    return {"id": media_id, "src": f"/api/v1/courses/media/{media_id}"}
+
+
+@router.delete("/studio/media/{media_id}")
+async def studio_delete_media(media_id: str, _: Studio) -> dict[str, Any]:
+    try:
+        await _store().delete_media(_uuid(media_id))
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+    return {"deleted": True}
+
+
 @router.get("")
 async def catalog() -> dict[str, Any]:
     try:
@@ -273,7 +380,14 @@ async def detail(slug: str) -> dict[str, Any]:
         lessons = await store.lessons(course["id"])
         for item in lessons:
             item["quiz"] = public_quiz(item.get("quiz"))
-        return {"course": course, "lessons": lessons}
+        modules = await store.modules(course["id"])
+        media = await store.lesson_media(course["id"])
+        return {
+            "course": course,
+            "modules": modules,
+            "lessons": lessons,
+            "media": media,
+        }
     except StoreUnavailable as exc:
         raise _unavailable() from exc
 
@@ -339,7 +453,10 @@ async def submit_quiz(
         )
         if lesson is None or not lesson.get("quiz"):
             raise HTTPException(status_code=404, detail="Quiz not found")
-        correct, total, passed = grade_quiz(lesson["quiz"], body.answers)
+        ratio = EXAM_PASS_RATIO if lesson.get("kind") == "exam" else PASS_RATIO
+        correct, total, passed = grade_quiz(
+            lesson["quiz"], body.answers, pass_ratio=ratio
+        )
         if passed:
             await store.mark_complete(str(user.id), course["id"], lid)
         done = await store.completed(str(user.id), course["id"])
@@ -347,6 +464,8 @@ async def submit_quiz(
             "passed": passed,
             "correct": correct,
             "total": total,
+            "pass_mark": round(ratio * 100),
+            "review": review_quiz(lesson["quiz"], body.answers, passed=passed),
             "completed_lesson_ids": done,
             "percent": percent_complete(len(done), course["lesson_count"]),
         }

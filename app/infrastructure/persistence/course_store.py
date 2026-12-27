@@ -15,8 +15,24 @@ _COURSE_COLS = (
     "c.id, c.slug, c.title, c.summary, c.level, c.cover_url, c.status, c.updated_at, "
     "(SELECT count(*) FROM public.course_lessons l WHERE l.course_id = c.id), "
     "(SELECT coalesce(sum(l.duration_min), 0) FROM public.course_lessons l "
-    "WHERE l.course_id = c.id)"
+    "WHERE l.course_id = c.id), "
+    "c.subtitle, c.path, c.position, c.hours, c.audience, c.outcomes, c.prerequisites, "
+    "c.theme, (SELECT count(*) FROM public.course_modules m WHERE m.course_id = c.id), "
+    "(SELECT m.id::text FROM public.course_media m WHERE m.course_id = c.id "
+    "AND m.lesson_id IS NULL AND m.slot = 'cover' LIMIT 1)"
 )
+
+
+def _json_list(value: Any) -> list[Any]:
+    if isinstance(value, list):
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            return []
+        return parsed if isinstance(parsed, list) else []
+    return []
 
 
 def _unavailable(exc: ProgrammingError) -> None:
@@ -42,6 +58,16 @@ def _course(row: Any) -> dict[str, Any]:
         "updated_at": _time(row[7]),
         "lesson_count": int(row[8]),
         "total_minutes": int(row[9]),
+        "subtitle": row[10] or "",
+        "path": row[11] or "foundation",
+        "position": int(row[12] or 100),
+        "hours": float(row[13]) if row[13] is not None else None,
+        "audience": row[14] or "",
+        "outcomes": _json_list(row[15]),
+        "prerequisites": _json_list(row[16]),
+        "theme": row[17] or "teal",
+        "module_count": int(row[18] or 0),
+        "cover_media": f"/api/v1/courses/media/{row[19]}" if row[19] else None,
     }
 
 
@@ -53,7 +79,12 @@ def _lesson(row: Any) -> dict[str, Any]:
         "body": row[3],
         "video_url": row[4],
         "duration_min": int(row[5]),
-        "quiz": row[6] if isinstance(row[6], list) else [],
+        "quiz": _json_list(row[6]),
+        "module_id": str(row[7]) if row[7] else None,
+        "key": row[8],
+        "kind": row[9] or "lesson",
+        "blocks": _json_list(row[10]),
+        "objectives": _json_list(row[11]),
     }
 
 
@@ -80,7 +111,8 @@ class PostgresCourseStore:
     async def list_courses(self, *, published_only: bool) -> list[dict[str, Any]]:
         where = "WHERE c.status = 'published'" if published_only else ""
         rows = await self._all(
-            f"SELECT {_COURSE_COLS} FROM public.courses c {where} ORDER BY c.updated_at DESC"
+            f"SELECT {_COURSE_COLS} FROM public.courses c {where} "
+            "ORDER BY c.position, c.updated_at DESC"
         )
         courses = [_course(r) for r in rows]
         if published_only:
@@ -106,12 +138,98 @@ class PostgresCourseStore:
 
     async def lessons(self, course_id: str) -> list[dict[str, Any]]:
         rows = await self._all(
-            "SELECT id, position, title, body, video_url, duration_min, quiz "
+            "SELECT id, position, title, body, video_url, duration_min, quiz, "
+            "module_id, lkey, kind, blocks, objectives "
             "FROM public.course_lessons WHERE course_id = CAST(:id AS uuid) "
             "ORDER BY position, created_at",
             {"id": course_id},
         )
         return [_lesson(r) for r in rows]
+
+    async def modules(self, course_id: str) -> list[dict[str, Any]]:
+        rows = await self._all(
+            "SELECT id, mkey, position, title, summary FROM public.course_modules "
+            "WHERE course_id = CAST(:id AS uuid) ORDER BY position",
+            {"id": course_id},
+        )
+        return [
+            {
+                "id": str(r[0]),
+                "key": r[1],
+                "position": int(r[2]),
+                "title": r[3],
+                "summary": r[4],
+            }
+            for r in rows
+        ]
+
+    async def lesson_media(self, course_id: str) -> list[dict[str, Any]]:
+        """Photos uploaded for this course: cover and per-lesson slots."""
+        rows = await self._all(
+            "SELECT id, lesson_id, slot, alt, caption, credit FROM public.course_media "
+            "WHERE course_id = CAST(:id AS uuid)",
+            {"id": course_id},
+        )
+        return [
+            {
+                "id": str(r[0]),
+                "lesson_id": str(r[1]) if r[1] else None,
+                "slot": r[2],
+                "alt": r[3],
+                "caption": r[4],
+                "credit": r[5],
+                "src": f"/api/v1/courses/media/{r[0]}",
+            }
+            for r in rows
+        ]
+
+    async def media(self, media_id: str) -> tuple[str, bytes] | None:
+        rows = await self._all(
+            "SELECT mime, bytes FROM public.course_media WHERE id = CAST(:id AS uuid)",
+            {"id": media_id},
+        )
+        return (str(rows[0][0]), bytes(rows[0][1])) if rows else None
+
+    async def save_media(
+        self,
+        *,
+        course_id: str,
+        lesson_id: str | None,
+        slot: str,
+        mime: str,
+        data: bytes,
+        alt: str,
+        caption: str,
+        credit: str,
+    ) -> str:
+        await self._write(
+            "DELETE FROM public.course_media WHERE course_id = CAST(:c AS uuid) "
+            "AND slot = :slot AND lesson_id IS NOT DISTINCT FROM CAST(:l AS uuid)",
+            {"c": course_id, "l": lesson_id, "slot": slot},
+        )
+        rows = await self._all(
+            "INSERT INTO public.course_media "
+            "(course_id, lesson_id, slot, mime, bytes, alt, caption, credit) VALUES "
+            "(CAST(:c AS uuid), CAST(:l AS uuid), :slot, :mime, :data, :alt, :cap, :cr) "
+            "RETURNING id",
+            {
+                "c": course_id,
+                "l": lesson_id,
+                "slot": slot,
+                "mime": mime,
+                "data": data,
+                "alt": alt,
+                "cap": caption,
+                "cr": credit,
+            },
+        )
+        return str(rows[0][0])
+
+    async def delete_media(self, media_id: str) -> None:
+        await self._write(
+            "DELETE FROM public.course_media WHERE id = CAST(:id AS uuid)",
+            {"id": media_id},
+        )
 
     async def create_course(
         self,
