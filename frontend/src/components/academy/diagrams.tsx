@@ -1039,7 +1039,7 @@ function PropDrawdown() {
       <line x1={60} x2={600} y1={110} y2={110} stroke={LINE} />
       <T x={600} y={98} size={11} anchor="end" fill={MUTED}>start $100,000</T>
       <line x1={60} x2={600} y1={160} y2={160} stroke="var(--warning, #f59e0b)" strokeDasharray="6 4" />
-      <T x={600} y={148} size={11} anchor="end" fill="var(--warning, #f59e0b)">daily limit: −5% of the day's start</T>
+      <T x={600} y={148} size={11} anchor="end" fill="var(--warning, #f59e0b)">daily limit: −5% of the day’s start</T>
       <line x1={60} x2={600} y1={210} y2={210} stroke={DOWN} strokeDasharray="6 4" />
       <T x={600} y={198} size={11} anchor="end" fill={DOWN}>max loss −10% ($90,000)</T>
       <polyline points="60,110 120,100 170,125 220,95 270,120 320,140 370,115 420,90 470,80 520,72 580,62" fill="none" stroke={ACC} strokeWidth={2.4} />
