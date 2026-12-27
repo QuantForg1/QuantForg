@@ -473,6 +473,134 @@ function OrderTypes() {
   );
 }
 
+function BrokerModels() {
+  const col = (x: number, title: string, note: string, kids: ReactNode) => (
+    <g>
+      <Box x={x} y={20} w={190} h={230} />
+      <T x={x + 95} y={44} weight={700}>{title}</T>
+      {kids}
+      <T x={x + 95} y={232} size={10.5} fill={MUTED}>{note}</T>
+    </g>
+  );
+  const node = (x: number, y: number, label: string, stroke = LINE) => (
+    <g>
+      <rect x={x - 55} y={y - 16} width={110} height={32} rx={8} fill={CARD} stroke={stroke} strokeWidth={1.5} />
+      <T x={x} y={y} size={12} weight={600}>{label}</T>
+    </g>
+  );
+  return (
+    <Frame label="Broker execution models" h={270}>
+      {col(10, "Market maker", "broker takes the other side",
+        <g>
+          {node(105, 90, "You", ACC)}
+          <Arrow x1={105} y1={108} x2={105} y2={150} color={ACC} />
+          {node(105, 170, "Broker (dealer)")}
+        </g>)}
+      {col(225, "STP / agency", "orders passed to providers",
+        <g>
+          {node(320, 76, "You", ACC)}
+          <Arrow x1={320} y1={93} x2={320} y2={114} color={ACC} />
+          {node(320, 132, "Broker")}
+          <Arrow x1={320} y1={149} x2={320} y2={170} color={ACC} />
+          {node(320, 188, "Liquidity providers")}
+        </g>)}
+      {col(440, "ECN", "many participants’ prices meet",
+        <g>
+          {node(535, 80, "You", ACC)}
+          <Arrow x1={535} y1={97} x2={535} y2={122} color={ACC} />
+          <circle cx={535} cy={165} r={38} fill={CARD} stroke={ACC} strokeWidth={1.5} />
+          <T x={535} y={160} size={12} weight={700}>Network</T>
+          <T x={535} y={177} size={10} fill={MUTED}>banks, funds, traders</T>
+        </g>)}
+    </Frame>
+  );
+}
+
+function CostStack() {
+  const rows = [
+    ["Standard account", [["Spread 1.2 pips", 12, ACC]], "$12"],
+    ["Raw / ECN account", [["0.2", 2, ACC], ["Commission", 7, "var(--warning, #f59e0b)"]], "$9"],
+  ] as const;
+  const scale = 26;
+  return (
+    <Frame label="Cost of one round-trip standard lot" h={210}>
+      <T x={320} y={20} size={12} fill={SUB}>Example: 1.00 lot EUR/USD, opened and closed (round trip)</T>
+      {rows.map(([name, parts, total], i) => {
+        const y = 50 + i * 70;
+        let x = 190;
+        return (
+          <g key={name}>
+            <T x={20} y={y + 18} anchor="start" weight={700}>{name}</T>
+            {parts.map(([label, v, color]) => {
+              const w = v * scale;
+              const el = (
+                <g key={label}>
+                  <rect x={x} y={y} width={w} height={36} rx={6} fill={color} opacity={0.85} />
+                  <T x={x + w / 2} y={y + 18} size={11} weight={700} fill="#04121c">{label}</T>
+                </g>
+              );
+              x += w + 4;
+              return el;
+            })}
+            <T x={x + 10} y={y + 18} anchor="start" weight={700}>{total}</T>
+          </g>
+        );
+      })}
+      <T x={320} y={196} size={11} fill={MUTED}>Illustrative numbers. Check your broker’s live spreads and commission.</T>
+    </Frame>
+  );
+}
+
+function MarginLadder() {
+  const levels = [
+    [40, "300%+", "Comfortable: plenty of free margin", UP],
+    [110, "100%", "Margin call (common level): no new trades", "var(--warning, #f59e0b)"],
+    [180, "50%", "Stop out: broker starts closing positions", DOWN],
+    [240, "0%", "Equity gone", SUB],
+  ] as const;
+  return (
+    <Frame label="Margin level ladder" h={270}>
+      <defs>
+        <linearGradient id="ml" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="var(--success)" />
+          <stop offset="0.5" stopColor="var(--warning, #f59e0b)" />
+          <stop offset="1" stopColor="var(--danger)" />
+        </linearGradient>
+      </defs>
+      <rect x={120} y={30} width={26} height={220} rx={8} fill="url(#ml)" opacity={0.85} />
+      <T x={133} y={16} size={11} fill={SUB}>Margin level</T>
+      {levels.map(([y, lv, text, color]) => (
+        <g key={lv}>
+          <line x1={150} x2={200} y1={y} y2={y} stroke={color} strokeWidth={2} />
+          <T x={110} y={y} anchor="end" weight={700} fill={color}>{lv}</T>
+          <T x={210} y={y} anchor="start" size={13}>{text}</T>
+        </g>
+      ))}
+      <T x={210} y={262} anchor="start" size={11} fill={MUTED}>Margin level = equity ÷ used margin × 100. Exact levels vary by broker.</T>
+    </Frame>
+  );
+}
+
+function Mt5Layout() {
+  const pane = (x: number, y: number, w: number, h: number, title: string, sub: string, hl = false) => (
+    <g>
+      <rect x={x} y={y} width={w} height={h} rx={6} fill={hl ? "color-mix(in srgb, var(--accent) 16%, transparent)" : CARD} stroke={hl ? ACC : LINE} strokeWidth={1.5} />
+      <T x={x + w / 2} y={sub ? y + h / 2 - 8 : y + h / 2} weight={700} size={13}>{title}</T>
+      {sub ? <T x={x + w / 2} y={y + h / 2 + 11} size={10.5} fill={MUTED}>{sub}</T> : null}
+    </g>
+  );
+  return (
+    <Frame label="MetaTrader 5 window layout" h={300}>
+      <rect x={10} y={10} width={620} height={280} rx={10} fill="none" stroke={LINE} strokeWidth={1.5} />
+      {pane(20, 20, 600, 30, "Toolbar", "")}
+      {pane(20, 58, 170, 110, "Market Watch", "symbols, bid & ask")}
+      {pane(20, 176, 170, 66, "Navigator", "accounts, indicators, EAs")}
+      {pane(198, 58, 422, 184, "Chart", "price, indicators, trade levels", true)}
+      {pane(20, 250, 600, 32, "Toolbox: Trade · History · Journal", "")}
+    </Frame>
+  );
+}
+
 const REGISTRY: Record<string, (props: P) => ReactNode> = {
   "fx-turnover": FxTurnover,
   "supply-demand": SupplyDemand,
@@ -491,6 +619,10 @@ const REGISTRY: Record<string, (props: P) => ReactNode> = {
   "trend-types": TrendTypes,
   "candle-anatomy": CandleAnatomy,
   "order-types": OrderTypes,
+  "broker-models": BrokerModels,
+  "cost-stack": CostStack,
+  "margin-ladder": MarginLadder,
+  "mt5-layout": Mt5Layout,
 };
 
 export const DIAGRAM_NAMES = Object.keys(REGISTRY);

@@ -131,7 +131,8 @@ export function LessonBlocks({ blocks, media }: { blocks: Block[]; media: Course
               </Figure>
             );
           case "photo": {
-            const m = media.find((x) => x.slot === str(b.slot));
+            const up = media.find((x) => x.slot === str(b.slot));
+            const m = up ?? (str(b.src) ? { src: str(b.src), alt: str(b.alt), caption: str(b.caption), credit: str(b.credit) } : null);
             if (!m) return null;
             return (
               <figure key={i} className="my-6 overflow-hidden rounded-[var(--radius-os)] border border-[var(--border)]">

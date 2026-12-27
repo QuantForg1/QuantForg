@@ -9,5 +9,6 @@ from __future__ import annotations
 from typing import Any
 
 from app.application.academy.forex_fundamentals import COURSE as FOREX_FUNDAMENTALS
+from app.application.academy.platforms_brokers import COURSE as PLATFORMS_BROKERS
 
-COURSES: list[dict[str, Any]] = [FOREX_FUNDAMENTALS]
+COURSES: list[dict[str, Any]] = [FOREX_FUNDAMENTALS, PLATFORMS_BROKERS]

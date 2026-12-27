@@ -58,10 +58,21 @@ def chart(preset: str, caption: str, alt: str, **props: Any) -> Block:
     }
 
 
-def photo(slot: str, brief: str) -> Block:
-    """A real photo the owner uploads (licensed). Hidden until uploaded; the
-    brief tells the owner exactly what to find."""
-    return {"type": "photo", "slot": slot, "brief": brief}
+def photo(
+    slot: str,
+    brief: str,
+    *,
+    src: str | None = None,
+    alt: str = "",
+    caption: str = "",
+    credit: str = "",
+) -> Block:
+    """A real photo. The owner can upload one for the slot (licensed); a
+    bundled ``src`` is shown until then. Hidden when neither exists."""
+    b: Block = {"type": "photo", "slot": slot, "brief": brief}
+    if src:
+        b.update({"src": src, "alt": alt, "caption": caption, "credit": credit})
+    return b
 
 
 def table(
