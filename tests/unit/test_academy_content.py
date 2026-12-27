@@ -62,6 +62,17 @@ DIAGRAMS = {
     "chart-patterns",
     "rate-flow",
     "news-surprise",
+    "asian-range",
+    "regime-map",
+    "liquidity-sweep",
+    "fair-value-gap",
+    "order-block",
+    "bos-choch",
+    "emotion-cycle",
+    "walk-forward",
+    "gold-drivers",
+    "bot-pipeline",
+    "prop-drawdown",
 }
 CHARTS = {"uptrend", "downtrend", "range", "candles-basic"}
 BANNED = ("guaranteed profit", "risk-free", "can't lose", "sure profit")
