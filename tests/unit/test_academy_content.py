@@ -53,6 +53,15 @@ DIAGRAMS = {
     "margin-ladder",
     "mt5-layout",
     "recovery-gain",
+    "sr-flip",
+    "fib-levels",
+    "ma-cross",
+    "rsi-zones",
+    "mtf-stack",
+    "candle-patterns",
+    "chart-patterns",
+    "rate-flow",
+    "news-surprise",
 }
 CHARTS = {"uptrend", "downtrend", "range", "candles-basic"}
 BANNED = ("guaranteed profit", "risk-free", "can't lose", "sure profit")

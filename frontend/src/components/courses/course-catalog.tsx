@@ -106,8 +106,6 @@ export function CourseCatalog({ progress, compact = false }: { progress?: Course
     const text = card.live ? `${card.course.title} ${card.course.summary}` : `${card.plan.title} ${card.plan.blurb} ${card.plan.topics.join(" ")}`;
     return text.toLowerCase().includes(term);
   };
-  const liveCount = cards.filter((c) => c.live).length;
-  const lessons = live.reduce((n, c) => n + c.lesson_count, 0);
 
   return (
     <div className={compact ? "" : "mt-8"}>
@@ -122,9 +120,6 @@ export function CourseCatalog({ progress, compact = false }: { progress?: Course
             className="h-11 w-full rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] pl-9 pr-3 text-sm placeholder:text-[var(--fg-subtle)] focus:border-[var(--accent)] focus:outline-none"
           />
         </label>
-        <p className="text-xs text-[var(--fg-muted)]">
-          {liveCount} of {ACADEMY_PLAN.length} courses live · {lessons} lessons · free
-        </p>
       </div>
 
       {query.isLoading ? (

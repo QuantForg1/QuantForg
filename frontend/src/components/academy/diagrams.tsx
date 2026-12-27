@@ -620,14 +620,216 @@ function RecoveryGain() {
           <g key={loss}>
             <rect x={x} y={240 - h(loss)} width={30} height={h(loss)} rx={4} fill={DOWN} opacity={0.85} />
             <rect x={x + 34} y={240 - h(gain)} width={30} height={h(gain)} rx={4} fill={UP} opacity={0.85} />
-            <T x={x + 15} y={232 - h(loss)} size={11} weight={700} fill={DOWN}>−{loss}%</T>
-            <T x={x + 49} y={232 - h(gain)} size={11} weight={700} fill={UP}>+{gain}%</T>
+            <T x={x + 15} y={(loss >= 50 ? 232 : 220) - h(loss)} size={10} weight={700} fill={DOWN}>−{loss}%</T>
+            <T x={x + 49} y={232 - h(gain)} size={10} weight={700} fill={UP}>+{gain}%</T>
             <T x={x + 32} y={258} size={11} fill={MUTED}>lose {loss}%</T>
           </g>
         );
       })}
       <line x1={40} x2={610} y1={240} y2={240} stroke={LINE} />
       <T x={320} y={280} size={11} fill={MUTED}>Needed gain = loss ÷ what is left. Bar heights use a log scale.</T>
+    </Frame>
+  );
+}
+
+function SrFlip() {
+  const pts = "30,220 90,170 130,190 190,120 230,140 280,80 330,115 380,118 430,90 480,120 520,118 570,70 610,60";
+  return (
+    <Frame label="Resistance becomes support" h={260}>
+      <line x1={20} x2={620} y1={118} y2={118} stroke={ACC} strokeWidth={2} strokeDasharray="7 5" />
+      <polyline points={pts} fill="none" stroke={FG} strokeWidth={2.5} strokeLinejoin="round" />
+      <circle cx={190} cy={120} r={7} fill="none" stroke={DOWN} strokeWidth={2} />
+      <circle cx={380} cy={118} r={7} fill="none" stroke={UP} strokeWidth={2} />
+      <circle cx={520} cy={118} r={7} fill="none" stroke={UP} strokeWidth={2} />
+      <T x={150} y={100} size={12} fill={DOWN}>acts as resistance</T>
+      <T x={300} y={60} size={12} fill={FG}>breaks above</T>
+      <T x={450} y={150} size={12} fill={UP}>retest holds as support</T>
+      <T x={600} y={132} size={11} fill={ACC} anchor="end">key level</T>
+      <T x={320} y={248} size={11} fill={MUTED}>Illustration. A broken level often changes role on the retest; it can also fail.</T>
+    </Frame>
+  );
+}
+
+function FibLevels() {
+  const top = 40, bottom = 220;
+  const lv = [[0, "0% (high 1.1000)"], [0.382, "38.2% (1.09236)"], [0.5, "50% (1.0900)"], [0.618, "61.8% (1.08764)"], [1, "100% (low 1.0800)"]] as const;
+  return (
+    <Frame label="Fibonacci retracement levels" h={260}>
+      <polyline points={`60,${bottom} 240,${top} 330,${top + (bottom - top) * 0.6} 420,${top + 20}`} fill="none" stroke={FG} strokeWidth={2.5} />
+      {lv.map(([f, label]) => {
+        const y = top + (bottom - top) * f;
+        const key = f === 0.5 || f === 0.618;
+        return (
+          <g key={label}>
+            <line x1={240} x2={470} y1={y} y2={y} stroke={key ? ACC : LINE} strokeWidth={key ? 2 : 1.5} strokeDasharray={f === 0 || f === 1 ? undefined : "6 4"} />
+            <T x={478} y={y} size={11} anchor="start" fill={key ? ACC : MUTED}>{label}</T>
+          </g>
+        );
+      })}
+      <T x={340} y={250} size={11} fill={MUTED}>Pullback often pauses near 38.2–61.8% (no guarantee)</T>
+    </Frame>
+  );
+}
+
+function MaCross() {
+  const price = "20,200 70,190 120,205 170,180 220,160 270,150 320,120 370,125 420,95 470,100 520,75 570,80 620,60";
+  const fast = "20,205 70,198 120,197 170,190 220,175 270,160 320,140 370,130 420,112 470,104 520,90 570,84 620,72";
+  const slow = "20,190 70,191 120,193 170,192 220,188 270,180 320,170 370,158 420,146 470,134 520,122 570,110 620,98";
+  return (
+    <Frame label="Moving averages" h={250}>
+      <polyline points={price} fill="none" stroke={MUTED} strokeWidth={1.5} />
+      <polyline points={fast} fill="none" stroke={ACC} strokeWidth={2.5} />
+      <polyline points={slow} fill="none" stroke="var(--warning, #f59e0b)" strokeWidth={2.5} />
+      <circle cx={215} cy={178} r={8} fill="none" stroke={UP} strokeWidth={2} />
+      <T x={215} y={225} size={12} fill={UP}>fast crosses above slow</T>
+      <T x={30} y={30} anchor="start" size={12} fill={ACC} weight={700}>Fast MA (e.g. 20)</T>
+      <T x={30} y={50} anchor="start" size={12} fill="var(--warning, #f59e0b)" weight={700}>Slow MA (e.g. 50)</T>
+      <T x={30} y={70} anchor="start" size={12} fill={MUTED}>Price</T>
+      <T x={330} y={244} size={11} fill={MUTED}>Illustration. Crosses lag price and give false signals in ranges.</T>
+    </Frame>
+  );
+}
+
+function RsiZones() {
+  const y = (v: number) => 220 - v * 1.8;
+  const rsi = [45, 52, 60, 68, 74, 72, 63, 55, 48, 40, 32, 27, 31, 42, 50];
+  const pts = rsi.map((v, i) => `${40 + i * 40},${y(v)}`).join(" ");
+  return (
+    <Frame label="RSI zones" h={250}>
+      <rect x={40} y={y(100)} width={560} height={y(70) - y(100)} fill={DOWN} opacity={0.1} />
+      <rect x={40} y={y(30)} width={560} height={y(0) - y(30)} fill={UP} opacity={0.1} />
+      {[70, 50, 30].map((v) => (
+        <g key={v}>
+          <line x1={40} x2={600} y1={y(v)} y2={y(v)} stroke={v === 50 ? LINE : v === 70 ? DOWN : UP} strokeDasharray="6 4" />
+          <T x={32} y={y(v)} size={11} anchor="end" fill={MUTED}>{v}</T>
+        </g>
+      ))}
+      <polyline points={pts} fill="none" stroke={ACC} strokeWidth={2.5} />
+      <T x={600} y={y(85)} size={12} anchor="end" fill={DOWN}>overbought zone (above 70)</T>
+      <T x={600} y={y(15)} size={12} anchor="end" fill={UP}>oversold zone (below 30)</T>
+      <T x={320} y={242} size={11} fill={MUTED}>Illustration. In strong trends RSI can stay overbought or oversold for a long time.</T>
+    </Frame>
+  );
+}
+
+function MtfStack() {
+  const rows = [
+    ["Daily", "Direction", "Uptrend: higher highs and higher lows"],
+    ["4-hour", "Zone", "Price pulls back to support / 50% retracement"],
+    ["1-hour", "Trigger", "Bullish engulfing or break of minor high"],
+  ] as const;
+  return (
+    <Frame label="Top-down multi-timeframe analysis" h={250}>
+      {rows.map(([tf, role, text], i) => {
+        const y = 20 + i * 76;
+        return (
+          <g key={tf}>
+            <Box x={20 + i * 30} y={y} w={600 - i * 60} h={60} stroke={i === 2 ? ACC : LINE} />
+            <T x={40 + i * 30} y={y + 22} anchor="start" weight={700}>{tf}</T>
+            <T x={40 + i * 30} y={y + 42} anchor="start" size={11} fill={ACC}>{role}</T>
+            <T x={160 + i * 30} y={y + 31} anchor="start" size={13}>{text}</T>
+            {i < 2 ? <Arrow x1={320} y1={y + 61} x2={320} y2={y + 75} color={ACC} /> : null}
+          </g>
+        );
+      })}
+    </Frame>
+  );
+}
+
+function CandlePatterns() {
+  const c = (x: number, o: number, cl: number, hi: number, lo: number) => {
+    const up = cl < o;
+    return (
+      <g>
+        <line x1={x} x2={x} y1={hi} y2={lo} stroke={up ? UP : DOWN} strokeWidth={2} />
+        <rect x={x - 11} y={Math.min(o, cl)} width={22} height={Math.max(3, Math.abs(cl - o))} rx={2} fill={up ? UP : DOWN} />
+      </g>
+    );
+  };
+  return (
+    <Frame label="Common candlestick patterns" h={250}>
+      {c(70, 150, 135, 130, 210)}
+      <T x={70} y={232} size={12} weight={700}>Hammer</T>
+      {c(185, 135, 150, 70, 155)}
+      <T x={185} y={232} size={12} weight={700}>Shooting star</T>
+      {c(300, 140, 141, 100, 185)}
+      <T x={300} y={232} size={12} weight={700}>Doji</T>
+      {c(400, 120, 150, 112, 158)}
+      {c(435, 160, 100, 92, 166)}
+      <T x={418} y={232} size={12} weight={700}>Bullish engulfing</T>
+      {c(540, 165, 110, 100, 172)}
+      {c(575, 125, 145, 118, 150)}
+      <T x={558} y={232} size={12} weight={700}>Inside bar</T>
+    </Frame>
+  );
+}
+
+function ChartPatterns() {
+  const panel = (x: number, title: string, pts: string, extra: ReactNode) => (
+    <g>
+      <Box x={x} y={20} w={190} h={200} />
+      <T x={x + 95} y={42} weight={700} size={13}>{title}</T>
+      <polyline points={pts} fill="none" stroke={FG} strokeWidth={2} strokeLinejoin="round" />
+      {extra}
+    </g>
+  );
+  return (
+    <Frame label="Classic chart patterns" h={240}>
+      {panel(10, "Double top", "25,190 60,90 90,140 125,92 160,150 190,200",
+        <line x1={20} x2={195} y1={140} y2={140} stroke={DOWN} strokeDasharray="5 4" />)}
+      {panel(225, "Head & shoulders", "240,190 265,120 285,150 320,75 350,150 375,122 400,200",
+        <line x1={235} x2={410} y1={150} y2={150} stroke={DOWN} strokeDasharray="5 4" />)}
+      {panel(440, "Bull flag", "455,200 480,90 500,105 515,95 535,112 550,102 570,120 600,60",
+        <g><line x1={478} x2={572} y1={88} y2={110} stroke={ACC} strokeDasharray="4 4" /><line x1={498} x2={572} y1={107} y2={124} stroke={ACC} strokeDasharray="4 4" /></g>)}
+      <T x={320} y={234} size={11} fill={MUTED}>Dashed line = neckline or channel. Patterns are confirmed only when price breaks it.</T>
+    </Frame>
+  );
+}
+
+function RateFlow() {
+  const items = [
+    ["Central bank raises rates", "or signals hikes"],
+    ["Higher yields on that currency", "bonds and deposits pay more"],
+    ["Capital flows in", "investors buy the currency"],
+    ["Currency tends to strengthen", "if the move was not already expected"],
+  ];
+  return (
+    <Frame label="How interest rates move currencies" h={300}>
+      {items.map(([a, b], i) => {
+        const y = 14 + i * 72;
+        return (
+          <g key={a}>
+            <Box x={150} y={y} w={340} h={54} stroke={i === 3 ? ACC : LINE} />
+            <T x={320} y={y + 21} weight={700}>{a}</T>
+            <T x={320} y={y + 39} size={11} fill={MUTED}>{b}</T>
+            {i < 3 ? <Arrow x1={320} y1={y + 55} x2={320} y2={y + 70} color={ACC} /> : null}
+          </g>
+        );
+      })}
+    </Frame>
+  );
+}
+
+function NewsSurprise() {
+  const bars = [
+    ["Forecast", 180, MUTED],
+    ["Actual (beat)", 250, UP],
+    ["Actual (miss)", 110, DOWN],
+  ] as const;
+  return (
+    <Frame label="Actual versus forecast" h={240}>
+      <T x={320} y={20} size={12} fill={SUB}>Example: US jobs added (thousands)</T>
+      {bars.map(([label, v, color], i) => {
+        const x = 90 + i * 170;
+        return (
+          <g key={label}>
+            <rect x={x} y={200 - v * 0.6} width={90} height={v * 0.6} rx={6} fill={color} opacity={0.85} />
+            <T x={x + 45} y={190 - v * 0.6} weight={700}>{v}k</T>
+            <T x={x + 45} y={218} size={12} fill={MUTED}>{label}</T>
+          </g>
+        );
+      })}
+      <T x={320} y={236} size={11} fill={MUTED}>Markets react to the surprise (actual minus forecast), not to the number alone.</T>
     </Frame>
   );
 }
@@ -655,6 +857,15 @@ const REGISTRY: Record<string, (props: P) => ReactNode> = {
   "margin-ladder": MarginLadder,
   "mt5-layout": Mt5Layout,
   "recovery-gain": RecoveryGain,
+  "sr-flip": SrFlip,
+  "fib-levels": FibLevels,
+  "ma-cross": MaCross,
+  "rsi-zones": RsiZones,
+  "mtf-stack": MtfStack,
+  "candle-patterns": CandlePatterns,
+  "chart-patterns": ChartPatterns,
+  "rate-flow": RateFlow,
+  "news-surprise": NewsSurprise,
 };
 
 export const DIAGRAM_NAMES = Object.keys(REGISTRY);
