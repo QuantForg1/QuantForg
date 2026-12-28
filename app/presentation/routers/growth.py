@@ -47,6 +47,48 @@ async def demo_trial_start(user: CurrentUser) -> dict[str, Any]:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
+# ------------------------------------------------------------- activation
+
+
+class GoalBody(BaseModel):
+    goal: str = Field(min_length=2, max_length=16)
+
+
+@router.get("/onboarding")
+async def onboarding_status(user: CurrentUser) -> dict[str, Any]:
+    from app.application.services import activation as act
+
+    return await asyncio.to_thread(act.status, str(user.id))
+
+
+@router.put("/onboarding")
+async def onboarding_goal(body: GoalBody, user: CurrentUser) -> dict[str, Any]:
+    from app.application.services import activation as act
+
+    try:
+        return await asyncio.to_thread(act.set_goal, str(user.id), body.goal)
+    except act.ActivationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/onboarding/prop-tool")
+async def onboarding_prop_tool(user: CurrentUser) -> dict[str, Any]:
+    from app.application.services import activation as act
+
+    await asyncio.to_thread(act.mark_prop_tool, str(user.id))
+    return {"ok": True}
+
+
+@router.get("/admin/funnel")
+async def activation_funnel(_: OwnerAdmin, days: int = 30) -> dict[str, Any]:
+    from app.application.services import activation as act
+
+    try:
+        return await asyncio.to_thread(act.funnel, days)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Funnel data unavailable") from exc
+
+
 # ------------------------------------------------------------- competitions
 
 

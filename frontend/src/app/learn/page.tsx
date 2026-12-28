@@ -64,7 +64,7 @@ export default function LearnIndexPage() {
           <p className="mt-3 text-sm leading-relaxed text-[var(--fg-muted)]">
             Prices below are the software prices in the current catalog. They are not a measure of
             trading results. Payment is {PAYMENT_METHOD_LABEL}. Automatic monthly charging is not
-            enabled. A free trial is {FREE_TRIAL_AVAILABLE ? "listed" : "not offered"}.
+            enabled. {FREE_TRIAL_AVAILABLE ? "A free trial is listed." : "The free 30-day robot trial works on demo accounts only."}
           </p>
           <ul className="mt-4 space-y-2">
             {BILLING_PLANS.map((plan) => (

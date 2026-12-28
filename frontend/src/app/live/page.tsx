@@ -150,6 +150,24 @@ export default function PublicLiveMarketPage() {
           </Link>
           .
         </p>
+
+        <nav aria-label="Gold trading guides" className="mt-8 border-t border-[var(--border)] pt-6">
+          <h2 className="text-sm font-semibold text-[var(--fg)]">New to gold trading?</h2>
+          <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              ["/learn/what-is-xauusd", "What is XAUUSD?"],
+              ["/learn/how-to-trade-gold", "How to trade gold"],
+              ["/learn/gold-position-size", "Gold position size"],
+              ["/learn/prop-firm-challenge-rules", "Prop firm challenge rules"],
+            ].map(([href, label]) => (
+              <li key={href}>
+                <Link href={href} className="text-[var(--accent)] hover:underline">
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
       </main>
       <PricingFooter />
     </div>

@@ -58,8 +58,12 @@ export const UNPAID_ACCESS: readonly { feature: string; allowed: boolean }[] = [
   { feature: "View balance, equity and margin", allowed: true },
   { feature: "View strategies and market research", allowed: true },
   { feature: "QuantForg AI assistant & chart screenshot analysis", allowed: true },
+  { feature: "Academy courses and certificates", allowed: true },
+  { feature: "Trading tools and calculators", allowed: true },
+  { feature: "Live XAUUSD chart and trading journal", allowed: true },
+  { feature: "30-day robot trial on a demo account", allowed: true },
   { feature: "Trading signals", allowed: false },
-  { feature: "Start the robot", allowed: false },
+  { feature: "Start the robot on a live account", allowed: false },
   { feature: "Open new trades / automated execution", allowed: false },
 ];
 

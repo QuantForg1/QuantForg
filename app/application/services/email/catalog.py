@@ -548,7 +548,7 @@ _register(
         name="Welcome",
         description="Sent once the email is verified.",
         subject=lambda c: "Welcome to QuantForg",
-        preheader=lambda c: "Your account is ready. Here is how to get started in four steps.",
+        preheader=lambda c: "Your account is ready. Here is how to get started.",
         blocks=lambda c: [
             Heading("Welcome to QuantForg"),
             Paragraph(
@@ -558,10 +558,11 @@ _register(
             ),
             Steps(
                 [
-                    "Choose a plan to switch the robot on for your account.",
-                    "Connect your MT5 broker account. A demo account is a good first step.",
+                    "Pick your goal on the dashboard to see your first steps.",
+                    "Connect an MT5 demo account and try the robot free for 30 days.",
                     "Set your risk per trade and daily loss limit.",
                     "Learn the basics free in the QuantForg Academy, with certificates.",
+                    "Choose a plan when you are ready to trade a live account.",
                 ]
             ),
             Button("Open your dashboard", f"{SITE}/dashboard"),
@@ -1011,6 +1012,150 @@ _register(
             "subject": "Connecting my Exness account",
             "message": "Hi, which password do I use to connect?",
         },
+    )
+)
+
+
+# ------------------------------------------------------------- lifecycle
+# First-week onboarding emails. Each one names the customer's real next step,
+# read from what they have already done; none promises results.
+
+
+def _next_step(c: Ctx) -> tuple[str, str, str]:
+    return (
+        _s(c, "next_title", "Pick your goal"),
+        _s(
+            c,
+            "next_detail",
+            "Tell us what you want from QuantForg and we will show the next step.",
+        ),
+        _url(c, "next_url", "/get-started"),
+    )
+
+
+def _progress(c: Ctx) -> str:
+    total = int(c.get("total") or 0)
+    if not total:
+        return ""
+    return f"You have done {int(c.get('done') or 0)} of {total} first steps."
+
+
+_FREE_ITEMS = [
+    "The QuantForg Academy: gold trading courses with certificates.",
+    "Trading tools: lot size, pip value, margin, risk of ruin and prop challenge checker.",
+    "A live XAUUSD chart and the weekly gold outlook.",
+    "A trading journal for your own trades.",
+    "A 30-day robot trial on a demo account, so you can watch it before you pay.",
+]
+
+_register(
+    Template(
+        key="lifecycle_day1",
+        category="product",
+        name="Onboarding: day 1",
+        description="One day after sign-up: the customer's next first step.",
+        subject=lambda c: f"Your next step: {_next_step(c)[0]}",
+        preheader=lambda c: _next_step(c)[1],
+        blocks=lambda c: [
+            Heading("One step at a time"),
+            Paragraph(
+                f"{_hello(c)} thanks for joining QuantForg. "
+                + (
+                    f"You told us your goal is: **{_s(c, 'goal_label')}**. "
+                    if _s(c, "goal_label")
+                    else ""
+                )
+                + "Here is the one thing to do next:"
+            ),
+            Callout(_next_step(c)[1], tone="info", title=_next_step(c)[0]),
+            Button("Do it now", _next_step(c)[2]),
+            *([Paragraph(_progress(c), small=True)] if _progress(c) else []),
+        ],
+        sample={
+            "name": "Amina",
+            "goal_label": "Learn to trade gold",
+            "next_title": "Finish your first Academy lesson",
+            "next_detail": "Free, about 10 minutes. Start with gold basics.",
+            "done": 0,
+            "total": 4,
+        },
+        risk_note=True,
+    )
+)
+
+_register(
+    Template(
+        key="lifecycle_day3",
+        category="product",
+        name="Onboarding: day 3",
+        description="Three days after sign-up, only if first steps are still open.",
+        subject=lambda c: "You are a few minutes away from your first result",
+        preheader=lambda c: _progress(c) or _next_step(c)[1],
+        blocks=lambda c: [
+            Heading("Pick up where you left off"),
+            Paragraph(
+                f"{_hello(c)} {_progress(c) or 'You have not started your first steps yet.'} "
+                "The next one takes only a few minutes:"
+            ),
+            Callout(_next_step(c)[1], tone="info", title=_next_step(c)[0]),
+            Button("Continue", _next_step(c)[2]),
+            Divider(),
+            Paragraph(
+                "Not sure where to start? The Academy's first gold lesson is free and "
+                "explains how XAUUSD moves, how big one lot is and how to size a trade.",
+                small=True,
+            ),
+        ],
+        sample={
+            "name": "Amina",
+            "next_title": "Connect an MT5 account",
+            "next_detail": "A demo account is the best first step. Your funds stay at your broker.",
+            "done": 1,
+            "total": 4,
+        },
+        risk_note=True,
+    )
+)
+
+_register(
+    Template(
+        key="lifecycle_day7",
+        category="product",
+        name="Onboarding: day 7",
+        description="A week after sign-up: what is free, and the next open step.",
+        subject=lambda c: "Everything you can use free on QuantForg",
+        preheader=lambda c: "Courses, tools, a live gold chart, a journal and more.",
+        blocks=lambda c: [
+            Heading("What is free for you"),
+            Paragraph(
+                f"{_hello(c)} you have had your QuantForg account for a week. "
+                "These are included without a plan:"
+            ),
+            Steps(
+                [
+                    i
+                    for i in _FREE_ITEMS
+                    if c.get("trial_on", True) or "demo account" not in i
+                ]
+            ),
+            Callout(
+                _next_step(c)[1],
+                tone="info",
+                title=f"Your next step: {_next_step(c)[0]}",
+            ),
+            Button("Continue", _next_step(c)[2]),
+            Paragraph(
+                "A plan is needed only to run the robot on a live account and to get "
+                "signals in real time.",
+                small=True,
+            ),
+        ],
+        sample={
+            "name": "Amina",
+            "next_title": "Start the free 30-day demo trial",
+            "next_detail": "The robot trades your demo account so you can watch it work.",
+        },
+        risk_note=True,
     )
 )
 
