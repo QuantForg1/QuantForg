@@ -24,7 +24,18 @@ _AUTH_LIMITED_SUFFIXES: tuple[str, ...] = (
     "/auth/forgot-password",
     "/auth/refresh",
     "/auth/oauth/callback",
+    # One-time codes and mail-sending endpoints: stop code guessing and
+    # inbox flooding.
+    "/auth/verify-email",
+    "/auth/resend-verification",
+    "/auth/mfa/verify",
+    "/auth/mfa/challenge",
+    "/auth/mfa/recovery/consume",
+    "/beta/unlock",
+    "/contact/leads",
+    "/email/unsubscribe",
 )
+_MAX_TRACKED_KEYS = 50_000
 
 
 class AuthRateLimitMiddleware:
@@ -44,10 +55,21 @@ class AuthRateLimitMiddleware:
         self._lock = Lock()
 
     def _client_ip(self, scope: Scope) -> str:
-        for key, value in scope.get("headers") or []:
+        # Railway's edge overwrites X-Real-IP (and X-Forwarded-For) on every
+        # request, so a client can't forge it. Prefer X-Real-IP; otherwise use
+        # the right-most X-Forwarded-For entry (the one a proxy added).
+        headers = scope.get("headers") or []
+        for key, value in headers:
+            if key == b"x-real-ip":
+                ip = value.decode("latin-1", errors="replace").strip()
+                if ip:
+                    return ip[:64]
+        for key, value in headers:
             if key == b"x-forwarded-for":
                 raw = value.decode("latin-1", errors="replace")
-                return raw.split(",", 1)[0].strip() or "unknown"
+                parts = [p.strip() for p in raw.split(",") if p.strip()]
+                if parts:
+                    return parts[-1][:64]
         client = scope.get("client")
         if client and client[0]:
             return str(client[0])
@@ -60,6 +82,10 @@ class AuthRateLimitMiddleware:
         now = time.monotonic()
         cutoff = now - self.window_seconds
         with self._lock:
+            if len(self._hits) > _MAX_TRACKED_KEYS:
+                # Drop idle keys so a flood of addresses can't exhaust memory.
+                for k in [k for k, b in self._hits.items() if not b or b[-1] < cutoff]:
+                    del self._hits[k]
             bucket = self._hits[key]
             while bucket and bucket[0] < cutoff:
                 bucket.popleft()
