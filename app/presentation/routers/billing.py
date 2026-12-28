@@ -235,6 +235,49 @@ async def billing_admin_assign_plan(
     )
 
 
+@router.get("/admin/orders")
+async def billing_admin_orders(
+    user: OwnerAdminUser,
+    svc: BillingSvc,
+    status: str | None = None,
+    q: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """Every order with the customer who placed it."""
+    _ = user
+    return await svc.admin_list_orders(
+        status=status, query=q, limit=limit, offset=offset
+    )
+
+
+class CancelOrderBody(BaseModel):
+    reason: str = Field(min_length=3, max_length=300)
+
+
+@router.post("/admin/orders/{order_id}/cancel")
+async def billing_admin_cancel_order(
+    order_id: str,
+    body: CancelOrderBody,
+    user: OwnerAdminUser,
+    svc: BillingSvc,
+) -> dict[str, Any]:
+    """Owner-only cancel (audited). Unpaid invoices are voided; active plans
+    end at the paid period end. Payments in progress are refused."""
+    email = str(getattr(user, "email", "") or "")
+    if not is_designated_owner_email(email):
+        raise ValidationError(
+            "Only the designated owner may cancel orders",
+            code="OWNER_CANCEL_FORBIDDEN",
+        )
+    return await svc.admin_cancel_order(
+        order_id=order_id,
+        actor_user_id=user.id,
+        actor_email=email,
+        reason=body.reason,
+    )
+
+
 @router.get("/admin/revenue")
 async def billing_admin_revenue(
     user: OwnerAdminUser, svc: BillingSvc

@@ -634,6 +634,19 @@ export const billingApi = {
       body,
     }),
   revenue: () => apiFetch<Record<string, unknown>>("/billing/admin/revenue"),
+  orders: (params: { status?: string; q?: string; limit?: number; offset?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set("status", params.status);
+    if (params.q) qs.set("q", params.q);
+    qs.set("limit", String(params.limit ?? 100));
+    if (params.offset) qs.set("offset", String(params.offset));
+    return apiFetch<Record<string, unknown>>(`/billing/admin/orders?${qs.toString()}`);
+  },
+  cancelOrder: (orderId: string, reason: string) =>
+    apiFetch<Record<string, unknown>>(
+      `/billing/admin/orders/${encodeURIComponent(orderId)}/cancel`,
+      { method: "POST", body: { reason } },
+    ),
 };
 
 export const contactApi = {

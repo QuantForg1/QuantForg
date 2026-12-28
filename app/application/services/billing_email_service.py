@@ -208,6 +208,59 @@ async def _send_resend(
     return message_id
 
 
+# Old queue keys → catalog templates (one design system for every email).
+CATALOG_KEYS: dict[str, str] = {
+    "trial_activated": "billing_trial_activated",
+    "trial_expiring": "billing_trial_expiring",
+    "trial_expired": "billing_trial_expired",
+    "invoice_created": "billing_invoice_created",
+    "payment_pending": "billing_payment_pending",
+    "payment_confirmed": "billing_payment_confirmed",
+    "payment_failed": "billing_payment_failed",
+    "payment_expired": "billing_payment_expired",
+    "subscription_activated": "billing_subscription_activated",
+    "subscription_upgraded": "billing_subscription_upgraded",
+    "subscription_downgraded": "billing_subscription_downgraded",
+    "renewal_reminder": "billing_renewal_reminder",
+    "subscription_past_due": "billing_subscription_past_due",
+    "subscription_expired": "billing_subscription_expired",
+    "subscription_cancelled": "billing_subscription_cancelled",
+}
+
+
+async def _send_catalog(
+    *,
+    template_key: str,
+    to_email: str,
+    user_id: str | None,
+    payload: dict[str, Any],
+    notification_id: str,
+) -> str:
+    """Send one queued billing email with the shared design. Returns provider id."""
+    import asyncio
+
+    from app.application.services.email import sender
+
+    ctx = {k: v for k, v in payload.items() if not k.startswith("_") or k == "_subject"}
+    if user_id and not ctx.get("name"):
+        _email, name = await asyncio.to_thread(sender.user_contact, user_id)
+        if name:
+            ctx["name"] = name
+    result = await sender.send(
+        CATALOG_KEYS.get(template_key, "billing_payment_pending"),
+        to_email,
+        ctx,
+        user_id=user_id,
+        idempotency_key=f"billing:{notification_id}",
+        force=True,
+    )
+    if result.status == "sent":
+        return result.provider_id or "sent"
+    if result.reason == "duplicate":
+        return "duplicate"
+    raise RuntimeError(result.reason or "send_failed")
+
+
 async def process_billing_email_queue(
     settings: Settings,
     *,
@@ -260,16 +313,12 @@ async def process_billing_email_queue(
                 continue
 
             try:
-                html = _load_html(template_key, payload)
-                subject = str(
-                    payload.get("_subject")
-                    or TEMPLATE_SUBJECTS.get(template_key, "QuantForg billing update")
-                )
-                message_id = await _send_resend(
-                    settings=settings,
+                message_id = await _send_catalog(
+                    template_key=template_key,
                     to_email=to_email,
-                    subject=subject,
-                    html=html,
+                    user_id=str(row.get("user_id") or "") or None,
+                    payload=payload,
+                    notification_id=nid,
                 )
                 await session.execute(
                     text("""

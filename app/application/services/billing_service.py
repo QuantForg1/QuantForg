@@ -862,7 +862,12 @@ class BillingService:
                             "summary": (
                                 f"Invoice for {plan.name} "
                                 f"(${amount_usd} USD) is ready for Crypto Payment."
-                            )
+                            ),
+                            "plan_name": plan.name,
+                            "amount_usd": float(amount_usd),
+                            "order_code": row["order_code"],
+                            "cta_url": invoice_url
+                            or "https://www.quantforg.com/billing",
                         },
                     )
             return {
@@ -1377,6 +1382,283 @@ class BillingService:
             await uow.rollback()
             raise
 
+    async def admin_list_orders(
+        self,
+        *,
+        status: str | None = None,
+        query: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Every order with the customer who placed it (owner view)."""
+        where = ["1=1"]
+        params: dict[str, Any] = {
+            "limit": max(1, min(int(limit), 300)),
+            "offset": max(0, int(offset)),
+        }
+        groups = {
+            "pending": ("pending_payment", "confirming", "partially_paid"),
+            "active": ("active", "renewal_due", "past_due"),
+            "closed": (
+                "cancelled",
+                "expired",
+                "payment_failed",
+                "refunded",
+                "suspended",
+            ),
+        }
+        if status in groups:
+            where.append("o.status = ANY(:statuses)")
+            params["statuses"] = list(groups[status])
+        elif status:
+            where.append("o.status = :status")
+            params["status"] = status
+        if query and query.strip():
+            where.append(
+                "(o.order_code ILIKE :q OR u.email ILIKE :q OR "
+                "COALESCE(u.display_name, '') ILIKE :q)"
+            )
+            params["q"] = f"%{query.strip()[:80]}%"
+        uow = await _uow()
+        try:
+            session = uow._require_session()
+            rows = (
+                (
+                    await session.execute(
+                        text(f"""
+                        SELECT o.id, o.order_code, o.user_id, o.plan_id, o.license_tier,
+                               o.amount_usd, o.currency, o.status, o.provider_status,
+                               o.pay_currency, o.invoice_url, o.period_start,
+                               o.period_end, o.paid_at, o.cancelled_at, o.expires_at,
+                               o.created_at, o.updated_at, o.metadata,
+                               u.email AS customer_email,
+                               u.display_name AS customer_name,
+                               COUNT(*) OVER() AS total
+                        FROM billing_orders o
+                        LEFT JOIN users u ON u.id = o.user_id
+                        WHERE {" AND ".join(where)}
+                        ORDER BY o.created_at DESC
+                        LIMIT :limit OFFSET :offset
+                        """),  # noqa: S608 - where clauses are fixed strings
+                        params,
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            counts = (
+                (
+                    await session.execute(
+                        text(
+                            "SELECT status, COUNT(*) AS n FROM billing_orders GROUP BY status"
+                        )
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            await uow.rollback()
+        except Exception:
+            with contextlib.suppress(Exception):
+                await uow.rollback()
+            raise
+        by_status = {str(r["status"]): int(r["n"]) for r in counts}
+        orders = []
+        for r in rows:
+            meta = r.get("metadata") or {}
+            if isinstance(meta, str):
+                try:
+                    meta = __import__("json").loads(meta)
+                except ValueError:
+                    meta = {}
+            cancel = meta.get("admin_cancel") if isinstance(meta, dict) else None
+            orders.append(
+                {
+                    "id": str(r["id"]),
+                    "order_code": r["order_code"],
+                    "user_id": str(r["user_id"]),
+                    "customer_email": r.get("customer_email"),
+                    "customer_name": r.get("customer_name"),
+                    "plan_id": r["plan_id"],
+                    "plan_name": _plan_name(r["plan_id"]) or r["plan_id"],
+                    "amount_usd": (
+                        float(r["amount_usd"])
+                        if r.get("amount_usd") is not None
+                        else None
+                    ),
+                    "currency": r.get("currency") or "usd",
+                    "status": r["status"],
+                    "provider_status": r.get("provider_status") or "",
+                    "pay_currency": r.get("pay_currency"),
+                    "invoice_url": r.get("invoice_url"),
+                    "period_start": _iso(r.get("period_start")),
+                    "period_end": _iso(r.get("period_end")),
+                    "paid_at": _iso(r.get("paid_at")),
+                    "cancelled_at": _iso(r.get("cancelled_at")),
+                    "expires_at": _iso(r.get("expires_at")),
+                    "created_at": _iso(r.get("created_at")),
+                    "updated_at": _iso(r.get("updated_at")),
+                    "cancel": cancel if isinstance(cancel, dict) else None,
+                    "can_cancel": r["status"] in ADMIN_CANCELLABLE,
+                }
+            )
+        total = int(rows[0]["total"]) if rows else 0
+        return {
+            "orders": orders,
+            "total": total,
+            "by_status": by_status,
+            "groups": {
+                k: sum(by_status.get(x, 0) for x in v) for k, v in groups.items()
+            },
+        }
+
+    async def admin_cancel_order(
+        self,
+        *,
+        order_id: str,
+        actor_user_id: UUID,
+        actor_email: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        """Owner cancels an order. Audited; never deletes the order.
+
+        • Unpaid invoice (pending_payment / payment_failed): voided.
+        • Active plan (active / renewal_due / past_due): cancelled at period
+          end, the same as a customer cancelling (access until period end).
+        • Payments in flight (confirming / partially_paid) are refused: money
+          may already be moving, resolve them with the processor first.
+        """
+        reason_n = " ".join((reason or "").split())[:300]
+        if len(reason_n) < 3:
+            raise ValidationError(
+                "Give a short reason for the audit log", code="REASON_REQUIRED"
+            )
+        uow = await _uow()
+        try:
+            session = uow._require_session()
+            row = (
+                (
+                    await session.execute(
+                        text("""
+                        SELECT o.id, o.order_code, o.user_id, o.status, o.plan_id,
+                               o.amount_usd, o.period_end, u.email
+                        FROM billing_orders o LEFT JOIN users u ON u.id = o.user_id
+                        WHERE o.id::text = :id OR o.order_code = :id
+                        FOR UPDATE OF o
+                        """),
+                        {"id": str(order_id)},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                raise NotFoundError("Order not found", code="ORDER_NOT_FOUND")
+            status = str(row["status"])
+            if status in ("confirming", "partially_paid"):
+                raise ValidationError(
+                    "A payment is in progress for this order. Wait for it to finish "
+                    "or resolve it with the payment processor first.",
+                    code="PAYMENT_IN_FLIGHT",
+                )
+            if status not in ADMIN_CANCELLABLE:
+                raise ValidationError(
+                    f"Orders with status {status} cannot be cancelled",
+                    code="ORDER_NOT_CANCELLABLE",
+                )
+            kind = (
+                "void_invoice"
+                if status in ("pending_payment", "payment_failed")
+                else "end_of_period"
+            )
+            now = datetime.now(UTC)
+            details = {
+                "by": actor_email,
+                "actor_user_id": str(actor_user_id),
+                "reason": reason_n,
+                "at": now.isoformat(),
+                "kind": kind,
+                "previous_status": status,
+            }
+            await session.execute(
+                text("""
+                    UPDATE billing_orders
+                    SET status = 'cancelled',
+                        cancelled_at = timezone('utc', now()),
+                        updated_at = timezone('utc', now()),
+                        metadata = COALESCE(metadata, '{}'::jsonb)
+                                   || jsonb_build_object('admin_cancel', CAST(:details AS jsonb))
+                    WHERE id = :id
+                    """),
+                {"id": str(row["id"]), "details": __import__("json").dumps(details)},
+            )
+            if kind == "end_of_period":
+                await session.execute(
+                    text("""
+                        UPDATE users SET subscription_status = 'cancelled',
+                               updated_at = timezone('utc', now())
+                        WHERE id = :user_id
+                        """),
+                    {"user_id": str(row["user_id"])},
+                )
+            await session.execute(
+                text("""
+                    INSERT INTO billing_admin_events (
+                      actor_user_id, target_user_id, target_email, action, reason,
+                      plan_id, license_tier, details
+                    ) VALUES (
+                      :actor, :target, :email, 'order_cancelled', :reason,
+                      :plan_id, NULL, CAST(:details AS jsonb)
+                    )
+                    """),
+                {
+                    "actor": str(actor_user_id),
+                    "target": str(row["user_id"]),
+                    "email": normalize_email(str(row.get("email") or "")),
+                    "reason": reason_n,
+                    "plan_id": row["plan_id"],
+                    "details": __import__("json").dumps(
+                        {**details, "order_code": row["order_code"]}
+                    ),
+                },
+            )
+            await uow.commit()
+        except Exception:
+            with contextlib.suppress(Exception):
+                await uow.rollback()
+            raise
+        if kind == "end_of_period":
+            with contextlib.suppress(Exception):
+                from app.application.services.billing_email_service import (
+                    queue_billing_email,
+                )
+
+                email_norm = normalize_email(str(row.get("email") or ""))
+                if email_norm:
+                    await queue_billing_email(
+                        user_id=str(row["user_id"]),
+                        email_norm=email_norm,
+                        template_key="subscription_cancelled",
+                        dedupe_key=f"subscription_cancelled:{row['id']}",
+                        related_order_id=str(row["id"]),
+                        payload={
+                            "summary": "Your plan was cancelled. Access remains until the current period ends.",
+                            **_email_order_details(row),
+                        },
+                    )
+        logger.info(
+            "billing_order_admin_cancelled",
+            order_code=row["order_code"],
+            kind=kind,
+            previous_status=status,
+        )
+        return {
+            "ok": True,
+            "order_code": row["order_code"],
+            "kind": kind,
+            "previous_status": status,
+        }
+
     async def admin_revenue_snapshot(self) -> dict[str, Any]:
         """MRR/revenue from real billing_orders only (no fabricated totals)."""
         uow = await _uow()
@@ -1386,7 +1668,7 @@ class BillingService:
                         SELECT COALESCE(SUM(amount_usd), 0) AS revenue,
                                COUNT(*) AS paid_orders
                         FROM billing_orders
-                        WHERE status = 'paid'
+                        WHERE paid_at IS NOT NULL
                         """))).mappings().first()
             pending = (await session.execute(text("""
                         SELECT COUNT(*) AS pending_orders
@@ -1398,10 +1680,11 @@ class BillingService:
                         FROM licenses WHERE status = 'active'
                         """))).mappings().first()
             recent = (await session.execute(text("""
-                        SELECT order_code, plan_id, amount_usd, currency, status,
-                               paid_at, created_at, user_id
-                        FROM billing_orders
-                        ORDER BY created_at DESC
+                        SELECT o.order_code, o.plan_id, o.amount_usd, o.currency,
+                               o.status, o.paid_at, o.created_at, o.user_id,
+                               u.email AS customer_email
+                        FROM billing_orders o LEFT JOIN users u ON u.id = o.user_id
+                        ORDER BY o.created_at DESC
                         LIMIT 40
                         """))).mappings().all()
             await uow.rollback()
@@ -1837,6 +2120,7 @@ class BillingService:
             return
         order_id = str(order["id"])
         user_id = str(order["user_id"])
+        details = _email_order_details(order)
         if result == "activated":
             await queue_billing_email(
                 user_id=user_id,
@@ -1844,7 +2128,7 @@ class BillingService:
                 template_key="payment_confirmed",
                 dedupe_key=f"payment_confirmed:{order_id}",
                 related_order_id=order_id,
-                payload={"summary": "Your Crypto Payment was confirmed."},
+                payload={"summary": "Your Crypto Payment was confirmed.", **details},
             )
             await queue_billing_email(
                 user_id=user_id,
@@ -1855,7 +2139,8 @@ class BillingService:
                 payload={
                     "summary": (
                         f"Your {order.get('plan_id')} subscription is now active."
-                    )
+                    ),
+                    **details,
                 },
             )
         elif payment_status in FAILED_STATUSES:
@@ -1870,7 +2155,8 @@ class BillingService:
                     "summary": (
                         "Your Crypto Payment did not complete. "
                         "Open Billing → Invoices to try again."
-                    )
+                    ),
+                    **details,
                 },
             )
         elif payment_status in PENDING_STATUSES:
@@ -1880,7 +2166,10 @@ class BillingService:
                 template_key="payment_pending",
                 dedupe_key=f"payment_pending:{order_id}:{payment_status}",
                 related_order_id=order_id,
-                payload={"summary": "Your Crypto Payment is pending confirmation."},
+                payload={
+                    "summary": "Your Crypto Payment is pending confirmation.",
+                    **details,
+                },
             )
 
     async def _fulfill_finished(
@@ -2216,6 +2505,35 @@ def _row_license(row: Any) -> dict[str, Any] | None:
         "expires_at": _iso(row.get("expires_at")),
         "notes": row.get("notes") or "",
     }
+
+
+ADMIN_CANCELLABLE = frozenset(
+    {"pending_payment", "payment_failed", "active", "renewal_due", "past_due"}
+)
+
+
+def _email_order_details(order: Any) -> dict[str, Any]:
+    """Receipt fields for billing emails (no secrets, no provider ids)."""
+
+    def get(key: str) -> Any:
+        try:
+            return order.get(key)
+        except AttributeError:
+            return None
+
+    out: dict[str, Any] = {}
+    name = _plan_name(get("plan_id"))
+    if name:
+        out["plan_name"] = name
+    if get("amount_usd") is not None:
+        out["amount_usd"] = float(get("amount_usd"))
+    if get("order_code"):
+        out["order_code"] = str(get("order_code"))
+    if get("pay_currency"):
+        out["pay_currency"] = str(get("pay_currency"))
+    if get("period_end"):
+        out["period_end"] = _iso(get("period_end"))
+    return out
 
 
 def _plan_name(plan_id: str | None) -> str | None:

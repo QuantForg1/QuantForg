@@ -180,7 +180,28 @@ async def verify_email(
             user_agent=ua,
         )
     )
+    if (body.type or "signup") in ("signup", "email"):
+        _send_welcome(result)
     return _session_response(result)
+
+
+def _send_welcome(result: AuthSessionDTO) -> None:
+    """Welcome email once per account, after the email is verified."""
+    try:
+        from app.application.services.email.sender import send_background
+
+        user = result.user
+        email = str(getattr(user, "email", "") or "")
+        if "@" in email:
+            send_background(
+                "account_welcome",
+                email,
+                {"name": str(getattr(user, "display_name", "") or "")},
+                user_id=str(user.id),
+                idempotency_key=f"welcome:{user.id}",
+            )
+    except Exception:  # noqa: S110 - email must never block sign-in
+        pass
 
 
 @router.post("/resend-verification", response_model=MessageResponse)
