@@ -152,3 +152,38 @@ def test_seed_updates_in_place_and_keeps_lesson_ids() -> None:
     # The exam is installed as the last lesson, in its own module.
     inserts = [s for s in again if s[0].startswith("INSERT INTO public.course_lessons")]
     assert inserts[-1][1][1] == "final-exam" and inserts[-1][1][6] == "exam"
+
+
+def test_deepen_inserts_before_summary_and_rejects_unknown_keys() -> None:
+    import pytest
+
+    from app.application.academy.blocks import h, lesson, mistakes, p, q, takeaways
+    from app.application.academy.depth import deepen
+
+    base = {
+        "slug": "x",
+        "version": 1,
+        "modules": [
+            {
+                "key": "m",
+                "title": "M",
+                "summary": "",
+                "lessons": [
+                    lesson(
+                        "a",
+                        "A",
+                        5,
+                        ["o"],
+                        [*p("intro"), mistakes(("m", "f")), takeaways("t")],
+                        [q("?", ["a", "b"], 0, "e")],
+                    )
+                ],
+            }
+        ],
+    }
+    out = deepen(base, {"a": [h("More"), *p("extra")]}, version=2)
+    types = [b["type"] for b in out["modules"][0]["lessons"][0]["blocks"]]
+    assert types == ["paragraph", "heading", "paragraph", "mistakes", "takeaways"]
+    assert out["version"] == 2 and base["version"] == 1
+    with pytest.raises(KeyError):
+        deepen(base, {"nope": [h("x")]}, version=2)
