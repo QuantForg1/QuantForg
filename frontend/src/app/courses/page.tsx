@@ -2,12 +2,12 @@ import { JsonLd } from "@/components/academy/json-ld";
 import { CourseCatalog } from "@/components/courses/course-catalog";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
-import { SITE, clip, fetchCourses } from "@/lib/courses/server";
+import { SITE, clip, fetchCourses, soft } from "@/lib/courses/server";
 
 export const revalidate = 600;
 
 export default async function CoursesPage() {
-  const courses = await fetchCourses();
+  const courses = (await soft(() => fetchCourses())) ?? [];
   const list = {
     "@context": "https://schema.org",
     "@type": "ItemList",
