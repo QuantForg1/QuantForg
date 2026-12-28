@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import secrets
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from app.application.dto.auth import AuthUserDTO
@@ -29,6 +30,7 @@ from app.application.services.course_catalog import (
     valid_certificate_code,
 )
 from app.domain.enums.user import UserRole
+from app.infrastructure.media.cloudinary import upload_image
 from app.infrastructure.persistence.course_store import PostgresCourseStore
 from app.presentation.dependencies.auth import CurrentUser, require_roles
 from core.di.container import get_container
@@ -268,7 +270,13 @@ async def media(media_id: str) -> Response:
         raise _unavailable() from exc
     if found is None:
         raise HTTPException(status_code=404, detail="Not found")
-    mime, data = found
+    mime, data, url = found
+    if url:
+        return RedirectResponse(
+            url, status_code=307, headers={"Cache-Control": "public, max-age=86400"}
+        )
+    if data is None:
+        raise HTTPException(status_code=404, detail="Not found")
     return Response(
         content=data,
         media_type=mime,
@@ -332,13 +340,25 @@ async def studio_upload_media(
         raise HTTPException(status_code=413, detail="Images must be 3 MB or smaller")
     if not alt.strip():
         raise HTTPException(status_code=422, detail="Describe the photo (alt text)")
+    cid = _uuid(course_id)
+    lid = _uuid(lesson_id) if lesson_id else None
+    # Prefer Cloudinary when CLOUDINARY_URL is set; otherwise keep bytes in the DB.
+    hosted = await upload_image(
+        data,
+        mime=mime,
+        public_id=(
+            f"{cid}/{lid or 'course'}-"
+            f"{slugify(slot)[:40] or 'photo'}-{secrets.token_hex(3)}"
+        ),
+    )
     try:
         media_id = await _store().save_media(
-            course_id=_uuid(course_id),
-            lesson_id=_uuid(lesson_id) if lesson_id else None,
+            course_id=cid,
+            lesson_id=lid,
             slot=slot.strip(),
             mime=mime,
-            data=data,
+            data=None if hosted else data,
+            url=hosted,
             alt=alt.strip(),
             caption=caption.strip(),
             credit=credit.strip(),
