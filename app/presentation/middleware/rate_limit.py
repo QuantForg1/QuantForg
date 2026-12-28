@@ -58,15 +58,15 @@ class AuthRateLimitMiddleware:
         # Railway's edge overwrites X-Real-IP (and X-Forwarded-For) on every
         # request, so a client can't forge it. Prefer X-Real-IP; otherwise use
         # the right-most X-Forwarded-For entry (the one a proxy added).
-        headers = scope.get("headers") or []
+        headers: list[tuple[bytes, bytes]] = list(scope.get("headers") or [])
         for key, value in headers:
             if key == b"x-real-ip":
-                ip = value.decode("latin-1", errors="replace").strip()
+                ip = str(value.decode("latin-1", errors="replace")).strip()
                 if ip:
                     return ip[:64]
         for key, value in headers:
             if key == b"x-forwarded-for":
-                raw = value.decode("latin-1", errors="replace")
+                raw = str(value.decode("latin-1", errors="replace"))
                 parts = [p.strip() for p in raw.split(",") if p.strip()]
                 if parts:
                     return parts[-1][:64]
