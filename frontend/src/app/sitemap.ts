@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { LEARN_PAGES, learnPath } from "@/lib/marketing/learn-catalog";
-import { fetchCourse, fetchCourses } from "@/lib/courses/server";
+import { fetchCourse, fetchCourses, soft } from "@/lib/courses/server";
 import { lessonRef } from "@/lib/courses/types";
 import { STRATEGIES } from "@/lib/seo/strategy-content";
 
@@ -74,13 +74,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 }
 
 async function courseEntries(): Promise<MetadataRoute.Sitemap> {
-  const courses = await fetchCourses();
-  const details = await Promise.all(courses.map((c) => fetchCourse(c.slug)));
+  const courses = (await soft(() => fetchCourses())) ?? [];
   const out: MetadataRoute.Sitemap = [];
-  for (const d of details) {
-    if (!d) continue;
-    const base = `${SITE}/courses/${d.course.slug}`;
+  // Sequential on purpose: a burst of parallel reads can trip the API's DB pool.
+  for (const c of courses) {
+    const base = `${SITE}/courses/${c.slug}`;
     out.push({ url: base, changeFrequency: "monthly", priority: 0.8 });
+    const d = await soft(() => fetchCourse(c.slug));
+    if (!d) continue;
     for (const l of d.lessons) {
       if (l.kind === "exam") continue;
       out.push({ url: `${base}/learn/${lessonRef(l)}`, changeFrequency: "monthly", priority: 0.6 });
