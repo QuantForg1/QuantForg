@@ -283,7 +283,7 @@ function ContactForm() {
 
 export default function ContactPurchasePage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[var(--bg)]" />}>
+    <Suspense fallback={<ContactFallback />}>
       <ContactForm />
     </Suspense>
   );
@@ -307,6 +307,28 @@ function Field({
         {required ? <span className="text-[var(--accent)]"> *</span> : null}
       </label>
       {children}
+    </div>
+  );
+}
+
+/** Server-rendered shell so crawlers and slow connections see real content. */
+function ContactFallback() {
+  return (
+    <div className="min-h-screen overflow-x-clip">
+      <PricingHeader active="contact" />
+      <main id="main-content" className="mx-auto w-full max-w-6xl px-4 pb-20 pt-6 sm:px-6" tabIndex={-1}>
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="qf-label text-[var(--accent)]">Sales & support</p>
+          <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl tracking-tight sm:text-4xl">Contact QuantForg</h1>
+          <p className="mt-3 text-[var(--fg-muted)]">
+            Questions about plans, the gold trading robot, MT5 connection or your account? Send us a message and the
+            QuantForg team will reply by email. You can also see <Link href="/pricing" className="text-[var(--accent)] underline">pricing</Link>,
+            start the free <Link href="/courses" className="text-[var(--accent)] underline">Forex Trading Academy</Link> or try our{" "}
+            <Link href="/tools" className="text-[var(--accent)] underline">free trading tools</Link>.
+          </p>
+        </div>
+      </main>
+      <PricingFooter />
     </div>
   );
 }

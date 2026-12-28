@@ -45,7 +45,7 @@ export function OutlookView({ o, compact = false }: { o: Outlook; compact?: bool
       <div className={cn("mt-5 grid gap-5", !compact && "md:grid-cols-2")}>
         {p.levels?.length ? (
           <section>
-            <h3 className="text-sm font-semibold text-[var(--fg)]">{lang === "rw" ? "Ibiciro by'ingenzi" : "Key levels"}</h3>
+            <h2 className="text-sm font-semibold text-[var(--fg)]">{lang === "rw" ? "Ibiciro by'ingenzi" : "Key levels"}</h2>
             <ul className="mt-2 divide-y divide-[var(--border)] rounded-[var(--radius-sm)] border border-[var(--border)]">
               {p.levels.map((lv) => (
                 <li key={`${lv.label}-${lv.price}`} className="flex items-center justify-between px-3 py-2 text-sm">
@@ -58,7 +58,7 @@ export function OutlookView({ o, compact = false }: { o: Outlook; compact?: bool
         ) : null}
         {p.scenarios?.length ? (
           <section>
-            <h3 className="text-sm font-semibold text-[var(--fg)]">{lang === "rw" ? "Ibishoboka" : "Scenarios"}</h3>
+            <h2 className="text-sm font-semibold text-[var(--fg)]">{lang === "rw" ? "Ibishoboka" : "Scenarios"}</h2>
             <ul className="mt-2 space-y-2 text-sm leading-6 text-[var(--fg-muted)]">
               {p.scenarios.map((s) => (
                 <li key={s} className="flex gap-2">
@@ -71,7 +71,7 @@ export function OutlookView({ o, compact = false }: { o: Outlook; compact?: bool
         ) : null}
         {p.events?.length ? (
           <section>
-            <h3 className="text-sm font-semibold text-[var(--fg)]">{lang === "rw" ? "Amakuru y'iki cyumweru" : "This week's events"}</h3>
+            <h2 className="text-sm font-semibold text-[var(--fg)]">{lang === "rw" ? "Amakuru y'iki cyumweru" : "This week's events"}</h2>
             <ul className="mt-2 space-y-1.5 text-sm text-[var(--fg-muted)]">
               {p.events.map((e) => (
                 <li key={e}>• {e}</li>

@@ -5,7 +5,7 @@ import { AuthFormProviders } from "@/providers/auth-form-providers";
 import { SITE_URL, STRATEGIES, categoryGuide, strategiesByCategory } from "@/lib/seo/strategy-content";
 
 export const metadata: Metadata = {
-  title: { absolute: "Gold Trading Strategies: 100+ XAUUSD Strategies Explained · QuantForg" },
+  title: { absolute: "100+ Gold Trading Strategies Explained (XAUUSD)" },
   description: `Learn 100+ gold (XAUUSD) trading strategies: trend, breakout, momentum, mean reversion, price action, sessions and key levels. Each one is explained in plain language and tested on real gold data by QuantForg.`,
   alternates: { canonical: "/strategies" },
   openGraph: {

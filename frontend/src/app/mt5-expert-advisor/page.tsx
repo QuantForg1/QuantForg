@@ -5,7 +5,7 @@ import { SeoLanding } from "@/components/marketing/seo-landing";
 export const metadata: Metadata = {
   title: { absolute: "QuantForg Gold Breakout EA for MT5 (XAUUSD) · Setup Guide" },
   description:
-    "QuantForg Gold Breakout EA is a rule-based XAUUSD Expert Advisor for MetaTrader 5: trend-filtered breakout, stop loss on every trade, no martingale or grid. Setup guide and inputs explained.",
+    "Rule-based XAUUSD Expert Advisor for MT5: trend-filtered breakout, stop loss on every trade, no martingale or grid. Setup guide and inputs.",
   alternates: { canonical: "/mt5-expert-advisor" },
   openGraph: {
     title: "QuantForg Gold Breakout EA for MT5",

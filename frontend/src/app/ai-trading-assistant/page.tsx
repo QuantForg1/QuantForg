@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { SeoLanding } from "@/components/marketing/seo-landing";
 
 export const metadata: Metadata = {
-  title: { absolute: "QuantForg AI: AI Trading Assistant & Chart Screenshot Analysis for Gold" },
+  title: { absolute: "QuantForg AI: Gold Trading Assistant & Chart Analysis" },
   description:
-    "QuantForg AI is an AI trading assistant for gold (XAUUSD). Ask about the live market, key levels, sessions and news, or upload a chart screenshot for an instant analysis. Free with every account.",
+    "AI trading assistant for gold (XAUUSD): ask about the live market, levels and news, or upload a chart screenshot for instant analysis. Free with every account.",
   alternates: { canonical: "/ai-trading-assistant" },
   keywords: [
     "AI trading assistant",

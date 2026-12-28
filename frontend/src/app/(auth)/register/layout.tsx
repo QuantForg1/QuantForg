@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Create your free account",
   description:
-    "Create a free QuantForg account: connect your MT5 broker, try QuantForg AI market analysis and screenshot analysis, and switch on the AI gold trading robot when you subscribe.",
+    "Create a free QuantForg account: take the free academy, use QuantForg AI, connect MT5 and switch on the gold trading robot when you subscribe.",
   alternates: { canonical: "/register" },
   robots: { index: true, follow: true },
 };

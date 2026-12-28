@@ -14,10 +14,11 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const data = await fetchCourse(slug);
   if (!data) return { title: "Course not found · QuantForg Academy", robots: { index: false } };
   const c = data.course;
-  const title = `${c.title}: free forex course with certificate · QuantForg Academy`;
+  const long = `${c.title}: Free Course with Certificate`;
+  const title = long.length <= 60 ? long : `${c.title} | Free Course`.length <= 60 ? `${c.title} | Free Course` : c.title;
   const description = clip(c.subtitle ? `${c.subtitle}. ${c.summary}` : c.summary);
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: { canonical: `/courses/${c.slug}` },
     openGraph: { type: "website", title: c.title, description, url: `/courses/${c.slug}`, siteName: "QuantForg" },

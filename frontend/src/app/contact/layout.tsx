@@ -5,7 +5,7 @@ import { AuthFormProviders } from "@/providers/auth-form-providers";
 export const metadata: Metadata = {
   title: "Contact",
   description:
-    "Contact QuantForg about Institutional AI Trading Platform access, Weltrade / MT5 connectivity, and subscription options. Software access only — trading outcomes are not guaranteed.",
+    "Contact QuantForg about plans, the gold trading robot, MT5 connection or your account. Software access only; trading outcomes are not guaranteed.",
   alternates: { canonical: "/contact" },
   openGraph: {
     title: "Contact QuantForg",
