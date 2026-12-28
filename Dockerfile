@@ -83,6 +83,7 @@ COPY docker-entrypoint.sh ./docker-entrypoint.sh
 COPY scripts/railway_self_check.py ./scripts/railway_self_check.py
 # Read-only QuantForg Connect EA source, served by GET /connect/ea.
 COPY mql5/QuantForgConnect/QuantForgConnect.mq5 ./mql5/QuantForgConnect/QuantForgConnect.mq5
+COPY mql5/QuantForgCopy/QuantForgCopy.mq5 ./mql5/QuantForgCopy/QuantForgCopy.mq5
 
 RUN chmod +x ./docker-entrypoint.sh \
     && chown -R quantforg:quantforg ${APP_HOME}
