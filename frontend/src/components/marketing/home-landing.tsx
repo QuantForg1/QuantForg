@@ -3,6 +3,9 @@ import { CheckoutStatusNote } from "@/components/billing/checkout-status-note";
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  Award,
+  BookOpenCheck,
+  GraduationCap,
   BarChart3,
   Brain,
   CandlestickChart,
@@ -317,6 +320,13 @@ const DIFFERENTIATORS: ReadonlyArray<{ title: string; body: string; icon: Lucide
     body: "Your results come straight from your broker's history. No sample or simulated numbers.",
     icon: BarChart3,
   },
+];
+
+const ACADEMY_PATHS: { title: string; status: string; body: string; icon: LucideIcon }[] = [
+  { title: "Beginner", status: "3 courses", body: "Forex fundamentals, platforms and brokers, and professional risk management.", icon: GraduationCap },
+  { title: "Intermediate", status: "3 courses", body: "Technical analysis, candlesticks and price action, and fundamental analysis.", icon: LineChart },
+  { title: "Advanced", status: "4 courses", body: "Complete strategies, SMC and ICT, trading psychology, and backtesting.", icon: BookOpenCheck },
+  { title: "Professional", status: "3 courses", body: "Gold masterclass, algorithmic trading and bots, and prop trading.", icon: Award },
 ];
 
 function IconBadge({ icon: Icon }: { icon: LucideIcon }) {
@@ -652,6 +662,40 @@ export function HomeLanding() {
                   <p>{item.body}</p>
                 </article>
               ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="academy" className={styles.section}>
+          <div className={styles.wrap}>
+            <Reveal>
+              <header className={styles.sectionHead}>
+                <p className={styles.kicker}>Free Forex Trading Academy</p>
+                <h2>Learn to trade properly, for free</h2>
+                <p className={styles.sectionLead}>
+                  13 structured courses from your first currency pair to gold, prop firms and trading
+                  robots. Original diagrams, worked examples, quizzes, final exams and verifiable
+                  certificates.
+                </p>
+              </header>
+            </Reveal>
+            <ul className={`${styles.strategyGrid} ${styles.academyGrid}`}>
+              {ACADEMY_PATHS.map((item) => (
+                <li key={item.title} className={styles.strategyCard}>
+                  <IconBadge icon={item.icon} />
+                  <span className={`${styles.status} ${styles.statusNeutral}`}>{item.status}</span>
+                  <h3>{item.title}</h3>
+                  <p>{item.body}</p>
+                </li>
+              ))}
+            </ul>
+            <div className={styles.ctaRow} style={{ justifyContent: "center", marginTop: "1.75rem" }}>
+              <Link href="/courses" className="inline-flex h-11 items-center rounded-md bg-[var(--accent)] px-5 text-sm font-semibold text-[var(--accent-fg)]">
+                Start learning free
+              </Link>
+              <Link href="/courses/forex-fundamentals" className="inline-flex h-11 items-center rounded-md border border-[var(--border)] px-5 text-sm font-medium text-[var(--fg)] hover:border-[var(--accent)]">
+                Begin with Forex Fundamentals
+              </Link>
             </div>
           </div>
         </section>

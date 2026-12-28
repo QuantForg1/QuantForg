@@ -108,7 +108,7 @@ export function LessonQuiz({
       <div id="quiz-result" className="mt-6">
         {!signedIn ? (
           <p className="rounded-md border border-[var(--border)] p-3 text-sm text-[var(--fg-muted)]">
-            <Link href={loginHref} className="font-medium text-[var(--accent)]">Sign in</Link> to submit your answers, save progress and earn the certificate.
+            <Link href={loginHref.replace("/login", "/register")} className="font-medium text-[var(--accent)]">Create a free account</Link> or{" "}<Link href={loginHref} className="font-medium text-[var(--accent)]">sign in</Link> to submit your answers, save progress and earn the certificate.
           </p>
         ) : result ? (
           <div className={cn("rounded-[var(--radius-os)] border p-4", result.passed ? "border-[var(--success)] bg-[var(--success)]/10" : "border-[var(--warning)] bg-[var(--warning)]/10")}>

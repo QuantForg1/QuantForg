@@ -1,5 +1,6 @@
 "use client";
 
+import { rememberNextFromUrl, takeNext } from "@/lib/auth/next-path";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -51,6 +52,7 @@ export default function RegisterPage() {
       <form
         className="space-y-4"
         onSubmit={form.handleSubmit(async (values) => {
+          rememberNextFromUrl();
           try {
             const pending = await registerAccount(
               values.email,
@@ -66,7 +68,7 @@ export default function RegisterPage() {
               return;
             }
             toast.success("Account created");
-            router.replace("/dashboard");
+            router.replace(takeNext());
           } catch (e) {
             if (e instanceof ApiError) {
               if (e.code === "email_already_registered" || e.status === 409) {

@@ -20,11 +20,13 @@ from app.application.services.course_catalog import (
     clean_cover_url,
     clean_video_url,
     grade_quiz,
+    new_certificate_code,
     parse_quiz,
     percent_complete,
     public_quiz,
     review_quiz,
     slugify,
+    valid_certificate_code,
 )
 from app.domain.enums.user import UserRole
 from app.infrastructure.persistence.course_store import PostgresCourseStore
@@ -242,6 +244,20 @@ async def studio_delete_lesson(lesson_id: str, _: Studio) -> dict[str, Any]:
 
 _IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 _MAX_IMAGE = 3 * 1024 * 1024
+
+
+@router.get("/certificates/{code}")
+async def verify_certificate(code: str) -> dict[str, Any]:
+    """Public verification of a certificate by its code."""
+    if not valid_certificate_code(code):
+        raise HTTPException(status_code=404, detail="Certificate not found")
+    try:
+        cert = await _store().certificate_by_code(code.upper())
+    except StoreUnavailable as exc:
+        raise _unavailable() from exc
+    if cert is None:
+        raise HTTPException(status_code=404, detail="Certificate not found")
+    return cert
 
 
 @router.get("/media/{media_id}")
@@ -485,11 +501,21 @@ async def certificate(slug: str, user: CurrentUser) -> dict[str, Any]:
             raise HTTPException(
                 status_code=409, detail="Finish every lesson to get the certificate"
             )
+        cert = await store.issue_certificate(
+            str(user.id),
+            course["id"],
+            (user.display_name or "QuantForg learner").strip()[:120],
+            new_certificate_code(),
+        )
         return {
-            "name": user.display_name,
+            "name": cert["name"],
             "course_title": course["title"],
+            "course_slug": course["slug"],
+            "level": course["level"],
             "lesson_count": course["lesson_count"],
             "completed_at": await store.last_completed_at(str(user.id), course["id"]),
+            "code": cert["code"],
+            "issued_at": cert["issued_at"],
         }
     except StoreUnavailable as exc:
         raise _unavailable() from exc

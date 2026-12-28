@@ -1,5 +1,6 @@
 "use client";
 
+import { takeNext } from "@/lib/auth/next-path";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -208,7 +209,7 @@ function VerifyForm() {
       } catch {
         /* session already saved */
       }
-      router.replace("/dashboard");
+      router.replace(takeNext());
     },
     [refreshMe, router],
   );

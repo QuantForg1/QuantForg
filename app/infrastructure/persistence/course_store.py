@@ -344,6 +344,46 @@ class PostgresCourseStore:
             {"u": user_id, "l": lesson_id, "c": course_id},
         )
 
+    async def issue_certificate(
+        self, user_id: str, course_id: str, name: str, code: str
+    ) -> dict[str, Any]:
+        """Return the user's certificate for the course, creating it once."""
+        await self._write(
+            "INSERT INTO public.course_certificates (code, user_id, course_id, name) "
+            "VALUES (:code, CAST(:u AS uuid), CAST(:c AS uuid), :name) "
+            "ON CONFLICT (user_id, course_id) DO NOTHING",
+            {"code": code, "u": user_id, "c": course_id, "name": name},
+        )
+        rows = await self._all(
+            "SELECT code, name, issued_at FROM public.course_certificates "
+            "WHERE user_id = CAST(:u AS uuid) AND course_id = CAST(:c AS uuid)",
+            {"u": user_id, "c": course_id},
+        )
+        r = rows[0]
+        return {"code": r[0], "name": r[1], "issued_at": _time(r[2])}
+
+    async def certificate_by_code(self, code: str) -> dict[str, Any] | None:
+        rows = await self._all(
+            "SELECT cc.code, cc.name, cc.issued_at, c.slug, c.title, c.level, c.hours, "
+            "(SELECT count(*) FROM public.course_lessons l WHERE l.course_id = c.id) "
+            "FROM public.course_certificates cc JOIN public.courses c ON c.id = cc.course_id "
+            "WHERE cc.code = :code",
+            {"code": code},
+        )
+        if not rows:
+            return None
+        r = rows[0]
+        return {
+            "code": r[0],
+            "name": r[1],
+            "issued_at": _time(r[2]),
+            "course_slug": r[3],
+            "course_title": r[4],
+            "level": r[5],
+            "hours": float(r[6]) if r[6] is not None else None,
+            "lesson_count": int(r[7] or 0),
+        }
+
     async def last_completed_at(self, user_id: str, course_id: str) -> str:
         rows = await self._all(
             "SELECT max(completed_at) FROM public.course_progress "

@@ -1,12 +1,32 @@
-"use client";
-
+import { JsonLd } from "@/components/academy/json-ld";
 import { CourseCatalog } from "@/components/courses/course-catalog";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
+import { SITE, clip, fetchCourses } from "@/lib/courses/server";
 
-export default function CoursesPage() {
+export const revalidate = 600;
+
+export default async function CoursesPage() {
+  const courses = await fetchCourses();
+  const list = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: "QuantForg Forex Trading Academy",
+    itemListElement: courses.map((c, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      item: {
+        "@type": "Course",
+        url: `${SITE}/courses/${c.slug}`,
+        name: c.title,
+        description: clip(c.summary, 200),
+        provider: { "@type": "Organization", name: "QuantForg", sameAs: SITE },
+      },
+    })),
+  };
   return (
     <div className="min-h-screen overflow-x-hidden bg-[var(--bg)] text-[var(--fg)]">
+      {courses.length ? <JsonLd data={list} /> : null}
       <SiteHeader active="courses" />
       <main id="main-content" className="mx-auto max-w-6xl px-4 py-12 sm:px-6" tabIndex={-1}>
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent)]">QuantForg Academy</p>

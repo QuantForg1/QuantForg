@@ -130,3 +130,22 @@ def review_quiz(
             item["answer"] = q["answer"]
         out.append(item)
     return out
+
+
+_CERT_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def new_certificate_code() -> str:
+    """Unguessable, readable certificate code like QF-7K2M-9XQA-4TBR."""
+    import secrets
+
+    raw = "".join(secrets.choice(_CERT_ALPHABET) for _ in range(12))
+    return f"QF-{raw[:4]}-{raw[4:8]}-{raw[8:]}"
+
+
+def valid_certificate_code(code: str) -> bool:
+    c = code.upper()
+    if len(c) != 17 or not c.startswith("QF-") or c[7] != "-" or c[12] != "-":
+        return False
+    body = c[3:7] + c[8:12] + c[13:]
+    return all(ch in _CERT_ALPHABET for ch in body)

@@ -151,7 +151,7 @@ export function LessonBlocks({ blocks, media }: { blocks: Block[]; media: Course
             return (
               <figure key={i} className="my-6">
                 <div className="overflow-x-auto rounded-[var(--radius-os)] border border-[var(--border)]">
-                  <table className="w-full min-w-[480px] text-left text-sm">
+                  <table className={cn("w-full text-left text-sm", list(b.headers).length > 2 && "min-w-[480px]")}>
                     <thead className="bg-[var(--surface-2)] text-[var(--fg)]">
                       <tr>{list(b.headers).map((hd, j) => <th key={j} className="px-3 py-2.5 font-semibold">{str(hd)}</th>)}</tr>
                     </thead>
