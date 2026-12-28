@@ -1,14 +1,19 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-
 export const OG_SIZE = { width: 1200, height: 630 };
 
-export async function brandMark(): Promise<string> {
-  const bytes = await readFile(join(process.cwd(), "public", "brand", "quantforg-mark-transparent-256.png"));
-  return `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
+const SITE = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://www.quantforg.com";
+
+/** Brand mark as a data URL. Fetched over HTTP: public/ files are not bundled into functions. */
+export async function brandMark(): Promise<string | null> {
+  try {
+    const res = await fetch(`${SITE}/brand/quantforg-mark-transparent-256.png`, { next: { revalidate: 86400 } });
+    if (!res.ok) return null;
+    return `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;
+  } catch {
+    return null;
+  }
 }
 
-export function OgFrame({ mark, eyebrow, title, subtitle, chips }: { mark: string; eyebrow: string; title: string; subtitle: string; chips: string[] }) {
+export function OgFrame({ mark, eyebrow, title, subtitle, chips }: { mark: string | null; eyebrow: string; title: string; subtitle: string; chips: string[] }) {
   return (
     <div
       style={{
@@ -25,7 +30,7 @@ export function OgFrame({ mark, eyebrow, title, subtitle, chips }: { mark: strin
     >
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- next/og renders plain img */}
-        <img src={mark} width={56} height={56} alt="" />
+        {mark ? <img src={mark} width={56} height={56} alt="" /> : null}
         <span style={{ fontSize: 30, fontWeight: 700 }}>QuantForg Academy</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column" }}>
