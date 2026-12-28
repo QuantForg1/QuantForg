@@ -42,6 +42,7 @@ import {
   MessageSquareWarning,
   Network,
   NotebookPen,
+  Repeat2,
   PieChart,
   Radar,
   Repeat,
@@ -187,6 +188,7 @@ const TRADER_COMMAND_EXTRA = new Set([
   "/referrals",
   "/community",
   "/my-journal",
+  "/copy-trading",
   "/prop-companion",
   "/competitions",
   "/affiliate",
@@ -230,6 +232,7 @@ export const OPERATOR_RAIL_ORDER = TRADER_DESK_ORDER;
 export const TRADER_MORE_ORDER = [
   "/calculators",
   "/my-journal",
+  "/copy-trading",
   "/discipline",
   "/prop-companion",
   "/competitions",
@@ -245,6 +248,7 @@ const MORE_LABELS: Record<string, { label: string; hint: string }> = {
   "/invite": { label: "Invite & earn", hint: "Free months and cash commissions" },
   "/public-profile": { label: "Public profile", hint: "Share your verified results" },
   "/my-journal": { label: "My journal", hint: "Your own MT5 trades · AI coach" },
+  "/copy-trading": { label: "Copy trading", hint: "Copy the robot's gold trades into your MT5" },
   "/prop-companion": { label: "Prop firm companion", hint: "Live loss limits · alerts" },
   "/competitions": { label: "Demo competition", hint: "Monthly leaderboard · free" },
   "/affiliate": { label: "Affiliate program", hint: "Earn on every payment you refer" },
@@ -1233,6 +1237,12 @@ export const appNav: NavGroup[] = [
         hint: "Production ops · real telemetry · OWNER/ADMIN",
       },
       {
+        href: "/admin/copy-trading",
+        label: "Copy trading control",
+        icon: Repeat2,
+        hint: "Demo · real-money switch · test signal · OWNER/ADMIN",
+      },
+      {
         href: "/admin/courses",
         label: "Course Studio",
         icon: ListOrdered,
@@ -1674,6 +1684,12 @@ export const appNav: NavGroup[] = [
         label: "My journal",
         icon: NotebookPen,
         hint: "Your own MT5 trades · stats · AI coach",
+      },
+      {
+        href: "/copy-trading",
+        label: "Copy trading",
+        icon: Repeat2,
+        hint: "Copy the robot's gold trades into your own MT5",
       },
       {
         href: "/discipline",

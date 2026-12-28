@@ -136,6 +136,12 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         icon: Activity,
       },
       {
+        label: "Copy trading",
+        href: "/admin/copy-trading",
+        hint: "Demo · real-money switch · test signal",
+        icon: Radio,
+      },
+      {
         label: "Live trading evidence",
         href: "/admin/live-trading-evidence",
         hint: "Evidence program — observe only",

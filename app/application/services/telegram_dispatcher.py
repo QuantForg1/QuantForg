@@ -858,6 +858,18 @@ def notify_connectivity(
         logger.exception("telegram_connectivity_notify_failed")
 
 
+def _feed_copy_trading(public: list[dict[str, Any]]) -> None:
+    """Verified public signals also drive copy trading. Never blocks Telegram."""
+    if not public:
+        return
+    try:
+        from app.application.services.copy_trading import record_public_notices
+
+        record_public_notices(public)
+    except Exception:
+        logger.exception("copy_trading_feed_failed")
+
+
 def _emit_verified_public_notices(classified: list[dict[str, Any]]) -> None:
     """Fan the public Signals filter to Telegram and Jimvio together.
 
@@ -878,6 +890,7 @@ def _emit_verified_public_notices(classified: list[dict[str, Any]]) -> None:
     from app.application.services.telegram_thread_store import mark_public_status
 
     public = filter_user_signal_notices(public_channel_notices(classified))
+    _feed_copy_trading(public)
     events = {str(n.get("event")) for n in public}
     for notice in public:
         fields = (
