@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { fetchCertificate } from "@/lib/courses/server";
+import { fetchCertificate, soft } from "@/lib/courses/server";
 import { OG_SIZE, OgFrame, brandMark } from "@/lib/courses/og";
 
 export const size = OG_SIZE;
@@ -9,7 +9,7 @@ export const alt = "QuantForg Academy certificate";
 
 export default async function Image({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  const [c, mark] = await Promise.all([fetchCertificate(code), brandMark()]);
+  const [c, mark] = await Promise.all([soft(() => fetchCertificate(code)), brandMark()]);
   return new ImageResponse(
     (
       <OgFrame

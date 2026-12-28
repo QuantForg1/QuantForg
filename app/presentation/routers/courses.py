@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import secrets
 from typing import Annotated, Any
 from uuid import UUID
@@ -29,6 +30,7 @@ from app.application.services.course_catalog import (
     slugify,
     valid_certificate_code,
 )
+from app.application.services.public_cache import PUBLIC_COURSES
 from app.domain.enums.user import UserRole
 from app.infrastructure.media.cloudinary import upload_image
 from app.infrastructure.persistence.course_store import PostgresCourseStore
@@ -79,6 +81,18 @@ def _store() -> PostgresCourseStore:
     return PostgresCourseStore(get_container().database)
 
 
+def _invalidates(fn: Any) -> Any:
+    """Clear the public course cache after a successful studio write."""
+
+    @functools.wraps(fn)
+    async def wrapper(*args: Any, **kwargs: Any) -> Any:
+        result = await fn(*args, **kwargs)
+        PUBLIC_COURSES.clear()
+        return result
+
+    return wrapper
+
+
 def _unavailable() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -123,6 +137,7 @@ async def studio_read(course_id: str, _: Studio) -> dict[str, Any]:
 
 
 @router.post("/studio", status_code=status.HTTP_201_CREATED)
+@_invalidates
 async def studio_create(body: CourseIn, user: Studio) -> dict[str, Any]:
     store = _store()
     try:
@@ -149,6 +164,7 @@ async def studio_create(body: CourseIn, user: Studio) -> dict[str, Any]:
 
 
 @router.patch("/studio/{course_id}")
+@_invalidates
 async def studio_update(course_id: str, body: CourseEdit, _: Studio) -> dict[str, Any]:
     store = _store()
     cid = _uuid(course_id)
@@ -178,6 +194,7 @@ async def studio_update(course_id: str, body: CourseEdit, _: Studio) -> dict[str
 
 
 @router.delete("/studio/{course_id}")
+@_invalidates
 async def studio_delete(course_id: str, _: Studio) -> dict[str, Any]:
     try:
         await _store().delete_course(_uuid(course_id))
@@ -187,6 +204,7 @@ async def studio_delete(course_id: str, _: Studio) -> dict[str, Any]:
 
 
 @router.post("/studio/{course_id}/lessons", status_code=status.HTTP_201_CREATED)
+@_invalidates
 async def studio_add_lesson(
     course_id: str, body: LessonIn, _: Studio
 ) -> dict[str, Any]:
@@ -211,6 +229,7 @@ async def studio_add_lesson(
 
 
 @router.patch("/studio/lessons/{lesson_id}")
+@_invalidates
 async def studio_update_lesson(
     lesson_id: str, body: LessonEdit, _: Studio
 ) -> dict[str, Any]:
@@ -231,6 +250,7 @@ async def studio_update_lesson(
 
 
 @router.delete("/studio/lessons/{lesson_id}")
+@_invalidates
 async def studio_delete_lesson(lesson_id: str, _: Studio) -> dict[str, Any]:
     try:
         await _store().delete_lesson(_uuid(lesson_id))
@@ -322,6 +342,7 @@ async def studio_photo_slots(course_id: str, _: Studio) -> dict[str, Any]:
 
 
 @router.post("/studio/{course_id}/media", status_code=status.HTTP_201_CREATED)
+@_invalidates
 async def studio_upload_media(
     course_id: str,
     _: Studio,
@@ -369,6 +390,7 @@ async def studio_upload_media(
 
 
 @router.delete("/studio/media/{media_id}")
+@_invalidates
 async def studio_delete_media(media_id: str, _: Studio) -> dict[str, Any]:
     try:
         await _store().delete_media(_uuid(media_id))
@@ -379,8 +401,12 @@ async def studio_delete_media(media_id: str, _: Studio) -> dict[str, Any]:
 
 @router.get("")
 async def catalog() -> dict[str, Any]:
-    try:
+    async def load() -> dict[str, Any]:
         return {"courses": await _store().list_courses(published_only=True)}
+
+    try:
+        result: dict[str, Any] = await PUBLIC_COURSES.get_or_load("catalog", load)
+        return result
     except StoreUnavailable:
         return {"courses": [], "available": False}
 
@@ -406,26 +432,30 @@ async def my_progress(user: CurrentUser) -> dict[str, Any]:
         return {"progress": {}, "available": False}
 
 
+async def _load_detail(slug: str) -> dict[str, Any] | None:
+    store = _store()
+    course = await store.course_by_slug(slug, published_only=True)
+    if course is None or course["lesson_count"] < 1:
+        return None
+    lessons = await store.lessons(course["id"])
+    for item in lessons:
+        item["quiz"] = public_quiz(item.get("quiz"))
+    modules = await store.modules(course["id"])
+    media = await store.lesson_media(course["id"])
+    return {"course": course, "modules": modules, "lessons": lessons, "media": media}
+
+
 @router.get("/{slug}")
 async def detail(slug: str) -> dict[str, Any]:
-    store = _store()
     try:
-        course = await store.course_by_slug(slug, published_only=True)
-        if course is None or course["lesson_count"] < 1:
-            raise HTTPException(status_code=404, detail="Course not found")
-        lessons = await store.lessons(course["id"])
-        for item in lessons:
-            item["quiz"] = public_quiz(item.get("quiz"))
-        modules = await store.modules(course["id"])
-        media = await store.lesson_media(course["id"])
-        return {
-            "course": course,
-            "modules": modules,
-            "lessons": lessons,
-            "media": media,
-        }
+        data: dict[str, Any] | None = await PUBLIC_COURSES.get_or_load(
+            f"detail:{slug}", lambda: _load_detail(slug)
+        )
     except StoreUnavailable as exc:
         raise _unavailable() from exc
+    if data is None:
+        raise HTTPException(status_code=404, detail="Course not found")
+    return data
 
 
 # ---- Per-user progress (server side) ----

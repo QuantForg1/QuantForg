@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { fetchCourse } from "@/lib/courses/server";
+import { fetchCourse, soft } from "@/lib/courses/server";
 import { OG_SIZE, OgFrame, brandMark } from "@/lib/courses/og";
 
 export const size = OG_SIZE;
@@ -9,7 +9,7 @@ export const alt = "QuantForg Academy course";
 
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [data, mark] = await Promise.all([fetchCourse(slug), brandMark()]);
+  const [data, mark] = await Promise.all([soft(() => fetchCourse(slug)), brandMark()]);
   const c = data?.course;
   const lessons = data ? data.lessons.filter((l) => l.kind !== "exam").length : 0;
   return new ImageResponse(
