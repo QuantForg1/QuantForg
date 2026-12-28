@@ -51,11 +51,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "QuantForg — AI Gold Trading Robot for MT5 & AI Trading Assistant",
+    default: "QuantForg: AI Gold Trading Robot for MT5 & AI Assistant",
     template: "%s · QuantForg",
   },
   description:
-    "QuantForg is an AI gold trading robot for MetaTrader 5, with QuantForg AI: an assistant that explains the live gold market, key levels and news, and analyzes your chart screenshots. Risk limits on every trade; your capital stays at your broker. Trading outcomes are not guaranteed.",
+    "AI gold trading robot for MetaTrader 5 with QuantForg AI, free trading tools and a free academy. Risk limits on every trade; your capital stays at your broker.",
   applicationName: "QuantForg",
   authors: [{ name: "QuantForg" }],
   creator: "QuantForg",
@@ -92,7 +92,7 @@ export const metadata: Metadata = {
     siteName: "QuantForg",
     title: "QuantForg — AI Gold Trading Robot for MT5",
     description:
-      "AI gold trading robot for MT5 plus QuantForg AI, an assistant that analyzes the live market and your chart screenshots. Risk limits on every trade. No profit guarantees.",
+      "AI gold trading robot for MT5 plus QuantForg AI market and screenshot analysis. Risk limits on every trade. No profit guarantees.",
     images: [
       {
         url: "/og-image.png",

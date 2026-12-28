@@ -6,7 +6,7 @@ import { ToolsHubGrid } from "@/components/tools/tools-hub";
 export const metadata: Metadata = {
   title: "Free trading calculators for gold and forex · QuantForg",
   description:
-    "Free tools for traders: lot size, pip value, margin, profit and loss, risk of ruin, prop firm challenge planner, forex market hours and an economic calendar. No account needed.",
+    "Free trading calculators: lot size, pip value, margin, profit/loss, risk of ruin, prop firm planner, market hours and economic calendar. No account needed.",
   alternates: { canonical: "/tools" },
   robots: { index: true, follow: true },
 };

@@ -7,10 +7,10 @@ import { AuthFormProviders } from "@/providers/auth-form-providers";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "QuantForg — AI Gold Trading Robot for MT5 & AI Trading Assistant",
+    absolute: "QuantForg: AI Gold Trading Robot for MT5 & AI Assistant",
   },
   description:
-    "QuantForg is an AI gold (XAUUSD) trading robot for MetaTrader 5 with QuantForg AI, an assistant that analyzes the live gold market and your chart screenshots. Risk limits on every trade, no martingale, your money stays at your broker. Start free.",
+    "AI gold (XAUUSD) trading robot for MT5, AI market assistant, free tools and a free trading academy. Risk limits on every trade, no martingale. Start free.",
   alternates: { canonical: "/" },
   openGraph: {
     title: "QuantForg — AI Gold Trading Robot for MT5",

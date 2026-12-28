@@ -3,9 +3,9 @@ import Link from "next/link";
 import { SeoLanding } from "@/components/marketing/seo-landing";
 
 export const metadata: Metadata = {
-  title: { absolute: "AI Gold Trading Robot for MT5 (XAUUSD Expert Advisor) · QuantForg" },
+  title: { absolute: "AI Gold Trading Robot for MT5 (XAUUSD) · QuantForg" },
   description:
-    "QuantForg is an AI gold trading robot for MetaTrader 5. It trades XAUUSD on your own broker account with risk limits on every trade, no martingale or grid, and full transparency. Start free.",
+    "AI gold trading robot for MetaTrader 5. Trades XAUUSD on your own broker account with a stop on every trade, no martingale or grid. Start free.",
   alternates: { canonical: "/gold-trading-robot" },
   keywords: [
     "gold trading robot",

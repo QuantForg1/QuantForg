@@ -29,9 +29,10 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!data || !l) return { title: "Lesson not found · QuantForg Academy", robots: { index: false } };
   const canonical = `/courses/${data.course.slug}/learn/${lessonRef(l)}`;
   const description = clip(describe(data, lesson));
-  const title = `${l.title} · ${data.course.title} · QuantForg Academy`;
+  const options = [`${l.title} | ${data.course.title}`, `${l.title} | QuantForg Academy`, l.title];
+  const title = options.find((t) => t.length <= 60) ?? l.title;
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: { canonical },
     openGraph: { type: "article", title: l.title, description, url: canonical, siteName: "QuantForg" },

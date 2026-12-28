@@ -25,7 +25,7 @@ import {
 export const metadata: Metadata = {
   title: "Pricing",
   description:
-    "QuantForg subscription plans for Institutional AI Trading Platform access — Starter, Professional, and Premium. Software access only; trading outcomes are not guaranteed.",
+    "QuantForg plans: Starter, Professional and Premium access to the AI gold robot and tools. Software access only; trading outcomes are not guaranteed.",
   alternates: { canonical: "/pricing" },
   openGraph: {
     title: "QuantForg Pricing — Institutional AI Trading Platform",

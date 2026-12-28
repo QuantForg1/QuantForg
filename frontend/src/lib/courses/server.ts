@@ -46,7 +46,7 @@ export function plain(text: string): string {
   return text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/`(.+?)`/g, "$1").replace(/\s+/g, " ").trim();
 }
 
-export function clip(text: string, max = 158): string {
+export function clip(text: string, max = 155): string {
   const t = plain(text);
   if (t.length <= max) return t;
   const cut = t.slice(0, max - 1);
