@@ -84,3 +84,23 @@ def test_my_progress_lists_every_published_course(monkeypatch):
     monkeypatch.setattr(router, "_store", lambda: FakeStore())
     out = asyncio.run(router.my_progress(SimpleNamespace(id="u1")))
     assert out == {"progress": {"risk": {"completed": 1, "total": 4, "percent": 25}}}
+
+
+def test_certificate_codes_are_valid_and_unique() -> None:
+    from app.application.services.course_catalog import (
+        new_certificate_code,
+        valid_certificate_code,
+    )
+
+    codes = {new_certificate_code() for _ in range(500)}
+    assert len(codes) == 500
+    for c in list(codes)[:50]:
+        assert valid_certificate_code(c) and valid_certificate_code(c.lower())
+    for bad in (
+        "",
+        "QF-1234",
+        "XX-ABCD-EFGH-JKLM",
+        "QF-ABCD-EFGH-JKL0",
+        "QF-ABCDEEFGH-JKLM",
+    ):
+        assert not valid_certificate_code(bad)

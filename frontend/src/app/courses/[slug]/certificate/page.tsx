@@ -3,10 +3,20 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { CertificateCard } from "@/components/academy/certificate-card";
+import { CertificateShare } from "@/components/academy/certificate-share";
 import { apiFetch } from "@/lib/api/client";
 import { useAuthOptional } from "@/providers/auth-provider";
 
-type Cert = { name: string; course_title: string; lesson_count: number; completed_at: string };
+type Cert = {
+  name: string;
+  course_title: string;
+  lesson_count: number;
+  completed_at: string;
+  code?: string;
+  issued_at?: string;
+  level?: string;
+};
 
 export default function CertificatePage() {
   const { slug } = useParams<{ slug: string }>();
@@ -41,31 +51,31 @@ export default function CertificatePage() {
     );
   }
   const c = cert.data;
-  const date = c.completed_at ? new Date(c.completed_at).toLocaleDateString("en-GB", { dateStyle: "long" }) : "";
+  const issued = c.issued_at || c.completed_at;
+  const level = c.level ? c.level.charAt(0).toUpperCase() + c.level.slice(1) : null;
+  const url = c.code && typeof window !== "undefined" ? `${window.location.origin}/certificates/${c.code}` : "";
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] px-4 py-10 text-[var(--fg)] print:bg-white print:text-black">
-      <div className="mx-auto max-w-3xl rounded-2xl border-2 border-[var(--accent)] bg-[var(--surface-2)] p-10 text-center print:border-black print:bg-white">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent)] print:text-black">
-          QuantForg
-        </p>
-        <h1 className="mt-4 text-3xl font-semibold">Certificate of completion</h1>
-        <p className="mt-8 text-sm text-[var(--fg-muted)] print:text-black">This certifies that</p>
-        <p className="mt-2 text-3xl font-semibold">{c.name}</p>
-        <p className="mt-6 text-sm text-[var(--fg-muted)] print:text-black">completed all {c.lesson_count} lessons of</p>
-        <p className="mt-2 text-xl font-medium">{c.course_title}</p>
-        {date ? <p className="mt-8 text-sm">{date}</p> : null}
-        <p className="mt-8 text-xs text-[var(--fg-muted)] print:text-black">
-          Issued for completing the course lessons and quizzes. It is not a trading qualification or financial advice.
-        </p>
-      </div>
-      <div className="mx-auto mt-6 flex max-w-3xl justify-center gap-3 print:hidden">
-        <button type="button" onClick={() => window.print()} className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-black">
-          Print or save as PDF
-        </button>
-        <Link href={`/courses/${slug}`} className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm">
-          Back to the course
-        </Link>
+    <div className="min-h-screen bg-[var(--bg)] px-4 py-10 text-[var(--fg)] print:bg-white print:p-0 print:text-black">
+      <div className="mx-auto max-w-3xl">
+        <p className="mb-4 text-center text-sm text-[var(--fg-muted)] print:hidden">Congratulations, you finished the course.</p>
+        <CertificateCard c={{ name: c.name, courseTitle: c.course_title, lessonCount: c.lesson_count, issuedAt: issued, code: c.code, level }} />
+        <div className="mt-6 space-y-3">
+          {c.code && url ? <CertificateShare code={c.code} courseTitle={c.course_title} issuedAt={issued} url={url} /> : null}
+          <div className="flex flex-wrap justify-center gap-3 text-sm print:hidden">
+            {c.code ? (
+              <Link href={`/certificates/${c.code}`} className="text-[var(--accent)]">
+                Open your public verification page
+              </Link>
+            ) : null}
+            <Link href={`/courses/${slug}`} className="text-[var(--fg-muted)] hover:text-[var(--fg)]">
+              Back to the course
+            </Link>
+            <Link href="/courses" className="text-[var(--fg-muted)] hover:text-[var(--fg)]">
+              Choose your next course
+            </Link>
+          </div>
+        </div>
       </div>
     </div>
   );

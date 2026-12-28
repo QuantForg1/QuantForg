@@ -1,6 +1,10 @@
 import type { MetadataRoute } from "next";
 import { LEARN_PAGES, learnPath } from "@/lib/marketing/learn-catalog";
+import { fetchCourse, fetchCourses } from "@/lib/courses/server";
+import { lessonRef } from "@/lib/courses/types";
 import { STRATEGIES } from "@/lib/seo/strategy-content";
+
+export const revalidate = 3600;
 
 const SITE =
   process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://www.quantforg.com";
@@ -12,7 +16,8 @@ const SITE =
  * look like a content change. Set lastModified only when a page’s content
  * actually changes.
  */
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const courseUrls = await courseEntries();
   const core: Array<[string, number, "daily" | "weekly" | "monthly"]> = [
     ["/", 1, "weekly"],
     ["/gold-trading-robot", 0.95, "weekly"],
@@ -59,10 +64,27 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly" as const,
       priority: 0.7,
     })),
+    ...courseUrls,
     ...STRATEGIES.map((s) => ({
       url: `${SITE}/strategies/${s.slug}`,
       changeFrequency: "monthly" as const,
       priority: 0.7,
     })),
   ];
+}
+
+async function courseEntries(): Promise<MetadataRoute.Sitemap> {
+  const courses = await fetchCourses();
+  const details = await Promise.all(courses.map((c) => fetchCourse(c.slug)));
+  const out: MetadataRoute.Sitemap = [];
+  for (const d of details) {
+    if (!d) continue;
+    const base = `${SITE}/courses/${d.course.slug}`;
+    out.push({ url: base, changeFrequency: "monthly", priority: 0.8 });
+    for (const l of d.lessons) {
+      if (l.kind === "exam") continue;
+      out.push({ url: `${base}/learn/${lessonRef(l)}`, changeFrequency: "monthly", priority: 0.6 });
+    }
+  }
+  return out;
 }

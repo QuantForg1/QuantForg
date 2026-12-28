@@ -1182,6 +1182,10 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  .strategyGrid.academyGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
   .brokerGrid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
