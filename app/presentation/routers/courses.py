@@ -539,6 +539,31 @@ async def submit_quiz(
         raise _unavailable() from exc
 
 
+def _email_certificate(user: Any, course: dict[str, Any], cert: dict[str, Any]) -> None:
+    """Email the certificate once (idempotent by certificate code)."""
+    try:
+        from app.application.services.email.sender import send_background
+
+        email = str(getattr(user, "email", "") or "")
+        if "@" not in email:
+            return
+        send_background(
+            "learning_certificate",
+            email,
+            {
+                "name": str(getattr(user, "display_name", "") or ""),
+                "course": course.get("title"),
+                "code": cert.get("code"),
+                "issued_at": cert.get("issued_at"),
+                "certificate_url": f"https://www.quantforg.com/certificates/{cert.get('code')}",
+            },
+            user_id=str(user.id),
+            idempotency_key=f"certificate:{cert.get('code')}",
+        )
+    except Exception:  # noqa: S110 - email must never block the certificate
+        pass
+
+
 @router.get("/{slug}/certificate")
 async def certificate(slug: str, user: CurrentUser) -> dict[str, Any]:
     store = _store()
@@ -557,6 +582,7 @@ async def certificate(slug: str, user: CurrentUser) -> dict[str, Any]:
             (user.display_name or "QuantForg learner").strip()[:120],
             new_certificate_code(),
         )
+        _email_certificate(user, course, cert)
         return {
             "name": cert["name"],
             "course_title": course["title"],

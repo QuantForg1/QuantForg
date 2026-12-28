@@ -42,6 +42,7 @@ import { SubscriptionPanel } from "@/components/settings/subscription-panel";
 import { MfaSecurityPanel } from "@/components/settings/mfa-security-panel";
 import { TRADING_SYMBOL } from "@/lib/trading/gold-only";
 import { cn } from "@/lib/utils";
+import { emailApi } from "@/lib/email/api";
 
 const TABS = [
   "Account",
@@ -204,6 +205,12 @@ export default function SettingsPage() {
   const qc = useQueryClient();
   const { user } = useAuth();
   const [tab, setTab] = useState<(typeof TABS)[number]>("Account");
+  useEffect(() => {
+    // Deep link from emails: /settings?tab=Notifications
+    const wanted = new URLSearchParams(window.location.search).get("tab");
+    const match = TABS.find((t) => t.toLowerCase() === (wanted || "").toLowerCase());
+    if (match) setTab(match);
+  }, []);
 
   const settingsQ = useQuery({
     queryKey: ["settings"],
@@ -1015,6 +1022,7 @@ export default function SettingsPage() {
 
           {tab === "Notifications" ? (
             <div className="grid gap-4">
+              <EmailPreferencesCard />
               <Card className="qf-card-interactive">
                 <CardHeader>
                   <CardTitle>Delivery</CardTitle>
@@ -1585,5 +1593,48 @@ function SelectBox({
     >
       {children}
     </select>
+  );
+}
+
+function EmailPreferencesCard() {
+  const qc = useQueryClient();
+  const prefs = useQuery({ queryKey: ["email-prefs"], queryFn: emailApi.preferences, retry: false });
+  const save = useMutation({
+    mutationFn: ({ key, enabled }: { key: "trading" | "product" | "marketing"; enabled: boolean }) =>
+      emailApi.setPreference(key, enabled),
+    onSuccess: (r) => {
+      qc.setQueryData(["email-prefs"], (old: unknown) => ({ ...(old as object), preferences: r.preferences }));
+      toast.success("Email preferences saved");
+    },
+    onError: () => toast.error("Could not save. Try again."),
+  });
+  return (
+    <Card className="qf-card-interactive">
+      <CardHeader>
+        <CardTitle>Email</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {prefs.isLoading ? (
+          <DeskSkeleton rows={3} />
+        ) : prefs.isError || !prefs.data ? (
+          <p className="text-sm text-[var(--fg-muted)]">Email preferences are unavailable right now.</p>
+        ) : (
+          <>
+            {prefs.data.preferences.map((p) => (
+              <Toggle
+                key={p.key}
+                label={p.label}
+                description={p.hint}
+                checked={p.enabled}
+                onChange={(v) => save.mutate({ key: p.key, enabled: v })}
+              />
+            ))}
+            <p className="pt-3 text-xs text-[var(--fg-subtle)]">
+              Always sent, because you need them: {prefs.data.always_on.join(", ").toLowerCase()}.
+            </p>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }

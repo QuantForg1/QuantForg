@@ -138,6 +138,19 @@ guarantee future results. This is not financial advice.<br>
     return subject, body
 
 
+def weekly_context(*, name: str, perf: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """Template data for ``trading_weekly_summary`` (public track record only)."""
+    week = perf.get("last_7_days") or {}
+    start = now.fromordinal(now.toordinal() - 7)
+    return {
+        "name": name,
+        "trades": int(week.get("trades") or 0),
+        "wins": int(week.get("wins") or 0),
+        "net_pnl_usd": week.get("net_pnl_usd"),
+        "week_label": f"{start.strftime('%d %b')} to {now.strftime('%d %b')}",
+    }
+
+
 def _recipients() -> list[dict[str, Any]]:
     from app.infrastructure.persistence.direct_postgres import fetch
 
@@ -169,14 +182,12 @@ async def send_weekly(now: datetime | None = None) -> int:
         return 0
     import asyncio
 
-    from app.application.services.billing_email_service import _send_resend
+    from app.application.services.email.sender import send as send_email
     from app.application.services.public_performance import (
         build_public_performance,
     )
     from app.infrastructure.persistence.direct_postgres import execute, fetch
-    from core.config import get_settings
 
-    settings = get_settings()
     perf = await asyncio.to_thread(build_public_performance)
     wk = week_key(now)
     sent_rows = await asyncio.to_thread(
@@ -190,18 +201,17 @@ async def send_weekly(now: datetime | None = None) -> int:
         uid = str(user["id"])
         if uid in already or not await asyncio.to_thread(_paid, uid):
             continue
-        subject, body = compose(
-            name=str(user.get("name") or ""), perf=perf, user_id=uid, now=now
+        result = await send_email(
+            "trading_weekly_summary",
+            str(user["email"]),
+            weekly_context(name=str(user.get("name") or ""), perf=perf, now=now),
+            user_id=uid,
+            idempotency_key=f"weekly:{uid}:{wk}",
         )
-        try:
-            await _send_resend(
-                settings=settings,
-                to_email=str(user["email"]),
-                subject=subject,
-                html=body,
-            )
-        except Exception as exc:
-            logger.warning("weekly_email_send_failed", error=type(exc).__name__)
+        if result.status == "failed":
+            logger.warning("weekly_email_send_failed", error=result.reason[:80])
+            continue
+        if result.status == "skipped" and result.reason != "duplicate":
             continue
         await asyncio.to_thread(
             execute,

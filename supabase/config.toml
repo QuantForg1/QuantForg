@@ -59,21 +59,33 @@ verify_enabled = true
 
 [auth.email.notification.email_changed]
 enabled = true
+subject = "Your QuantForg email was changed"
+content_path = "./supabase/templates/email_changed_notification.html"
 
 [auth.email.notification.identity_linked]
 enabled = true
+subject = "A sign-in method was added to your QuantForg account"
+content_path = "./supabase/templates/identity_linked_notification.html"
 
 [auth.email.notification.identity_unlinked]
 enabled = true
+subject = "A sign-in method was removed from your QuantForg account"
+content_path = "./supabase/templates/identity_unlinked_notification.html"
 
 [auth.email.notification.mfa_factor_enrolled]
 enabled = true
+subject = "Two-step verification is on for your QuantForg account"
+content_path = "./supabase/templates/mfa_factor_enrolled_notification.html"
 
 [auth.email.notification.mfa_factor_unenrolled]
 enabled = true
+subject = "Two-step verification was turned off on your QuantForg account"
+content_path = "./supabase/templates/mfa_factor_unenrolled_notification.html"
 
 [auth.email.notification.password_changed]
 enabled = true
+subject = "Your QuantForg password was changed"
+content_path = "./supabase/templates/password_changed_notification.html"
 
 [auth.email.notification.phone_changed]
 enabled = true
@@ -85,7 +97,29 @@ max_namespaces = 10
 [storage.image_transformation]
 enabled = true
 
+# Auth emails: rendered from the QuantForg email catalog by
+# scripts/render_supabase_auth_templates.py (dark brand design).
+
 [auth.email.template.confirmation]
 subject = "Your QuantForg verification code"
 content_path = "./supabase/templates/confirmation.html"
 
+[auth.email.template.recovery]
+subject = "Reset your QuantForg password"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.magic_link]
+subject = "Your QuantForg sign-in link"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your new QuantForg email"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.invite]
+subject = "You're invited to QuantForg"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.reauthentication]
+subject = "Your QuantForg confirmation code"
+content_path = "./supabase/templates/reauthentication.html"

@@ -32,8 +32,8 @@ def test_customer_job_routes_reply(monkeypatch):
     )
     monkeypatch.setattr(sn, "_user_email", lambda _uid: "c@example.com")
 
-    async def fake_email(to, subject, body):
-        sent["email"] = (to, subject)
+    async def fake_email(template, to, ctx, user_id=None):
+        sent["email"] = (to, template, ctx["subject"])
 
     monkeypatch.setattr(sn, "_email", fake_email)
     ticket = {
@@ -45,4 +45,4 @@ def test_customer_job_routes_reply(monkeypatch):
     asyncio.run(sn._customer_job(ticket))
     assert sent["push"] == ("u1", "/support?ticket=sup_9")
     assert sent["tg"] is True
-    assert sent["email"] == ("c@example.com", "Re: Login")
+    assert sent["email"] == ("c@example.com", "support_reply", "Login")

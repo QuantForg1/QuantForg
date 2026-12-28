@@ -60,7 +60,7 @@ export function CookieConsent() {
         <div
           role="dialog"
           aria-label="Cookie preferences"
-          className="fixed inset-x-3 bottom-3 z-[60] mx-auto max-w-xl rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg"
+          className="fixed inset-x-3 bottom-3 z-[60] mx-auto max-w-xl rounded-xl border border-[var(--border)] [background:linear-gradient(var(--card),var(--card)),#071d38] p-4 shadow-lg"
         >
           <p className="text-sm text-[var(--fg)]">
             We use analytics cookies to understand which pages help visitors. They are off

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import html
 import os
 from typing import Any
 
@@ -93,37 +92,30 @@ def _telegram(user_id: str, text: str, *, require_alerts: bool) -> None:
             ct.send_message(chat_id, text)
 
 
-async def _email(to: str | None, subject: str, body_html: str) -> None:
+def _user_name(user_id: str) -> str:
+    try:
+        from app.application.services.email.sender import user_contact
+
+        return user_contact(user_id)[1]
+    except Exception:
+        return ""
+
+
+async def _email(
+    template: str,
+    to: str | None,
+    ctx: dict[str, Any],
+    user_id: str | None = None,
+) -> None:
+    """Send with the shared QuantForg email design. Never raises."""
     if not to:
         return
     try:
-        from app.application.services.billing_email_service import _send_resend
-        from core.config.settings import get_settings
+        from app.application.services.email.sender import send
 
-        await _send_resend(
-            settings=get_settings(),
-            to_email=to,
-            subject=subject,
-            html=body_html,
-        )
+        await send(template, to, ctx, user_id=user_id)
     except Exception as exc:
         logger.warning("support_email_failed", error=type(exc).__name__)
-
-
-def _email_html(title: str, lines: list[str], cta: str, url: str) -> str:
-    paras = "".join(
-        f'<p style="margin:0 0 12px;color:#334155">{html.escape(x)}</p>' for x in lines
-    )
-    return (
-        '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;'
-        'padding:24px;border:1px solid #e2e8f0;border-radius:12px">'
-        f'<h2 style="margin:0 0 16px;color:#0f172a">{html.escape(title)}</h2>{paras}'
-        f'<a href="{html.escape(url)}" style="display:inline-block;margin-top:8px;'
-        "padding:10px 18px;background:#06b6d4;color:#00111a;border-radius:8px;"
-        f'text-decoration:none;font-weight:bold">{html.escape(cta)}</a>'
-        '<p style="margin:20px 0 0;font-size:12px;color:#94a3b8">QuantForg support</p>'
-        "</div>"
-    )
 
 
 async def _owner_job(ticket: dict[str, Any], kind: str) -> None:
@@ -142,14 +134,17 @@ async def _owner_job(ticket: dict[str, Any], kind: str) -> None:
     from app.domain.identity.designated_owner import DESIGNATED_OWNER_EMAIL
 
     await _email(
+        "support_owner_alert",
         DESIGNATED_OWNER_EMAIL,
-        f"[QuantForg support] {title}: {subject_line}",
-        _email_html(
-            title,
-            [f"{subject_line} ({category})", message or "(no message)"],
-            "Open the support inbox",
-            url,
-        ),
+        {
+            "kind_title": title,
+            "subject": f"{subject_line} ({category})",
+            "customer": str(
+                ticket.get("customer_email") or ticket.get("email") or "a customer"
+            ),
+            "message": message or "(no message)",
+            "ticket_url": url,
+        },
     )
 
 
@@ -172,16 +167,19 @@ async def _customer_job(ticket: dict[str, Any]) -> None:
         require_alerts=True,
     )
     email = await asyncio.to_thread(_user_email, user_id)
-    await _email(
-        email,
-        f"Re: {subject_line}",
-        _email_html(
-            "We replied to your support request",
-            [reply, "Reply in QuantForg to continue the conversation."],
-            "Open my ticket",
-            f"{APP_URL}{path}",
-        ),
-    )
+    name = await asyncio.to_thread(_user_name, user_id)
+    if email:
+        await _email(
+            "support_reply",
+            email,
+            {
+                "name": name,
+                "subject": subject_line,
+                "message": _snippet(_last_message(ticket, "staff"), 2000),
+                "ticket_url": f"{APP_URL}{path}",
+            },
+            user_id,
+        )
 
 
 def _spawn(coro: Any) -> None:

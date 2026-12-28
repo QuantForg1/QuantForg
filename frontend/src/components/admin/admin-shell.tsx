@@ -127,7 +127,7 @@ function AdminMobileNav() {
         <div className="fixed inset-0 z-50 lg:hidden">
           <button
             type="button"
-            className="absolute inset-0 bg-[color-mix(in_srgb,var(--bg)_50%,#000)]"
+            className="absolute inset-0 bg-[rgba(2,10,22,0.72)] backdrop-blur-sm"
             aria-label="Dismiss menu"
             onClick={() => setOpen(false)}
           />
@@ -135,7 +135,7 @@ function AdminMobileNav() {
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            className="absolute inset-y-0 left-0 flex w-[min(18.5rem,86vw)] max-w-[20rem] flex-col border-r border-[var(--border)] bg-[var(--bg-elevated)] pt-[env(safe-area-inset-top)] shadow-[var(--shadow-elevated)]"
+            className="absolute inset-y-0 left-0 flex h-[100dvh] w-[min(18.5rem,86vw)] max-w-[20rem] flex-col border-r border-[var(--border)] [background:linear-gradient(var(--bg-elevated),var(--bg-elevated)),#071d38] pt-[env(safe-area-inset-top)] shadow-[var(--shadow-elevated)]"
           >
             <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2">
               <p

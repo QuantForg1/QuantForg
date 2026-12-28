@@ -1,31 +1,29 @@
-# QuantForg email templates
+# QuantForg emails
 
-Reference copies for **Supabase Auth** (Management API / dashboard) and **product billing** mail (`billing_email_notifications` + Resend).
+All emails are rendered by one design system in code:
 
-## Auth templates (Supabase)
+- `app/application/services/email/layout.py`: QuantForg dark brand layout and blocks
+- `app/application/services/email/catalog.py`: every template (auth, security,
+  account, billing, trading, Academy, support), with sample data
+- `app/application/services/email/sender.py`: Resend delivery, preferences,
+  RFC 8058 one-click unsubscribe, delivery log (`email_messages`)
+- `app/application/services/email/auth_hook.py`: Supabase **Send Email hook**
 
-Apply with:
+Preview and test-send every template in **Admin → Emails**.
 
-```bash
-export SUPABASE_ACCESS_TOKEN="…"   # Dashboard → Account → Access Tokens
-export SUPABASE_PROJECT_REF="ahfbmjzlkyuqvbhbquoh"
-python scripts/apply_supabase_auth_email_templates.py
-```
+## Auth emails (Supabase)
 
-Sources: `confirm-signup`, `welcome`, `reset-password`, `change-email`. Preserve Go variables such as `{{ .ConfirmationURL }}` and `{{ .Token }}` exactly.
+Best: switch on the Send Email hook so Supabase sends every auth email through
+QuantForg:
 
-Production already enables email confirmations and Google OAuth (verified via `supabase config pull --dry-run`).
+1. Supabase → Authentication → Hooks → Send Email → HTTPS,
+   URL `https://quantforg-production-a5773849.up.railway.app/api/v1/email/auth-hook`.
+2. Generate the secret and set it on Railway as `SEND_EMAIL_HOOK_SECRET`.
 
-## Product templates (billing lifecycle)
+Fallback (hook off): `supabase/templates/*.html` are rendered from the same
+catalog by `scripts/render_supabase_auth_templates.py` and applied with
+`scripts/apply_supabase_auth_email_templates.py` (needs `SUPABASE_ACCESS_TOKEN`).
 
-Queued into `billing_email_notifications` by the billing service. Delivery uses **Resend** when `RESEND_API_KEY` is set on Railway (`BILLING_EMAIL_FROM` optional). Without the key, queued rows are marked `skipped` with `email_provider_not_configured` — never reported as delivered.
+The HTML files in this folder are the old design, kept for reference only.
 
-Keys: trial activated/expiring/expired, invoice created, payment pending/confirmed/failed/expired, subscription activated/upgraded/downgraded/past due/expired/cancelled, renewal reminder.
-
-## Brand (RC4)
-
-- Background charcoal `#111827` / surface `#151B23`
-- Accent cyan `#00D4E0`
-- Logo: https://www.quantforg.com/brand/quantforg-mark-256.png
-
-Never promise trading profits. Use **Crypto Payment** in customer copy (not processor brand names).
+Never promise trading profits. Use **Crypto Payment** in customer copy.

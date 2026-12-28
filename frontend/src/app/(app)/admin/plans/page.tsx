@@ -493,8 +493,11 @@ export default function AdminPlansPage() {
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-3">
             <CardTitle className="text-sm">Recent orders</CardTitle>
+            <Button asChild size="sm" variant="secondary">
+              <Link href="/admin/orders">All orders</Link>
+            </Button>
           </CardHeader>
           <CardContent className="p-3 pt-0">
             {orders.length === 0 ? (
@@ -503,13 +506,16 @@ export default function AdminPlansPage() {
               </p>
             ) : (
               <DeskTable
-                columns={["Order", "Status", "Plan", "Amount", "Created"]}
+                columns={["Order", "Customer", "Status", "Plan", "Amount", "Created"]}
                 rows={orders.map((o) => {
                   const code = str(o.order_code, "—");
                   const status = str(o.status, "—").toUpperCase();
                   return [
                     <span key={`${code}-code`} className="font-mono text-xs">
                       {code}
+                    </span>,
+                    <span key={`${code}-who`} className="text-xs">
+                      {str(o.customer_email, "—")}
                     </span>,
                     <Badge
                       key={`${code}-status`}

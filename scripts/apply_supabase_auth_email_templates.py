@@ -18,9 +18,27 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATES = ROOT / "docs" / "auth" / "email-templates"
+TEMPLATES = ROOT / "supabase" / "templates"
 PROJECT_REF = os.environ.get("SUPABASE_PROJECT_REF", "ahfbmjzlkyuqvbhbquoh").strip()
 API = f"https://api.supabase.com/v1/projects/{PROJECT_REF}/config/auth"
+
+# Rendered by scripts/render_supabase_auth_templates.py (QuantForg dark design).
+_AUTH = {
+    "confirmation": "Your QuantForg verification code",
+    "recovery": "Reset your QuantForg password",
+    "magic_link": "Your QuantForg sign-in link",
+    "email_change": "Confirm your new QuantForg email",
+    "invite": "You're invited to QuantForg",
+    "reauthentication": "Your QuantForg confirmation code",
+}
+_NOTIFICATIONS = {
+    "password_changed": "Your QuantForg password was changed",
+    "email_changed": "Your QuantForg email was changed",
+    "identity_linked": "A sign-in method was added to your QuantForg account",
+    "identity_unlinked": "A sign-in method was removed from your QuantForg account",
+    "mfa_factor_enrolled": "Two-step verification is on for your QuantForg account",
+    "mfa_factor_unenrolled": "Two-step verification was turned off on your QuantForg account",
+}
 
 
 def _read(name: str) -> str:
@@ -28,28 +46,17 @@ def _read(name: str) -> str:
 
 
 def _payload() -> dict[str, object]:
-    return {
-        "mailer_subjects_confirmation": "Confirm your QuantForg email",
-        "mailer_templates_confirmation_content": _read("confirm-signup.html"),
-        "mailer_subjects_recovery": "Reset your QuantForg password",
-        "mailer_templates_recovery_content": _read("reset-password.html"),
-        "mailer_subjects_email_change": "Confirm your new QuantForg email",
-        "mailer_templates_email_change_content": _read("change-email.html"),
-        "mailer_subjects_magic_link": "Your QuantForg sign-in link",
-        "mailer_templates_magic_link_content": (
-            _read("confirm-signup.html")
-            .replace("Confirm your email", "Sign in to QuantForg")
-            .replace("Confirm email", "Sign in")
-            .replace(
-                "Confirm your email to secure your account and unlock subscription features.",
-                "Use the button below to sign in. This link expires shortly and can only be used once.",
-            )
-        ),
-        "mailer_subjects_invite": "You're invited to QuantForg",
-        "mailer_templates_invite_content": _read("welcome.html"),
-        "mailer_notifications_email_changed_enabled": True,
-        "mailer_notifications_password_changed_enabled": True,
-    }
+    body: dict[str, object] = {}
+    for key, subject in _AUTH.items():
+        body[f"mailer_subjects_{key}"] = subject
+        body[f"mailer_templates_{key}_content"] = _read(f"{key}.html")
+    for key, subject in _NOTIFICATIONS.items():
+        body[f"mailer_notifications_{key}_enabled"] = True
+        body[f"mailer_subjects_{key}_notification"] = subject
+        body[f"mailer_templates_{key}_notification_content"] = _read(
+            f"{key}_notification.html"
+        )
+    return body
 
 
 def _request(method: str, token: str, body: dict[str, object] | None = None) -> dict:
@@ -70,7 +77,9 @@ def _request(method: str, token: str, body: dict[str, object] | None = None) -> 
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:500]
-        raise SystemExit(f"Management API {method} failed: HTTP {exc.code}: {detail}") from exc
+        raise SystemExit(
+            f"Management API {method} failed: HTTP {exc.code}: {detail}"
+        ) from exc
 
 
 def main() -> int:

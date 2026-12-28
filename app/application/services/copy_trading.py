@@ -741,10 +741,24 @@ def acknowledge_live(user_id: str, follower_id: str, phrase: str) -> dict[str, A
     _owned(user_id, follower_id)
     if (phrase or "").strip() != CONFIRM_PHRASE:
         raise CopyError(f'Type "{CONFIRM_PHRASE}" to allow copying on a real account.')
-    _set_follower(follower_id, user_id, {"live_ack_at": _now()})
+    now = _now()
+    _set_follower(follower_id, user_id, {"live_ack_at": now})
     raw = _raw_follower(follower_id)
     assert raw is not None
-    return _public_follower(raw)
+    pub = _public_follower(raw)
+    _email_user(
+        user_id,
+        "security_copy_live_confirmed",
+        {
+            "account": " · ".join(
+                x for x in (pub["label"], pub.get("login") or "") if x
+            ),
+            "risk_pct": pub["risk_pct"],
+            "daily_loss_pct": pub["daily_loss_pct"],
+        },
+        f"copy-live:{follower_id}:{now.isoformat()}",
+    )
+    return pub
 
 
 def revoke_live(user_id: str, follower_id: str) -> dict[str, Any]:
@@ -784,6 +798,26 @@ def _follower_by_key(key: str) -> dict[str, Any] | None:
         rows = _fetch("SELECT * FROM public.copy_followers WHERE key_hash = $1", h)
         return rows[0] if rows else None
     return next((dict(f) for f in _FOLLOWERS.values() if f["key_hash"] == h), None)
+
+
+def _email_user(user_id: str, template: str, ctx: dict[str, Any], key: str) -> None:
+    """Best-effort customer email; never blocks copy trading."""
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return
+    try:
+        from app.application.services.email.sender import send_background, user_contact
+
+        email, name = user_contact(user_id)
+        if email:
+            send_background(
+                template,
+                email,
+                {"name": name, **ctx},
+                user_id=user_id,
+                idempotency_key=key,
+            )
+    except Exception:
+        logger.exception("copy_email_failed", template=template)
 
 
 # --------------------------------------------------------------------- gate
@@ -875,8 +909,21 @@ def ea_poll(key: str, account: dict[str, Any]) -> dict[str, Any]:
     ):
         changes["live_ack_at"] = None
         follower["live_ack_at"] = None
+    first_contact = follower.get("last_seen_at") is None
     _set_follower(follower["id"], None, changes)
     follower.update(changes)
+    if first_contact:
+        _email_user(
+            follower["user_id"],
+            "trading_copy_connected",
+            {
+                "account": follower.get("label"),
+                "login": follower.get("login"),
+                "server": follower.get("server"),
+                "trade_mode": trade_mode,
+            },
+            f"copy-connected:{follower['id']}",
+        )
     may_open, reason, message = trade_gate(follower, trade_mode)
     signals = recent_signals(include_test=trade_mode == "demo")
     return {
