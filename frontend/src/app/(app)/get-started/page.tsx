@@ -15,6 +15,7 @@ import {
   setChecklistItem,
   type ChecklistState,
 } from "@/lib/platform/onboarding";
+import { ActivationCard } from "@/components/growth/activation-card";
 
 const STEPS = [
   {
@@ -66,7 +67,7 @@ const STEPS = [
     title: "Review plans before you subscribe",
     detail: FREE_TRIAL_AVAILABLE
       ? "See the pricing page for the current offer."
-      : `Current software prices: ${BILLING_PLANS.map((plan) => `${plan.name} ${formatUsd(plan.monthlyPriceUsd)}`).join(", ")}. A free trial is not offered. A plan does not bypass a risk check, and opening the pricing page is not a subscription.`,
+      : `Current software prices: ${BILLING_PLANS.map((plan) => `${plan.name} ${formatUsd(plan.monthlyPriceUsd)}`).join(", ")}. The robot can run free for 30 days on a demo account; live accounts need a plan. A plan does not bypass a risk check, and opening the pricing page is not a subscription.`,
     href: "/pricing",
     checklist: "plans" as const,
   },
@@ -107,6 +108,9 @@ export default function GetStartedPage() {
         <ProductTour forceOpen onClose={() => setTourOpen(false)} />
       ) : null}
 
+      <ActivationCard className="mb-6" showWhenComplete />
+
+      <h2 className="mb-3 text-sm font-semibold text-[var(--fg)]">How QuantForg works</h2>
       <ol className="space-y-3">
         {STEPS.map((s, index) => (
           <li

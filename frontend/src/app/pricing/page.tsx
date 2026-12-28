@@ -58,7 +58,7 @@ export default function PricingPage() {
 
           <div className="mx-auto mt-8 max-w-3xl rounded-[var(--radius-os)] border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-4 py-4 sm:px-6">
             <p className="text-center text-sm font-semibold text-[var(--fg)]">
-              Connect and verify your broker for free. Subscribe to start the robot.
+              Learn, use the tools and try the robot on a demo account for free. Subscribe to trade live.
             </p>
             <ul className="mx-auto mt-3 grid max-w-xl gap-1.5 text-sm sm:grid-cols-2">
               {UNPAID_ACCESS.map((row) => (
@@ -202,7 +202,7 @@ export default function PricingPage() {
             Read the limits before you subscribe
           </h2>
           <p className="mx-auto mt-3 max-w-2xl text-center text-sm leading-relaxed text-[var(--fg-muted)]">
-            There is no free trial. A plan does not bypass a risk check, and a browser return from
+            The free 30-day robot trial works on demo accounts only; live accounts need a plan. A plan does not bypass a risk check, and a browser return from
             checkout does not activate paid access.
           </p>
           <ul className="mx-auto mt-6 grid max-w-3xl gap-3 sm:grid-cols-2">

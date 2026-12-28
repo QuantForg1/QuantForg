@@ -13,7 +13,7 @@ const growthPage = readFileSync(
   "utf8",
 );
 
-assert.equal(LEARN_PAGES.length, 7);
+assert.equal(LEARN_PAGES.length, 11);
 const lifecycle = LEARN_PAGES.find((page) => page.slug === "decision-lifecycle");
 assert.ok(lifecycle);
 assert.match(lifecycle.title, /decision word/i);

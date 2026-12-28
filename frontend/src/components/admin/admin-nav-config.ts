@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  Filter,
   Activity,
   Bell,
   Building2,
@@ -75,6 +76,12 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         href: "/admin/users",
         hint: "Search customers, subscriptions, brokers and access",
         icon: Users,
+      },
+      {
+        label: "Activation funnel",
+        href: "/admin/growth-funnel",
+        hint: "Sign-ups to first steps to paying customers",
+        icon: Filter,
       },
       {
         label: "Customer operations",

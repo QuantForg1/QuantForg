@@ -96,7 +96,37 @@ export type AffiliateAdmin = {
   }[];
 };
 
+export type OnboardingStep = {
+  key: string;
+  title: string;
+  detail: string;
+  href: string;
+  done: boolean;
+};
+
+export type Onboarding = {
+  goal: "learn" | "signals" | "robot" | "prop" | null;
+  goals: { key: string; label: string }[];
+  steps: OnboardingStep[];
+  done: number;
+  total: number;
+  complete: boolean;
+  next: OnboardingStep | null;
+};
+
+export type ActivationFunnel = {
+  days: number;
+  stages: { key: string; label: string; count: number; pct_of_signups: number }[];
+  goals: { key: string; label: string; count: number }[];
+};
+
 export const growthApi = {
+  onboarding: () => apiFetch<Onboarding>("/growth/onboarding"),
+  setGoal: (goal: string) =>
+    apiFetch<Onboarding>("/growth/onboarding", { method: "PUT", body: { goal } }),
+  markPropTool: () =>
+    apiFetch<{ ok: boolean }>("/growth/onboarding/prop-tool", { method: "POST" }),
+  funnel: (days: number) => apiFetch<ActivationFunnel>(`/growth/admin/funnel?days=${days}`),
   trial: () => apiFetch<DemoTrial>("/growth/demo-trial"),
   startTrial: () => apiFetch<DemoTrial>("/growth/demo-trial/start", { method: "POST" }),
   competition: () => apiFetch<Competition>("/growth/competitions/current"),

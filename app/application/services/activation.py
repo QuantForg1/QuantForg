@@ -1,0 +1,315 @@
+"""Activation: a customer's goal, their first steps, and the owner's funnel.
+
+Every step is read from data the platform already stores (lessons completed,
+accounts connected, Telegram linked, ...). Nothing here is self-reported or
+guessed, and nothing here can start the robot or send an order: the steps
+only link to pages where the customer acts.
+"""
+
+from __future__ import annotations
+
+import os
+from datetime import UTC, datetime
+from typing import Any
+
+from core.logging import get_logger
+
+logger = get_logger(__name__)
+
+GOALS: dict[str, str] = {
+    "learn": "Learn to trade gold",
+    "signals": "Follow gold trade ideas",
+    "robot": "Run the gold robot",
+    "prop": "Pass a prop firm challenge",
+}
+
+STEPS: dict[str, dict[str, str]] = {
+    "lesson": {
+        "title": "Finish your first Academy lesson",
+        "detail": "Free, about 10 minutes. Start with gold basics.",
+        "href": "/academy",
+    },
+    "telegram": {
+        "title": "Link Telegram",
+        "detail": "Get market alerts and robot updates on your phone.",
+        "href": "/notifications",
+    },
+    "broker": {
+        "title": "Connect an MT5 account",
+        "detail": (
+            "A demo account is the best first step. Your funds stay at your broker."
+        ),
+        "href": "/broker",
+    },
+    "trial": {
+        "title": "Start the free 30-day demo trial",
+        "detail": "The robot trades your demo account so you can watch it work.",
+        "href": "/robot-control-center",
+    },
+    "journal": {
+        "title": "Log your first trade in the journal",
+        "detail": "Review entries, exits and mistakes in one place.",
+        "href": "/my-journal",
+    },
+    "invite": {
+        "title": "Invite a friend",
+        "detail": "You both get a free month when they subscribe.",
+        "href": "/invite",
+    },
+    "plan": {
+        "title": "Choose a plan",
+        "detail": "Needed only for live accounts and real-time signals.",
+        "href": "/pricing",
+    },
+    "prop_tool": {
+        "title": "Check your challenge rules",
+        "detail": "Daily loss and drawdown limits, worked out for your account size.",
+        "href": "/tools/prop-firm",
+    },
+}
+
+PLAN_FOR_GOAL: dict[str, list[str]] = {
+    "learn": ["lesson", "journal", "telegram", "invite"],
+    "signals": ["telegram", "lesson", "broker", "plan"],
+    "robot": ["broker", "trial", "lesson", "plan"],
+    "prop": ["prop_tool", "lesson", "broker", "journal"],
+}
+
+_CREATE = """
+CREATE TABLE IF NOT EXISTS public.user_onboarding (
+    user_id TEXT PRIMARY KEY,
+    goal TEXT NOT NULL,
+    prop_tool_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE public.user_onboarding ENABLE ROW LEVEL SECURITY
+"""
+_MEM: dict[str, dict[str, Any]] = {}
+_schema_ready = False
+
+
+class ActivationError(ValueError):
+    pass
+
+
+def _db() -> bool:
+    global _schema_ready
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    from app.infrastructure.persistence.direct_postgres import (
+        direct_postgres_available,
+        execute,
+    )
+
+    if not direct_postgres_available():
+        return False
+    if not _schema_ready:
+        for stmt in _CREATE.strip().split(";"):
+            if stmt.strip():
+                execute(stmt)
+        _schema_ready = True
+    return True
+
+
+def reset_for_tests() -> None:
+    _MEM.clear()
+
+
+# Each flag is a boolean column; the user id is passed as text and compared
+# as text so tables with uuid or text user ids both work.
+_FLAGS_SQL = """
+SELECT
+  EXISTS (SELECT 1 FROM public.course_progress WHERE user_id::text = $1) AS lesson,
+  EXISTS (SELECT 1 FROM public.customer_telegram_links WHERE user_id::text = $1)
+    AS telegram,
+  (EXISTS (SELECT 1 FROM public.connect_accounts WHERE user_id::text = $1)
+   OR EXISTS (SELECT 1 FROM public.broker_accounts WHERE user_id::text = $1)
+   OR EXISTS (SELECT 1 FROM public.copy_followers
+               WHERE user_id::text = $1 AND last_seen_at IS NOT NULL)) AS broker,
+  EXISTS (SELECT 1 FROM public.demo_trials WHERE user_id::text = $1) AS trial,
+  EXISTS (SELECT 1 FROM public.journal_trades WHERE user_id::text = $1) AS journal,
+  EXISTS (SELECT 1 FROM public.referral_attributions
+           WHERE referrer_user_id::text = $1) AS invite,
+  EXISTS (SELECT 1 FROM public.licenses
+           WHERE user_id::text = $1 AND lower(status) = 'active'
+             AND (expires_at IS NULL OR expires_at > now())) AS plan
+"""
+
+
+def _flags(user_id: str) -> dict[str, bool]:
+    if not _db():
+        return dict(_MEM.get(user_id, {}).get("flags", {}))
+    from app.infrastructure.persistence.direct_postgres import fetch
+
+    out: dict[str, bool] = {}
+    try:
+        rows = fetch(_FLAGS_SQL, user_id)
+        if rows:
+            out = {k: bool(v) for k, v in dict(rows[0]).items()}
+    except Exception:
+        # One missing table must not hide the whole checklist.
+        logger.warning("activation_flags_read_failed")
+    return out
+
+
+def _row(user_id: str) -> dict[str, Any] | None:
+    if _db():
+        from app.infrastructure.persistence.direct_postgres import fetch
+
+        rows = fetch(
+            "SELECT goal, prop_tool_at FROM public.user_onboarding WHERE user_id = $1",
+            user_id,
+        )
+        return dict(rows[0]) if rows else None
+    row = _MEM.get(user_id)
+    return (
+        {"goal": row.get("goal"), "prop_tool_at": row.get("prop_tool_at")}
+        if row and row.get("goal")
+        else None
+    )
+
+
+def status(user_id: str) -> dict[str, Any]:
+    row = _row(user_id)
+    goal = str(row["goal"]) if row else None
+    flags = _flags(user_id)
+    if row and row.get("prop_tool_at"):
+        flags["prop_tool"] = True
+    keys = PLAN_FOR_GOAL.get(goal or "", [])
+    steps = [{"key": k, **STEPS[k], "done": bool(flags.get(k))} for k in keys]
+    done = sum(1 for s in steps if s["done"])
+    nxt = next((s for s in steps if not s["done"]), None)
+    return {
+        "goal": goal,
+        "goals": [{"key": k, "label": v} for k, v in GOALS.items()],
+        "steps": steps,
+        "done": done,
+        "total": len(steps),
+        "complete": bool(steps) and done == len(steps),
+        "next": nxt,
+    }
+
+
+def set_goal(user_id: str, goal: str) -> dict[str, Any]:
+    if goal not in GOALS:
+        raise ActivationError("Unknown goal.")
+    if _db():
+        from app.infrastructure.persistence.direct_postgres import execute
+
+        execute(
+            "INSERT INTO public.user_onboarding (user_id, goal) VALUES ($1, $2) "
+            "ON CONFLICT (user_id) DO UPDATE "
+            "SET goal = EXCLUDED.goal, updated_at = NOW()",
+            user_id,
+            goal,
+        )
+    else:
+        _MEM.setdefault(user_id, {})["goal"] = goal
+    logger.info("activation_goal_set", goal=goal)
+    return status(user_id)
+
+
+def mark_prop_tool(user_id: str) -> None:
+    """The prop challenge checker was used while signed in."""
+    now = datetime.now(UTC)
+    if _db():
+        from app.infrastructure.persistence.direct_postgres import execute
+
+        execute(
+            "INSERT INTO public.user_onboarding (user_id, goal, prop_tool_at) "
+            "VALUES ($1, 'prop', $2) ON CONFLICT (user_id) DO UPDATE "
+            "SET prop_tool_at = COALESCE(public.user_onboarding.prop_tool_at, $2)",
+            user_id,
+            now,
+        )
+    else:
+        _MEM.setdefault(user_id, {}).setdefault("goal", "prop")
+        _MEM[user_id]["prop_tool_at"] = now
+
+
+def set_flags_for_tests(user_id: str, **flags: bool) -> None:
+    _MEM.setdefault(user_id, {}).setdefault("flags", {}).update(flags)
+
+
+# ------------------------------------------------------------------ funnel
+
+_FUNNEL_SQL = """
+WITH u AS (
+  SELECT id::text AS id, auth_user_id, created_at FROM public.users
+   WHERE lower(coalesce(role::text, 'user')) NOT IN ('owner', 'admin')
+     AND created_at >= now() - ($1::int || ' days')::interval
+)
+SELECT
+  (SELECT count(*) FROM u) AS signups,
+  (SELECT count(*) FROM u JOIN auth.users a ON a.id = u.auth_user_id
+    WHERE a.email_confirmed_at IS NOT NULL) AS verified,
+  (SELECT count(*) FROM u WHERE EXISTS (
+     SELECT 1 FROM public.user_onboarding o WHERE o.user_id = u.id)) AS goal_set,
+  (SELECT count(*) FROM u WHERE EXISTS (
+     SELECT 1 FROM public.course_progress p WHERE p.user_id::text = u.id)) AS lesson,
+  (SELECT count(*) FROM u WHERE EXISTS (
+     SELECT 1 FROM public.customer_telegram_links t WHERE t.user_id::text = u.id))
+     AS telegram,
+  (SELECT count(*) FROM u WHERE
+     EXISTS (SELECT 1 FROM public.connect_accounts c WHERE c.user_id::text = u.id)
+     OR EXISTS (SELECT 1 FROM public.broker_accounts b WHERE b.user_id::text = u.id)
+     OR EXISTS (SELECT 1 FROM public.copy_followers f
+                 WHERE f.user_id::text = u.id AND f.last_seen_at IS NOT NULL))
+     AS broker,
+  (SELECT count(*) FROM u WHERE EXISTS (
+     SELECT 1 FROM public.demo_trials d WHERE d.user_id::text = u.id)) AS trial,
+  (SELECT count(*) FROM u WHERE EXISTS (
+     SELECT 1 FROM public.licenses l WHERE l.user_id::text = u.id
+        AND lower(l.status) = 'active'
+        AND (l.expires_at IS NULL OR l.expires_at > now()))) AS paid
+"""
+
+FUNNEL_STAGES = [
+    ("signups", "Signed up"),
+    ("verified", "Verified email"),
+    ("goal_set", "Picked a goal"),
+    ("lesson", "Finished a lesson"),
+    ("telegram", "Linked Telegram"),
+    ("broker", "Connected MT5"),
+    ("trial", "Started demo trial"),
+    ("paid", "Paying"),
+]
+
+
+def funnel(days: int = 30) -> dict[str, Any]:
+    days = max(1, min(int(days), 3650))
+    counts: dict[str, int] = {}
+    goals: dict[str, int] = {}
+    if _db():
+        from app.infrastructure.persistence.direct_postgres import fetch
+
+        rows = fetch(_FUNNEL_SQL, days)
+        counts = {k: int(v or 0) for k, v in dict(rows[0]).items()} if rows else {}
+        for r in fetch(
+            "SELECT o.goal, count(*) AS n FROM public.user_onboarding o "
+            "JOIN public.users u ON u.id::text = o.user_id "
+            "WHERE u.created_at >= now() - ($1::int || ' days')::interval "
+            "GROUP BY o.goal",
+            days,
+        ):
+            goals[str(r["goal"])] = int(r["n"])
+    top = counts.get("signups", 0)
+    stages = []
+    for key, label in FUNNEL_STAGES:
+        n = counts.get(key, 0)
+        stages.append(
+            {
+                "key": key,
+                "label": label,
+                "count": n,
+                "pct_of_signups": round(100.0 * n / top, 1) if top else 0.0,
+            }
+        )
+    return {
+        "days": days,
+        "stages": stages,
+        "goals": [
+            {"key": k, "label": v, "count": goals.get(k, 0)} for k, v in GOALS.items()
+        ],
+    }

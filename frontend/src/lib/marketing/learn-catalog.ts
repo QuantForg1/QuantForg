@@ -16,7 +16,7 @@ export type LearnPage = {
   faqs: LearnFaq[];
 };
 
-export const LEARN_UPDATED = "19 November 2026";
+export const LEARN_UPDATED = "28 December 2026";
 
 export const LEARN_PAGES: readonly LearnPage[] = [
   {
@@ -265,6 +265,186 @@ export const LEARN_PAGES: readonly LearnPage[] = [
         question: "Where would a real reject count come from?",
         answer:
           "From the broker or gateway record of that order. This page does not invent a reject rate.",
+      },
+    ],
+  },
+  {
+    slug: "what-is-xauusd",
+    title: "What is XAUUSD? Gold trading explained",
+    description:
+      "XAUUSD is the price of one troy ounce of gold in US dollars. What moves it, how big one lot is, when it is most active, and how to start on a demo account.",
+    sections: [
+      {
+        heading: "The symbol",
+        paragraphs: [
+          "XAU is the ISO code for gold and USD is the US dollar, so XAUUSD is the price of one troy ounce of gold quoted in dollars. When XAUUSD rises, gold is getting more expensive against the dollar; when it falls, gold is getting cheaper.",
+          "On MetaTrader 5 most brokers list it as XAUUSD, sometimes with a suffix such as XAUUSDm or GOLD. It trades almost 24 hours a day from Monday to Friday, with a short daily break that depends on your broker.",
+        ],
+      },
+      {
+        heading: "How big is one lot?",
+        paragraphs: [
+          "At most brokers one standard lot of XAUUSD is 100 troy ounces. A one-dollar move in the gold price is then worth about 100 dollars per lot, 10 dollars per 0.10 lot and 1 dollar per 0.01 lot. Check the contract size in your broker’s symbol specification, because some brokers use a different size.",
+          "Because a normal day can move gold by tens of dollars, position size matters more on gold than on most currency pairs. The free lot size calculator works this out from your account size, your risk and your stop.",
+        ],
+      },
+      {
+        heading: "What moves the gold price",
+        paragraphs: [
+          "Gold usually reacts to the US dollar, to US interest rates and inflation expectations, to Federal Reserve decisions, and to fear in the wider market. Big US data releases such as jobs and inflation reports can move it sharply within minutes.",
+          "The most active hours are usually the London session and the overlap with New York. The quietest hours are late in the US afternoon and early in the Asian morning, when spreads can widen.",
+        ],
+      },
+      {
+        heading: "How to start safely",
+        paragraphs: [
+          "Open a demo account with your broker first and trade the smallest size. Learn how a stop loss and a daily loss limit protect the account before you use real money. The QuantForg Academy has free gold courses with certificates, and the robot can be watched on a demo account for 30 days at no cost.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: "Is XAUUSD the same as gold?",
+        answer:
+          "It is the gold price quoted in US dollars per troy ounce. Trading XAUUSD with a broker is usually a contract on that price, not ownership of physical gold.",
+      },
+      {
+        question: "How much is 0.01 lot of gold worth per dollar move?",
+        answer:
+          "With the common contract size of 100 ounces per lot, 0.01 lot is 1 ounce, so each one-dollar move in price is about one dollar of profit or loss.",
+      },
+      {
+        question: "Can I see the XAUUSD chart for free?",
+        answer:
+          "Yes. QuantForg has a free live XAUUSD chart on the Live page; no account is needed to view it.",
+      },
+    ],
+  },
+  {
+    slug: "how-to-trade-gold",
+    title: "How to trade gold: a beginner’s plan",
+    description:
+      "A step-by-step plan for trading gold (XAUUSD) on MT5: demo first, small size, fixed risk per trade, a daily loss limit and a journal.",
+    sections: [
+      {
+        heading: "1. Start on a demo account",
+        paragraphs: [
+          "A demo account uses the same prices and platform as a real one, without real money. Use it until you can follow your own rules for several weeks in a row.",
+        ],
+      },
+      {
+        heading: "2. Fix your risk before you look for trades",
+        paragraphs: [
+          "Decide how much of the account you are willing to lose on one trade, for example one percent, and the most you will lose in a day. Set the stop loss first and size the trade from it, never the other way round.",
+        ],
+      },
+      {
+        heading: "3. Trade the active hours and avoid surprises",
+        paragraphs: [
+          "Gold moves most in the London and New York sessions. Check the economic calendar for US data such as jobs and inflation releases; spreads and price can jump around them.",
+        ],
+      },
+      {
+        heading: "4. Keep a journal",
+        paragraphs: [
+          "Write down why you entered, where your stop was and what happened. A journal shows whether you follow your plan, and which mistakes repeat. QuantForg has a free journal that can import your MT5 trades.",
+        ],
+      },
+      {
+        heading: "5. Automate only what you understand",
+        paragraphs: [
+          "A robot follows rules without emotion, but it can still lose money. Watch any robot on a demo account first, read its risk settings, and never use money you cannot afford to lose.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: "How much money do I need to trade gold?",
+        answer:
+          "Less than many people think if you use 0.01 lot, but a small account leaves little room for losses. Start on demo and use real money only once your rules are working.",
+      },
+      {
+        question: "Is gold good for beginners?",
+        answer:
+          "Gold is liquid and well covered by news, but it moves fast. Beginners should use small size, a stop loss on every trade and a daily loss limit.",
+      },
+    ],
+  },
+  {
+    slug: "gold-position-size",
+    title: "Gold position size: how many lots to trade",
+    description:
+      "The formula for XAUUSD lot size from your account balance, risk per trade and stop distance, with a worked example.",
+    sections: [
+      {
+        heading: "The formula",
+        paragraphs: [
+          "Lots = money at risk ÷ (stop distance in dollars × contract size). With the common contract size of 100 ounces per lot, a stop that is 5 dollars away costs 500 dollars per full lot if it is hit.",
+        ],
+      },
+      {
+        heading: "A worked example",
+        paragraphs: [
+          "Account: 1,000 dollars. Risk: one percent, so 10 dollars. Stop: 5 dollars below entry. Lots = 10 ÷ (5 × 100) = 0.02 lots. If the stop is hit you lose about 10 dollars plus spread and commission.",
+          "If the calculation gives less than your broker’s minimum size, the trade is too large for that stop and that account. Use a closer stop only if the setup really allows it; otherwise skip the trade.",
+        ],
+      },
+      {
+        heading: "Do it in one click",
+        paragraphs: [
+          "The free QuantForg lot size calculator does this for XAUUSD and other symbols, and the risk of ruin tool shows how quickly a losing streak can shrink an account at different risk levels.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: "Why is my lot size so small on gold?",
+        answer:
+          "Gold moves many dollars a day, so a normal stop is wide. A wide stop with a fixed money risk gives a small lot size. That is the calculation protecting the account.",
+      },
+      {
+        question: "Do spread and commission change the size?",
+        answer:
+          "They add to the loss if the stop is hit. On a small account, leave room for them by risking slightly less than your limit.",
+      },
+    ],
+  },
+  {
+    slug: "prop-firm-challenge-rules",
+    title: "Prop firm challenge rules for gold traders",
+    description:
+      "Daily loss limits, maximum drawdown, profit targets and news rules explained, and how to size gold trades so one bad day does not end a challenge.",
+    sections: [
+      {
+        heading: "The rules that end most challenges",
+        paragraphs: [
+          "Most prop firm challenges have a daily loss limit and a maximum overall drawdown, both set as a percentage of the starting balance, plus a profit target. Breaking a loss limit once usually ends the challenge, even if the account is still in profit overall.",
+          "Some firms measure drawdown from the starting balance, others trail it from the highest balance or equity. Read your firm’s exact wording; the difference decides how much room you really have.",
+        ],
+      },
+      {
+        heading: "Why gold is risky in a challenge",
+        paragraphs: [
+          "Gold can move tens of dollars in minutes around US data. Many firms also limit trading around high-impact news. Two or three full-size losses on gold can be enough to hit a daily limit.",
+        ],
+      },
+      {
+        heading: "A simple way to stay inside the limits",
+        paragraphs: [
+          "Work out your daily loss limit in money, then risk only a small fraction of it per trade so that several losses in a row still leave room. Stop for the day well before the limit. The free QuantForg prop firm checker turns your firm’s rules into money amounts for your account size.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: "What is a daily loss limit?",
+        answer:
+          "The most the account may lose in one trading day, usually measured from the balance or equity at the start of the day. Breaking it normally fails the challenge.",
+      },
+      {
+        question: "Can I use a robot in a prop challenge?",
+        answer:
+          "It depends on the firm. Many allow expert advisors with conditions; some ban copy trading or certain strategies. Check the firm’s rules before you start.",
       },
     ],
   },

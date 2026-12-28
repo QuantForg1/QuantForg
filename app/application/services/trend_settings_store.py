@@ -203,6 +203,15 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "label": "Free 30-day demo trial",
         "check": _onoff,
     },
+    "QF_LIFECYCLE_EMAILS": {
+        "help": (
+            "On = new customers get three onboarding emails (day 1, 3 and 7) "
+            "that name their next first step. Customers can switch them off. "
+            "Default on."
+        ),
+        "label": "First-week onboarding emails",
+        "check": _onoff,
+    },
     "QF_COMPETITIONS": {
         "help": (
             "On = the monthly demo competition is open for entries and its "

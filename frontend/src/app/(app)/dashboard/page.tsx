@@ -23,6 +23,7 @@ import { formatCurrency, formatRelativeTime } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 import { usePlanAccess } from "@/lib/billing/use-plan-access";
 import { SubscribeRequiredCard } from "@/components/billing/subscribe-required-card";
+import { ActivationCard } from "@/components/growth/activation-card";
 import { TRADING_SYMBOL, XAUUSD_SPECS } from "@/lib/trading/gold-only";
 import {
   normalizeSignalCenterPayload,
@@ -61,6 +62,7 @@ function moneyOrDash(
 export default function DashboardPage() {
   const { user } = useAuth();
   const { planRequired } = usePlanAccess();
+  const isOperator = ["owner", "admin"].includes(String(user?.role ?? "").toLowerCase());
 
   const sessionQ = useQuery({
     queryKey: ["trading-session"],
@@ -247,6 +249,8 @@ export default function DashboardPage() {
           </Button>
         ) : null}
       </header>
+
+      {isOperator ? null : <ActivationCard />}
 
       {planRequired ? <SubscribeRequiredCard /> : null}
 
