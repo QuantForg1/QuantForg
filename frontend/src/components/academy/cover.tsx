@@ -1,3 +1,4 @@
+import { COVER_PHOTOS } from "@/lib/academy/covers";
 import { avatarSrc } from "@/components/profile/user-avatar";
 import { cn } from "@/lib/utils";
 
@@ -52,10 +53,11 @@ export function CourseCover({
   label?: string;
 }) {
   const t = THEMES[theme] ?? THEMES.teal;
+  photo = photo || COVER_PHOTOS[slug];
   if (photo) {
     return (
       <div className={cn("relative overflow-hidden bg-[var(--surface-2)]", className)}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- served by our API with immutable caching */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- uploaded or CDN-hosted cover */}
         <img src={avatarSrc(photo) ?? photo} alt="" className="absolute inset-0 size-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
         {label ? <span className="absolute bottom-3 left-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/90">{label}</span> : null}

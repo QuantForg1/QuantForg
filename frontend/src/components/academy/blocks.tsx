@@ -141,7 +141,7 @@ export function LessonBlocks({ blocks, media }: { blocks: Block[]; media: Course
                 {m.caption || m.credit ? (
                   <figcaption className="px-4 py-2.5 text-xs text-[var(--fg-muted)]">
                     {m.caption}
-                    {m.credit ? <span className="text-[var(--fg-subtle)]"> · Photo: {m.credit}</span> : null}
+                    {m.credit ? <span className="text-[var(--fg-subtle)]">{m.caption ? " · " : ""}Photo: {m.credit}</span> : null}
                   </figcaption>
                 ) : null}
               </figure>

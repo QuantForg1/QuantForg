@@ -183,12 +183,16 @@ class PostgresCourseStore:
             for r in rows
         ]
 
-    async def media(self, media_id: str) -> tuple[str, bytes] | None:
+    async def media(self, media_id: str) -> tuple[str, bytes | None, str | None] | None:
+        """(mime, bytes, url). Cloudinary-hosted photos have a url and no bytes."""
         rows = await self._all(
-            "SELECT mime, bytes FROM public.course_media WHERE id = CAST(:id AS uuid)",
+            "SELECT mime, bytes, url FROM public.course_media WHERE id = CAST(:id AS uuid)",
             {"id": media_id},
         )
-        return (str(rows[0][0]), bytes(rows[0][1])) if rows else None
+        if not rows:
+            return None
+        r = rows[0]
+        return (str(r[0]), bytes(r[1]) if r[1] is not None else None, r[2])
 
     async def save_media(
         self,
@@ -197,10 +201,11 @@ class PostgresCourseStore:
         lesson_id: str | None,
         slot: str,
         mime: str,
-        data: bytes,
+        data: bytes | None,
         alt: str,
         caption: str,
         credit: str,
+        url: str | None = None,
     ) -> str:
         await self._write(
             "DELETE FROM public.course_media WHERE course_id = CAST(:c AS uuid) "
@@ -209,8 +214,8 @@ class PostgresCourseStore:
         )
         rows = await self._all(
             "INSERT INTO public.course_media "
-            "(course_id, lesson_id, slot, mime, bytes, alt, caption, credit) VALUES "
-            "(CAST(:c AS uuid), CAST(:l AS uuid), :slot, :mime, :data, :alt, :cap, :cr) "
+            "(course_id, lesson_id, slot, mime, bytes, url, alt, caption, credit) VALUES "
+            "(CAST(:c AS uuid), CAST(:l AS uuid), :slot, :mime, :data, :url, :alt, :cap, :cr) "
             "RETURNING id",
             {
                 "c": course_id,
@@ -218,6 +223,7 @@ class PostgresCourseStore:
                 "slot": slot,
                 "mime": mime,
                 "data": data,
+                "url": url,
                 "alt": alt,
                 "cap": caption,
                 "cr": credit,

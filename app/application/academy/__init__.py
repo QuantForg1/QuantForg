@@ -32,6 +32,7 @@ from app.application.academy.forex_fundamentals import COURSE as FOREX_FUNDAMENT
 from app.application.academy.fundamental_analysis import COURSE as FUNDAMENTAL_ANALYSIS
 from app.application.academy.gold_masterclass import COURSE as GOLD
 from app.application.academy.institutional_concepts import COURSE as INSTITUTIONAL
+from app.application.academy.photos import attach_photos
 from app.application.academy.platforms_brokers import COURSE as PLATFORMS_BROKERS
 from app.application.academy.prop_professional import COURSE as PROP
 from app.application.academy.risk_management import COURSE as RISK_MANAGEMENT
@@ -41,9 +42,9 @@ from app.application.academy.trading_psychology import COURSE as PSYCHOLOGY
 from app.application.academy.trading_strategies import COURSE as TRADING_STRATEGIES
 
 # Courses 3-13 v2: deeper explanations, worked examples and exercises.
-COURSES: list[dict[str, Any]] = [
-    FOREX_FUNDAMENTALS,
-    PLATFORMS_BROKERS,
+_BASE_COURSES: list[dict[str, Any]] = [
+    {**FOREX_FUNDAMENTALS, "version": 2},
+    {**PLATFORMS_BROKERS, "version": 2},
     deepen(RISK_MANAGEMENT, DEEP_RISK, version=2),
     deepen(TECHNICAL_ANALYSIS, DEEP_TECHNICAL, version=2),
     deepen(CANDLESTICKS, DEEP_CANDLES, version=2),
@@ -56,3 +57,6 @@ COURSES: list[dict[str, Any]] = [
     deepen(ALGO, DEEP_ALGO, version=2),
     deepen(PROP, DEEP_PROP, version=2),
 ]
+
+# Every course carries its hosted lesson photos (v2 for all).
+COURSES: list[dict[str, Any]] = [attach_photos(c) for c in _BASE_COURSES]

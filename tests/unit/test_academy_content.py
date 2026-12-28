@@ -187,3 +187,16 @@ def test_deepen_inserts_before_summary_and_rejects_unknown_keys() -> None:
     assert out["version"] == 2 and base["version"] == 1
     with pytest.raises(KeyError):
         deepen(base, {"nope": [h("x")]}, version=2)
+
+
+def test_lesson_photos_are_hosted_on_quantforg_cloudinary() -> None:
+    srcs = [
+        b["src"]
+        for c in COURSES
+        for m in c["modules"]
+        for lesson in m["lessons"]
+        for b in lesson["blocks"]
+        if b["type"] == "photo" and b.get("src")
+    ]
+    assert len(srcs) >= 23
+    assert all(s.startswith("https://res.cloudinary.com/emzotavx/") for s in srcs)
