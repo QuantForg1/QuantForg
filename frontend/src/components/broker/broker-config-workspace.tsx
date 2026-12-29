@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SubscribeRequiredCard } from "@/components/billing/subscribe-required-card";
+import { growthApi } from "@/lib/growth/api";
 import { BrokerLogo, Mt5BrandMark } from "@/components/broker/broker-logo";
 import {
   billingApi,
@@ -548,8 +549,17 @@ export function BrokerConfigWorkspace() {
   });
   const planRequired =
     !planQ.isLoading && asRecord(asRecord(planQ.data).robot_access).allowed !== true;
-  /** Customers without a plan never see broker, gateway or terminal status. */
-  const hideInternals = planRequired;
+  const trialQ = useQuery({
+    queryKey: ["growth", "demo-trial"],
+    queryFn: growthApi.trial,
+    retry: false,
+    staleTime: 30_000,
+  });
+  /** No plan, but the free demo trial is open: they may connect a demo account. */
+  const trialOpen =
+    planRequired && (trialQ.data?.state === "available" || trialQ.data?.state === "active");
+  /** Customers without a plan (and no open trial) never see broker, gateway or terminal status. */
+  const hideInternals = planRequired && !trialOpen;
   const subscribeCardRef = useRef<HTMLDivElement | null>(null);
   const queuedRef = useRef(false);
   useEffect(() => {
@@ -1312,7 +1322,19 @@ export function BrokerConfigWorkspace() {
           <SubscribeRequiredCard ref={subscribeCardRef} title={subscribeTitle} className="mb-6" />
         ) : null}
 
-        {hideInternals ? null : <BrokerSubscribeNotice />}
+        {trialOpen ? (
+          <div
+            role="note"
+            data-testid="broker-trial-note"
+            className="mb-5 rounded-2xl border border-[color-mix(in_srgb,var(--accent)_35%,var(--border))] bg-[var(--accent-soft)] px-4 py-3 text-center text-sm text-[var(--fg)]"
+          >
+            <span className="font-semibold">No plan yet?</span> Connect an MT5{" "}
+            <span className="font-semibold">demo</span> account and try the robot free for{" "}
+            {trialQ.data?.days ?? 3} days. Live accounts need a plan.
+          </div>
+        ) : null}
+
+        {hideInternals ? null : <BrokerSubscribeNotice trialOpen={trialOpen} />}
 
         {!layers.authenticated ? (
           <BrokerVerificationPanel
@@ -1323,7 +1345,7 @@ export function BrokerConfigWorkspace() {
             }}
             onCancel={() => disconnectMut.mutate()}
             cancelling={disconnectMut.isPending}
-            planRequired={planRequired}
+            planRequired={hideInternals}
           />
         ) : null}
 
@@ -1871,7 +1893,7 @@ export function BrokerConfigWorkspace() {
  * Shown once a broker account was submitted but the user has no active plan:
  * the account is received, a subscription is needed to start trading.
  */
-function BrokerSubscribeNotice() {
+function BrokerSubscribeNotice({ trialOpen = false }: { trialOpen?: boolean }) {
   const meQ = useQuery({
     queryKey: ["billing-me"],
     queryFn: () => billingApi.me(),
@@ -1887,6 +1909,25 @@ function BrokerSubscribeNotice() {
   const allowed = asRecord(asRecord(meQ.data).robot_access).allowed === true;
   const state = str(asRecord(statusQ.data).state, "");
   if (allowed || (state !== "verifying" && state !== "connected")) return null;
+  const isDemo = str(asRecord(statusQ.data).environment, "").toLowerCase() === "demo";
+  if (trialOpen && isDemo) {
+    return (
+      <div
+        role="status"
+        data-testid="broker-trial-notice"
+        className="mb-4 rounded-2xl border border-[color-mix(in_srgb,var(--accent)_40%,var(--border))] bg-[var(--accent-soft)] px-4 py-5 text-center sm:px-6"
+      >
+        <p className="text-base font-semibold text-[var(--fg)]">Your demo account is received</p>
+        <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-[var(--fg-muted)]">
+          Start your free demo trial in Robot control, then press Start once the account shows
+          Connected.
+        </p>
+        <Button asChild className="mt-4">
+          <Link href="/robot-control-center">Open Robot control</Link>
+        </Button>
+      </div>
+    );
+  }
   return (
     <div
       role="status"
@@ -2016,14 +2057,16 @@ function BrokerVerificationPanel({
           data-testid="broker-verifier-offline"
           className="mt-3 rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,var(--border))] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] px-3 py-2 text-center text-xs text-[var(--fg)]"
         >
-          Your request is saved and queued. Verification is taking longer than
-          usual and continues automatically; you don&apos;t need to submit it
-          again.
+          Your request is saved. Our verification terminals are not available right now,
+          so the MT5 login runs automatically as soon as one is back; you
+          don&apos;t need to submit it again. We will email you when MT5 accepts
+          or rejects the account.
         </p>
       ) : (
         <p className="mt-3 text-center text-xs text-[var(--fg-subtle)]">
           Your QuantForg trading terminal is logging in now. This usually takes
-          under a minute. This page updates by itself with Connected or Rejected.
+          under a minute. This page updates by itself with Connected or Rejected,
+          and we also email you the result.
         </p>
       )}
       {onCancel ? (

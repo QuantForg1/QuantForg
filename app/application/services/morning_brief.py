@@ -9,7 +9,7 @@ customers when the owner switches ``QF_MORNING_BRIEF_TELEGRAM`` on.
 from __future__ import annotations
 
 import os
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from core.logging import get_logger
@@ -90,7 +90,8 @@ def save(day: str, content: str, price: float | None) -> None:
             "VALUES ($1::date, $2, $3) ON CONFLICT (brief_date) DO UPDATE SET "
             "content = EXCLUDED.content, price_at = EXCLUDED.price_at, "
             "created_at = NOW()",
-            day,
+            # asyncpg needs a date object for a DATE parameter, not a string.
+            date.fromisoformat(day),
             content,
             price,
         )

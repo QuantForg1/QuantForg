@@ -202,7 +202,7 @@ export default function PricingPage() {
             Read the limits before you subscribe
           </h2>
           <p className="mx-auto mt-3 max-w-2xl text-center text-sm leading-relaxed text-[var(--fg-muted)]">
-            The free 30-day robot trial works on demo accounts only; live accounts need a plan. A plan does not bypass a risk check, and a browser return from
+            The free 3-day robot trial works on demo accounts only; live accounts need a plan. A plan does not bypass a risk check, and a browser return from
             checkout does not activate paid access.
           </p>
           <ul className="mx-auto mt-6 grid max-w-3xl gap-3 sm:grid-cols-2">

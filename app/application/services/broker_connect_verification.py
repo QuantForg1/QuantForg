@@ -215,7 +215,66 @@ def mark(
         state=state,
         code=code,
     )
+    if state in (CONNECTED, REJECTED):
+        _notify(broker_account_id, state, message, fetch)
     return True
+
+
+def _notify(
+    broker_account_id: UUID | str, state: str, message: str, fetch: Any
+) -> None:
+    """Email the customer once per account when MT5 accepts or rejects it.
+
+    Never raises: a mail problem must not change the verification result.
+    """
+    import os
+
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return
+    try:
+        rows = fetch(
+            """
+            SELECT a.user_id::text AS user_id, a.environment, a.external_account_id,
+                   a.server, b.name AS broker
+              FROM public.broker_accounts a
+              JOIN public.brokers b ON b.id = a.broker_id
+             WHERE a.id = $1::uuid
+            """,
+            str(broker_account_id),
+        )
+        if not rows:
+            return
+        row = dict(rows[0])
+        from app.application.services.email import sender
+
+        email, name = sender.user_contact(str(row["user_id"]))
+        if not email:
+            return
+        login = str(row.get("external_account_id") or "")
+        site = "https://www.quantforg.com"
+        key = (
+            "account_broker_connected"
+            if state == CONNECTED
+            else "account_broker_rejected"
+        )
+        sender.send_background(
+            key,
+            email,
+            {
+                "name": (name or "").split(" ")[0],
+                "broker": str(row.get("broker") or ""),
+                "server": str(row.get("server") or ""),
+                "account": f"***{login[-4:]}" if login else "",
+                "environment": str(row.get("environment") or "").lower(),
+                "message": message,
+                "robot_url": f"{site}/robot-control-center",
+                "broker_url": f"{site}/broker",
+            },
+            user_id=str(row["user_id"]),
+            idempotency_key=f"{key}:{broker_account_id}",
+        )
+    except Exception:
+        logger.warning("broker_verification_email_failed")
 
 
 def mark_idle(broker_account_id: UUID | str, *, execute: Any | None = None) -> bool:

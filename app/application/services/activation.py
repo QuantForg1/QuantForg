@@ -42,7 +42,7 @@ STEPS: dict[str, dict[str, str]] = {
         "href": "/broker",
     },
     "trial": {
-        "title": "Start the free 30-day demo trial",
+        "title": "Start the free 3-day demo trial",
         "detail": "The robot trades your demo account so you can watch it work.",
         "href": "/robot-control-center",
     },

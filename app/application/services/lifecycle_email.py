@@ -141,11 +141,123 @@ async def run_once(now: datetime | None = None) -> dict[str, int]:
     return {"sent": sent, "skipped": skipped}
 
 
+def ends_text(expires_at: datetime, now: datetime) -> str:
+    when = expires_at.astimezone(UTC)
+    stamp = f"{when:%A} {when.day} {when:%B}, {when:%H:%M} UTC"
+    if 0 < (expires_at - now).total_seconds() <= 36 * 3600:
+        return (
+            f"tomorrow ({stamp})" if when.date() != now.date() else f"today ({stamp})"
+        )
+    return stamp
+
+
+def _trial_rows(now: datetime) -> list[dict[str, Any]]:
+    from app.infrastructure.persistence.direct_postgres import (
+        direct_postgres_available,
+        fetch,
+    )
+
+    if os.environ.get("PYTEST_CURRENT_TEST") or not direct_postgres_available():
+        return []
+    rows = fetch(
+        """
+        SELECT t.user_id, t.started_at, t.expires_at, u.email,
+               COALESCE(u.display_name, '') AS name
+          FROM public.demo_trials t
+          JOIN public.users u ON u.id::text = t.user_id
+         WHERE u.email IS NOT NULL
+           AND t.expires_at BETWEEN $1::timestamptz - interval '2 days'
+                                AND $1::timestamptz + interval '1 day'
+        """,
+        now,
+    )
+    return [dict(r) for r in rows]
+
+
+def trial_stage(
+    started_at: datetime, expires_at: datetime, now: datetime
+) -> str | None:
+    left = (expires_at - now).total_seconds()
+    if 0 < left <= 24 * 3600 and (now - started_at).total_seconds() >= 24 * 3600:
+        return "account_trial_ending"
+    if -48 * 3600 <= left <= 0:
+        return "account_trial_ended"
+    return None
+
+
+def _has_licence(user_id: str) -> bool:
+    from app.infrastructure.persistence.direct_postgres import fetch
+
+    rows = fetch(
+        "SELECT 1 FROM public.licenses WHERE user_id::text = $1 "
+        "AND lower(status) = 'active' AND (expires_at IS NULL OR expires_at > now()) "
+        "LIMIT 1",
+        user_id,
+    )
+    return bool(rows)
+
+
+async def trial_once(now: datetime | None = None) -> int:
+    """Trial ending / ended notices. Customers who already pay are skipped."""
+    from app.application.services import demo_trial
+    from app.application.services.email import sender
+
+    now = now or datetime.now(UTC)
+    if not demo_trial.enabled():
+        return 0
+    sent = 0
+    for r in await asyncio.to_thread(_trial_rows, now):
+        stage = trial_stage(r["started_at"], r["expires_at"], now)
+        if not stage or await asyncio.to_thread(_has_licence, str(r["user_id"])):
+            continue
+        res = await sender.send(
+            stage,
+            r["email"],
+            {
+                "name": (r["name"] or "").split(" ")[0],
+                "ends_text": ends_text(r["expires_at"], now),
+                "pricing_url": f"{SITE}/pricing",
+            },
+            user_id=str(r["user_id"]),
+            idempotency_key=f"{stage}:{r['user_id']}",
+        )
+        sent += 1 if res.status == "sent" else 0
+    return sent
+
+
+def send_trial_started(user_id: str, expires_at: datetime) -> None:
+    """Confirmation right after the customer presses Start. Never raises."""
+    try:
+        from app.application.services.email import sender
+
+        email, name = sender.user_contact(user_id)
+        if not email:
+            return
+        sender.send_background(
+            "account_trial_started",
+            email,
+            {
+                "name": (name or "").split(" ")[0],
+                "ends_text": ends_text(expires_at, datetime.now(UTC)),
+                "robot_url": f"{SITE}/robot-control-center",
+            },
+            user_id=user_id,
+            idempotency_key=f"account_trial_started:{user_id}",
+        )
+    except Exception:
+        logger.warning("trial_started_email_failed")
+
+
 async def lifecycle_loop() -> None:
     """Every hour, between 07:00 and 19:00 UTC (daytime across Africa/Europe)."""
     await asyncio.sleep(1200)
     while True:
         now = datetime.now(UTC)
+        try:
+            # Trial notices run every hour: a 3-day trial is short.
+            await trial_once(now)
+        except Exception as exc:
+            logger.warning("trial_email_loop_failed", error=type(exc).__name__)
         try:
             if 7 <= now.hour < 19:
                 await run_once(now)

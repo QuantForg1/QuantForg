@@ -270,6 +270,8 @@ export default function RobotControlCenterPage() {
         </div>
       </header>
 
+      <DemoTrialCard />
+
       {locked ? (
         <SubscribeRequiredCard />
       ) : subscriptionInactive ? (
@@ -293,7 +295,6 @@ export default function RobotControlCenterPage() {
         </div>
       ) : null}
       <PageMotion className="space-y-4">
-        <DemoTrialCard />
         {concealed ? null : (
         <section
           aria-label="Robot operating summary"

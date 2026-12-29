@@ -36,7 +36,7 @@ def check_trading_entitlement(
     """Paid licence (or operator role) gates the robot.
 
     ``environment`` is the account type verified from MT5 (``demo``/``live``).
-    Only when it is ``demo`` does an active 30-day demo trial also allow
+    Only when it is ``demo`` does an active 3-day demo trial also allow
     trading; callers that do not know the account never get the trial.
     """
     if fetch is None:

@@ -55,7 +55,7 @@ def test_demo_trial_once_and_only_for_demo() -> None:
     uid = uuid4()
     assert dt.status(str(uid))["state"] == "available"
     st = dt.start(str(uid))
-    assert st["state"] == "active" and st["days_left"] == 30
+    assert st["state"] == "active" and st["days_left"] == 3
     with pytest.raises(dt.TrialError):
         dt.start(str(uid))
     # Trial allows the robot only where MT5 verified a demo account.
@@ -71,7 +71,7 @@ def test_demo_trial_once_and_only_for_demo() -> None:
     assert not check_trading_entitlement(user_id=uid, fetch=_fetch_unlicensed).allowed
     # Expired trial no longer counts.
     assert (
-        dt.status(str(uid), now=datetime.now(UTC) + timedelta(days=31))["state"]
+        dt.status(str(uid), now=datetime.now(UTC) + timedelta(days=4))["state"]
         == "ended"
     )
 

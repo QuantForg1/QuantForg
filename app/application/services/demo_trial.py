@@ -1,4 +1,4 @@
-"""30-day free robot trial on DEMO accounts.
+"""3-day free robot trial on DEMO accounts.
 
 Rules:
 • One trial per customer, ever; it starts when the customer presses Start.
@@ -19,7 +19,7 @@ from core.logging import get_logger
 
 logger = get_logger(__name__)
 
-TRIAL_DAYS = 30
+TRIAL_DAYS = 3
 
 _CREATE = """
 CREATE TABLE IF NOT EXISTS public.demo_trials (
@@ -107,6 +107,9 @@ def status(user_id: str, *, now: datetime | None = None) -> dict[str, Any]:
             max(0, (exp - now).days + (1 if (exp - now).seconds else 0))
             if active
             else 0
+        ),
+        "hours_left": (
+            max(0, int((exp - now).total_seconds() // 3600)) if active else 0
         ),
         "days": TRIAL_DAYS,
         "enabled": on,

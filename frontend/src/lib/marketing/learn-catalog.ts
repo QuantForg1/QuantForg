@@ -298,7 +298,7 @@ export const LEARN_PAGES: readonly LearnPage[] = [
       {
         heading: "How to start safely",
         paragraphs: [
-          "Open a demo account with your broker first and trade the smallest size. Learn how a stop loss and a daily loss limit protect the account before you use real money. The QuantForg Academy has free gold courses with certificates, and the robot can be watched on a demo account for 30 days at no cost.",
+          "Open a demo account with your broker first and trade the smallest size. Learn how a stop loss and a daily loss limit protect the account before you use real money. The QuantForg Academy has free gold courses with certificates, and the robot can be watched on a demo account for 3 days at no cost.",
         ],
       },
     ],

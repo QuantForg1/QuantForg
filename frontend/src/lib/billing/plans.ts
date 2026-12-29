@@ -61,7 +61,7 @@ export const UNPAID_ACCESS: readonly { feature: string; allowed: boolean }[] = [
   { feature: "Academy courses and certificates", allowed: true },
   { feature: "Trading tools and calculators", allowed: true },
   { feature: "Live XAUUSD chart and trading journal", allowed: true },
-  { feature: "30-day robot trial on a demo account", allowed: true },
+  { feature: "3-day robot trial on a demo account", allowed: true },
   { feature: "Trading signals", allowed: false },
   { feature: "Start the robot on a live account", allowed: false },
   { feature: "Open new trades / automated execution", allowed: false },

@@ -292,12 +292,26 @@ class BillingService:
             )
 
             ent = await asyncio.to_thread(check_trading_entitlement, user_id=user_id)
+            scope = "all" if ent.allowed else "none"
+            if not ent.allowed and ent.reason == "SUBSCRIPTION_INACTIVE":
+                # Free demo trial: the robot may trade demo accounts only. The
+                # start check still verifies the account type from MT5.
+                from app.application.services.demo_trial import demo_trial_active
+
+                if await asyncio.to_thread(demo_trial_active, str(user_id)):
+                    ent = await asyncio.to_thread(
+                        check_trading_entitlement,
+                        user_id=user_id,
+                        environment="demo",
+                    )
+                    scope = "demo_only" if ent.allowed else "none"
             return {
                 # Server truth for the UI: may the robot trade for this user?
                 "robot_access": {
                     "allowed": bool(ent.allowed),
                     "reason": ent.reason,
                     "source": ent.source,
+                    "scope": scope,
                 },
                 "provider": billing_provider_status(self.settings),
                 "payment_method_label": "Crypto Payment",

@@ -153,7 +153,25 @@ def _map_auth_error(exc: Exception) -> AuthenticationError:
     details: dict[str, object] = {"source": "supabase"}
     status = getattr(exc, "status", None)
 
-    if (
+    _network = any(
+        c.__name__
+        in {
+            "TransportError",
+            "ReadError",
+            "ConnectError",
+            "TimeoutException",
+            "ReadTimeout",
+        }
+        for c in type(exc).__mro__
+    ) or any(
+        t in lowered
+        for t in ("resource temporarily unavailable", "connection reset", "timed out")
+    )
+    if _network:
+        # The auth service could not be reached; this is not a bad password.
+        code = "auth_provider_error"
+        logger.warning("supabase_auth_network_error", error_type=type(exc).__name__)
+    elif (
         status == 429
         or "rate limit" in lowered
         or "over_email_send_rate_limit" in lowered
