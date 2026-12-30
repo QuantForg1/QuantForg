@@ -138,3 +138,20 @@ def test_demo_account_carries_one_trial_only() -> None:
     assert not dt.claim_account("u-2", "Exness-MT5Trial8", "123456")
     assert not dt.claim_account("u-2", "", "123456")
     assert dt.ip_hash("1.2.3.4") != "1.2.3.4"
+
+
+def test_funnel_names_the_first_open_step_and_the_biggest_drop() -> None:
+    from app.application.services import activation as act
+
+    assert act.stopped_at({"verified": False}) == "verified"
+    assert act.stopped_at({"verified": True}) == "broker"
+    assert act.stopped_at({"verified": True, "broker": True}) == "trial"
+    assert act.stopped_at({"verified": True, "checkout": True}) == "paid"
+    drop = act.biggest_drop({"signups": 44, "verified": 37, "broker": 0})
+    assert drop is not None
+    assert (drop["from"], drop["to"], drop["lost"]) == (
+        "Confirmed email",
+        "Connected MT5",
+        37,
+    )
+    assert act.biggest_drop({}) is None

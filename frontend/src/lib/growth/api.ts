@@ -119,6 +119,15 @@ export type ActivationFunnel = {
   days: number;
   stages: { key: string; label: string; count: number; pct_of_signups: number }[];
   goals: { key: string; label: string; count: number }[];
+  extras?: { key: string; label: string; count: number }[];
+  biggest_drop?: { from: string; to: string; lost: number; pct: number } | null;
+  waiting?: {
+    email: string;
+    name: string;
+    signed_up: string;
+    last_sign_in: string | null;
+    stopped_at: string;
+  }[];
 };
 
 export const growthApi = {

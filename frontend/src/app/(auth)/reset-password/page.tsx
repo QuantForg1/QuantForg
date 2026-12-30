@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -11,13 +11,15 @@ import { AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordChecklist } from "@/components/auth/password-checklist";
+import { PASSWORD_HELP, passwordOk } from "@/lib/auth/password-rules";
 import { authApi } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/client";
 import { saveSession, type AuthSession } from "@/lib/auth/session";
 
 const schema = z
   .object({
-    password: z.string().min(8, "Password must be at least 8 characters"),
+    password: z.string().refine(passwordOk, PASSWORD_HELP),
     confirm: z.string().min(1, "Confirm your password"),
   })
   .refine((values) => values.password === values.confirm, {
@@ -68,6 +70,8 @@ function ResetForm() {
     resolver: zodResolver(schema),
     defaultValues: { password: "", confirm: "" },
   });
+
+  const password = useWatch({ control: form.control, name: "password" });
 
   useEffect(() => {
     let cancelled = false;
@@ -128,6 +132,7 @@ function ResetForm() {
           autoComplete="new-password"
           {...form.register("password")}
         />
+        <PasswordChecklist value={password} />
         {form.formState.errors.password ? (
           <p className="text-xs text-[var(--danger)]">
             {form.formState.errors.password.message}

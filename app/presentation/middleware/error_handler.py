@@ -98,7 +98,11 @@ def register_exception_handlers(app: FastAPI) -> None:
             ),
             "email_not_verified": "Email address has not been verified",
             "missing_token": "Missing bearer access token",
-            "weak_password": "Password does not meet security requirements",
+            "weak_password": (
+                "This password is too easy to guess and does not meet the "
+                "security rules. Use at least 8 characters with a small letter, "
+                "a capital letter, a number and a symbol such as ! or #."
+            ),
             "signup_disabled": "New account registration is currently disabled",
             "registration_incomplete": (
                 "Registration could not be completed. Check your email or try again."

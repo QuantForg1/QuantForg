@@ -220,3 +220,27 @@ async def admin_send_test(body: TestIn, user: Owner) -> dict[str, Any]:
     if result.status == "failed":
         raise HTTPException(status_code=502, detail=f"Send failed: {result.reason}")
     return {"status": result.status, "reason": result.reason, "to": to}
+
+
+# ------------------------------------------- invite to connect a demo account
+
+
+@router.get("/admin/connect-invite")
+async def connect_invite_preview(_: Owner) -> dict[str, Any]:
+    from app.application.services import connect_invite
+
+    try:
+        return await connect_invite.preview()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Audience unavailable") from exc
+
+
+class InviteIn(BaseModel):
+    expected: int = Field(ge=1, le=500)
+
+
+@router.post("/admin/connect-invite")
+async def connect_invite_send(body: InviteIn, _: Owner) -> dict[str, Any]:
+    from app.application.services import connect_invite
+
+    return await connect_invite.send_now(expected=body.expected)

@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SubscribeRequiredCard } from "@/components/billing/subscribe-required-card";
+import { DemoTrialCard } from "@/components/growth/demo-trial-card";
 import { growthApi } from "@/lib/growth/api";
 import { BrokerLogo, Mt5BrandMark } from "@/components/broker/broker-logo";
 import {
@@ -1929,10 +1930,11 @@ function BrokerSubscribeNotice({ trialOpen = false }: { trialOpen?: boolean }) {
       >
         <p className="text-base font-semibold text-[var(--fg)]">Your demo account is received</p>
         <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-[var(--fg-muted)]">
-          Start your free demo trial in Robot control, then press Start once the account shows
-          Connected.
+          Start the free trial now. When the account shows Connected, open Robot control and press
+          Start.
         </p>
-        <Button asChild className="mt-4">
+        <DemoTrialCard className="mt-4 text-left" />
+        <Button asChild variant="secondary" className="mt-3">
           <Link href="/robot-control-center">Open Robot control</Link>
         </Button>
       </div>
