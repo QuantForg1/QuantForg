@@ -855,6 +855,13 @@ export const signalCenterApi = {
     }),
 };
 
+/** The signed-in user's own contact details (private). */
+export const myContactApi = {
+  get: () => apiFetch<Record<string, unknown>>("/me/contact"),
+  save: (body: Record<string, string | null>) =>
+    apiFetch<Record<string, unknown>>("/me/contact", { method: "PUT", body }),
+};
+
 /** Signal board — current gold signal, live state and track record (free). */
 export const signalBoardApi = {
   board: () => apiFetch<Record<string, unknown>>("/signal/board"),
@@ -3898,6 +3905,14 @@ export const adminManageApi = {
     }),
   setAccess: (id: string, body: { feature: string; allowed: boolean; reason: string }) =>
     apiFetch<Record<string, unknown>>(`/admin/manage/users/${encodeURIComponent(id)}/access`, {
+      method: "POST",
+      body,
+    }),
+  plan: (
+    id: string,
+    body: { action: "grant" | "revoke"; tier?: string; days?: number | null; reason: string },
+  ) =>
+    apiFetch<Record<string, unknown>>(`/admin/manage/users/${encodeURIComponent(id)}/plan`, {
       method: "POST",
       body,
     }),

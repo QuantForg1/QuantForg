@@ -16,6 +16,7 @@ import { useActivityStream } from "@/hooks/realtime";
 import { authApi, platformApi } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/client";
 import { asList, asRecord, str } from "@/lib/desk";
+import { ContactCard } from "@/components/profile/contact-card";
 
 export default function ProfilePage() {
   const qc = useQueryClient();
@@ -173,6 +174,8 @@ export default function ProfilePage() {
                 </div>
               </CardContent>
             </Card>
+
+            <ContactCard />
 
             <Card>
               <CardHeader>

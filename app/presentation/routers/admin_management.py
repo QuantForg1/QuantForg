@@ -43,6 +43,13 @@ class AccessBody(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
 
 
+class PlanBody(BaseModel):
+    action: str = Field(pattern="^(grant|revoke)$")
+    tier: str = Field(default="starter", max_length=20)
+    days: int | None = Field(default=30, ge=1, le=3650)
+    reason: str = Field(min_length=3, max_length=500)
+
+
 class BrokerBody(BaseModel):
     action: str = Field(pattern="^(disable|enable|remove)$")
     reason: str = Field(min_length=3, max_length=500)
@@ -130,6 +137,26 @@ async def admin_user_access(
         actor=_actor(user, request),
     )
     return result
+
+
+@router.post("/users/{user_id}/plan")
+async def admin_user_plan(
+    user_id: UUID, body: PlanBody, user: AdminUser, request: Request
+) -> dict[str, Any]:
+    if body.action == "revoke":
+        result: dict[str, Any] = await _run(
+            am.revoke_plan, user_id, reason=body.reason, actor=_actor(user, request)
+        )
+        return result
+    granted: dict[str, Any] = await _run(
+        am.grant_plan,
+        user_id,
+        tier=body.tier,
+        days=body.days,
+        reason=body.reason,
+        actor=_actor(user, request),
+    )
+    return granted
 
 
 @router.get("/brokers")
