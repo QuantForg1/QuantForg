@@ -479,7 +479,8 @@ def test_h1_breakeven_moves_stop_once_at_one_r(executor):
     assert _manage(ex, moved, "3011", T0 + timedelta(hours=2)) == []
 
 
-def test_m15_has_no_breakeven_but_a_24h_time_stop(executor):
+def test_m15_breakeven_off_keeps_stop_and_uses_24h_time_stop(executor, monkeypatch):
+    monkeypatch.setenv("QF_TREND_BREAKEVEN_R", "off")
     ex, _a, _p = executor
     port = ex.runtime.guarded_manage
     pos = _open_trade(ex, tf="M15", opened_at=T0)
@@ -811,3 +812,54 @@ def test_underperforming_regime_strength():
         "regime:WEAK"
     )
     assert tle.underperforming_segment(weak, hour=-1, h1_strong=True) is None
+
+
+def test_m15_breakeven_and_profit_lock_by_default(executor, monkeypatch):
+    monkeypatch.delenv("QF_TREND_BREAKEVEN_R", raising=False)
+    monkeypatch.delenv("QF_TREND_LOCK_AT_R", raising=False)
+    ex, _a, _p = executor
+    port = ex.runtime.guarded_manage
+    pos = _open_trade(ex, tf="M15", opened_at=T0)
+    acts = _manage(ex, pos, "3011", T0 + timedelta(hours=1))
+    assert acts[0]["action"] == "breakeven"
+    assert port.calls[-1]["stop_loss"] == Decimal("3000.45")
+    moved = SimpleNamespace(**{**pos.__dict__, "stop_loss": Decimal("3000.45")})
+    acts = _manage(ex, moved, "3015.5", T0 + timedelta(hours=2))
+    assert port.calls[-1]["stop_loss"] == Decimal("3005.00")
+
+
+def test_target_touch_closes_sell_missed_by_spread(executor, monkeypatch):
+    monkeypatch.delenv("QF_TREND_TARGET_TOUCH_CLOSE", raising=False)
+    from app.application.services.trend_trade_store import TrendTrade
+
+    ex, _a, _p = executor
+    port = ex.runtime.guarded_manage
+    key = "M5|x|sell"
+    ex.store.claim(
+        TrendTrade(
+            key,
+            "M5",
+            "sell",
+            T0,
+            key,
+            entry=Decimal("3532"),
+            stop_loss=Decimal("3541.66"),
+            take_profit=Decimal("3513.71"),
+            planned_risk_usd=Decimal("10"),
+            opened_at=T0,
+        )
+    )
+    ex.store.update(key, status=STATUS_OPEN, order_ticket=888)
+    pos = SimpleNamespace(
+        ticket=888,
+        side="sell",
+        open_price=Decimal("3532"),
+        stop_loss=Decimal("3541.66"),
+        take_profit=Decimal("3513.71"),
+        volume=Decimal("0.01"),
+    )
+    acts = _manage(ex, pos, "3513.70", T0 + timedelta(hours=1))
+    assert acts[0]["action"] == "target_close"
+    assert (
+        port.calls[-1]["method"] == "close_position" and port.calls[-1]["side"] == "buy"
+    )

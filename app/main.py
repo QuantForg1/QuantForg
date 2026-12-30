@@ -758,6 +758,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                     _app.state.lifecycle_email_task = asyncio.create_task(
                         lifecycle_loop(), name="lifecycle-email"
                     )
+                    from app.application.services.signal_channel import (
+                        channel_loop,
+                    )
+
+                    _app.state.signal_channel_task = asyncio.create_task(
+                        channel_loop(), name="signal-channel"
+                    )
                     from app.application.services.morning_brief import brief_loop
                     from app.application.services.price_alerts import alerts_loop
 

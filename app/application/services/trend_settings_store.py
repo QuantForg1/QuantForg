@@ -66,6 +66,15 @@ def _num(lo: float, hi: float) -> Callable[[str], bool]:
     return check
 
 
+def _num_or_off(lo: float, hi: float) -> Callable[[str], bool]:
+    inner = _num(lo, hi)
+
+    def check(v: str) -> bool:
+        return v.strip().lower() == "off" or inner(v)
+
+    return check
+
+
 def _verified_url(v: str) -> bool:
     from urllib.parse import urlparse
 
@@ -134,6 +143,35 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "if it fits your full maximum risk per trade."
         ),
         "label": "Min-lot floor (alternative risk policy, default off)",
+        "check": _onoff,
+    },
+    "QF_TREND_BREAKEVEN_R": {
+        "help": (
+            "M15/M5: at this profit (in R) the stop moves to entry. Default 1. "
+            "'off' keeps the original stop (H1 always moves at 1R)."
+        ),
+        "label": "Breakeven for M15/M5 (R, default 1)",
+        "check": _num_or_off(0.3, 3),
+    },
+    "QF_TREND_LOCK_AT_R": {
+        "help": (
+            "At this profit (in R) the stop locks in profit. "
+            "Default 1.5; 'off' disables."
+        ),
+        "label": "Profit lock trigger (R, default 1.5)",
+        "check": _num_or_off(0.5, 5),
+    },
+    "QF_TREND_LOCK_R": {
+        "help": "Profit kept by the stop after the lock trigger, in R. Default 0.5.",
+        "label": "Profit kept after lock (R, default 0.5)",
+        "check": _num(0.1, 4),
+    },
+    "QF_TREND_TARGET_TOUCH_CLOSE": {
+        "help": (
+            "On = close at market when the chart price touches the target "
+            "(a SELL target fills on the ask, so the broker can miss it by the spread)."
+        ),
+        "label": "Close when the chart touches the target",
         "check": _onoff,
     },
     "QF_SMALL_ACCOUNT_MIN_LOT": {
