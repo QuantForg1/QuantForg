@@ -55,6 +55,16 @@
   --shadow-card-hover: 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 32px rgba(2, 12, 28, 0.55);
   --shadow-elevated: 0 20px 48px rgba(2, 12, 28, 0.6);
   --ring: rgba(0, 212, 224, 0.45);
+  /* Older names still used by some pages. Each one points to a current token,
+     so those pages follow the theme instead of losing the style. */
+  --card: var(--surface);
+  --muted: var(--fg-muted);
+  --muted-foreground: var(--fg-muted);
+  --text-secondary: var(--fg-muted);
+  --accent-muted: var(--accent-soft);
+  --border-subtle: var(--border);
+  --radius: var(--radius-os);
+  --radius-md: var(--radius-sm);
   --radius-os: 0.9rem;
   --radius-sm: 0.65rem;
 
@@ -1466,4 +1476,24 @@ header[data-desk-header="overview"] {
   .qf-ai-caret {
     animation: none;
   }
+}
+
+/* Cookie choice: solid card above the phone tab bar, never see-through. */
+.qf-cookie-banner {
+  bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  background: #071d38;
+}
+
+.light .qf-cookie-banner {
+  background: #ffffff;
+}
+
+@media (min-width: 1024px) {
+  .qf-cookie-banner {
+    bottom: 0.75rem;
+  }
+}
+
+[data-cookie-banner="open"] .qf-ai-fab-dock {
+  display: none;
 }

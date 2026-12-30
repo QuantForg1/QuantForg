@@ -243,7 +243,7 @@ export default function AdminOrdersPage() {
             )}
           >
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--fg-subtle)]">{c.label}</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{c.value || 0}</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{ordersQ.data ? c.value || 0 : "—"}</p>
           </button>
         ))}
       </div>

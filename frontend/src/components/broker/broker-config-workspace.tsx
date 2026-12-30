@@ -49,6 +49,7 @@ import {
   resolveBrokerConnectionLayers,
   resolveConnectionPresentation,
   researchDeskLiveTradingStatus,
+  type ResearchDeskLiveTradingState,
   traderFacingErrorMessage,
 } from "@/lib/trading/trader-ux";
 import { useTradingSession } from "@/providers/trading-session-provider";
@@ -69,6 +70,15 @@ import {
 } from "@/lib/broker/mt5-broker-catalog";
 
 type AccountType = "demo" | "live";
+
+/** Plain words for the live trading state (the raw code stays in the ops desks). */
+const LIVE_TRADING_TEXT: Record<ResearchDeskLiveTradingState, string> = {
+  LIVE_TRADING_ENABLED: "On",
+  LIVE_TRADING_PAUSED: "Paused",
+  LIVE_TRADING_BLOCKED: "On, new orders held by a safety check",
+  LIVE_TRADING_DISABLED: "Off",
+  LIVE_TRADING_UNAVAILABLE: "Off until an account is connected",
+};
 
 function FieldShell({
   children,
@@ -1551,7 +1561,7 @@ export function BrokerConfigWorkspace() {
                   </p>
                   <div className="mt-2 flex min-w-0 items-center gap-2.5">
                     {cell.icon}
-                    <span className="truncate text-sm font-medium text-[var(--fg)]">
+                    <span className="min-w-0 break-words text-sm font-medium text-[var(--fg)]">
                       {cell.value}
                     </span>
                   </div>
@@ -1575,7 +1585,7 @@ export function BrokerConfigWorkspace() {
                   },
                   {
                     label: "Trading Permission",
-                    value: tradingEnabled ? "Enabled" : liveTradingHint.label,
+                    value: tradingEnabled ? "Enabled" : LIVE_TRADING_TEXT[liveTradingHint.state],
                     ok: tradingEnabled,
                   },
                   {
@@ -1618,7 +1628,7 @@ export function BrokerConfigWorkspace() {
             </div>
 
             <p className="text-xs text-[var(--fg-subtle)]">
-              Live trading: {liveTradingHint.label}
+              Live trading: {LIVE_TRADING_TEXT[liveTradingHint.state]}
               {ownershipBlockMessage(tradingSnap.ownership_block_reason)
                 ? ` · ${ownershipBlockMessage(tradingSnap.ownership_block_reason)}`
                 : ""}

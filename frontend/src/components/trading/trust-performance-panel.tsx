@@ -43,7 +43,7 @@ export function TrustPerformancePanel() {
       <PageHeader
         eyebrow="Performance"
         title="Verified performance"
-        description="Broker history for this account. Missing money stays unavailable."
+        description="Broker history for this account. Figures the broker did not send are left blank."
       />
       <DeskQueryState
         isLoading={query.isLoading}
@@ -55,7 +55,7 @@ export function TrustPerformancePanel() {
           icon: ShieldCheck,
           title: disabled ? "Verified performance is not enabled" : "No report",
           description: disabled
-            ? "The report stays hidden until Trust Engine is enabled for this environment."
+            ? "This report is not switched on yet."
             : "No performance report was returned.",
         }}
       >

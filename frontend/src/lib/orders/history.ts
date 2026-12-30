@@ -138,6 +138,14 @@ export function pairDealsIntoTrades(deals: LiveDeal[]): LiveTrade[] {
   return trades.sort((a, b) => b.time.getTime() - a.time.getTime());
 }
 
+/** Order tag the QuantForg robot puts on its trades (backend: 260720). */
+const ROBOT_MAGIC = 260720;
+
+/** Plain name for the program that placed the trade. */
+export function strategyLabel(magic: number): string {
+  return magic === ROBOT_MAGIC ? "QuantForg robot" : `Expert Advisor #${magic}`;
+}
+
 function buildTrade(entry: LiveDeal, exit: LiveDeal | null, ticket: number): LiveTrade {
   const commission = entry.commission + (exit?.commission ?? 0);
   const swap = entry.swap + (exit?.swap ?? 0);
@@ -146,9 +154,9 @@ function buildTrade(entry: LiveDeal, exit: LiveDeal | null, ticket: number): Liv
   const side: "buy" | "sell" = entry.side === "sell" ? "sell" : "buy";
   const strategy =
     entry.magic > 0
-      ? `magic:${entry.magic}`
+      ? strategyLabel(entry.magic)
       : exit && exit.magic > 0
-        ? `magic:${exit.magic}`
+        ? strategyLabel(exit.magic)
         : "";
   const comment = [entry.comment, exit?.comment].filter(Boolean).join(" · ");
   const timeline = [

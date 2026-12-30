@@ -1,5 +1,6 @@
 // UI smoke: every listed route on desktop and phone must render without a
-// crash screen, an uncaught page error or horizontal overflow.
+// crash screen, an uncaught page error, horizontal overflow or content that is
+// cut off with no way to scroll to it.
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -38,10 +39,14 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.waitForTimeout(2000);
     const m = await page.evaluate(() => ({
       over: document.documentElement.scrollWidth - window.innerWidth,
+      cut: [...document.querySelectorAll("main, main *")]
+        .filter((e) => e.clientHeight > 500 && e.scrollHeight > e.clientHeight + 200 && getComputedStyle(e).overflowY === "hidden")
+        .map((e) => `${e.tagName.toLowerCase()} ${e.clientHeight}/${e.scrollHeight}`)
+        .slice(0, 3),
       crash: /something went wrong|application error|this page crashed/i.test(document.body.innerText),
-    })).catch(() => ({ over: 0, crash: true }));
-    if (m.crash || m.over > 2 || errors.length) {
-      failures.push({ route: r, width: vp.width, overflowPx: m.over, crash: m.crash, errors });
+    })).catch(() => ({ over: 0, cut: [], crash: true }));
+    if (m.crash || m.over > 2 || m.cut.length || errors.length) {
+      failures.push({ route: r, width: vp.width, overflowPx: m.over, cutOff: m.cut, crash: m.crash, errors });
     }
     await page.close();
   }

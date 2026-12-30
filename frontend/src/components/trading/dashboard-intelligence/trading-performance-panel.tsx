@@ -79,7 +79,9 @@ function fmtRatio(v: number): string {
 function axisTick(value: number): string {
   const abs = Math.abs(value);
   const sign = value < 0 ? "-" : "";
-  if (abs >= 1000) return `${sign}${(abs / 1000).toFixed(abs >= 10000 ? 0 : 1)}k`;
+  if (abs >= 10_000) return `${sign}${(abs / 1000).toFixed(1)}k`;
+  // Under 10,000 the full number: "1.3k 1.3k 1.3k" hides the difference.
+  if (abs >= 1000) return `${sign}${Math.round(abs).toLocaleString("en-US")}`;
   return `${sign}${abs.toFixed(abs >= 100 ? 0 : 2)}`;
 }
 

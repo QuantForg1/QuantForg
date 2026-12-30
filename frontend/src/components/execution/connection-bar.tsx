@@ -69,8 +69,6 @@ export const ConnectionBar = memo(function ConnectionBar({
 
   const metaTitle = realtime
     ? [
-        realtime.isLeader ? "Leader tab" : "Follower tab",
-        realtime.visible ? "Visible" : "Background",
         realtime.updatedAt
           ? `Updated ${formatRelativeTime(new Date(realtime.updatedAt).toISOString())}`
           : null,

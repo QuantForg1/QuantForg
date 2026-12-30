@@ -118,7 +118,7 @@ export default function AnalyticsPage() {
       <PageHeader
         eyebrow="Quantitative desk"
         title="Analytics"
-        description="Performance analytics only — win rate, expectancy, profit factor, volatility, and symbol distribution from live and paper fills. Blank charts mean no fills were returned."
+        description="Win rate, average result, profit factor and results by symbol, from your live and paper trades."
         actions={
           <Button asChild size="sm" variant="secondary">
             <Link href="/journal/analytics">Journal analytics</Link>
@@ -203,7 +203,9 @@ export default function AnalyticsPage() {
                 <CardTitle>Trade Duration</CardTitle>
               </CardHeader>
               <CardContent className="qf-chart-frame">
-                <LazyBarChart data={analytics.durationBuckets} />
+                <LazyBarChart
+                  data={analytics.durationBuckets.some((b) => b.value > 0) ? analytics.durationBuckets : []}
+                />
               </CardContent>
             </Card>
             <Card>

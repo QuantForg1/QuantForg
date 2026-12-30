@@ -83,7 +83,7 @@ export default function AdminUsersPage() {
             )}
           >
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--fg-subtle)]">{s}</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{num(byStatus[s]) || 0}</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{usersQ.data ? num(byStatus[s]) || 0 : "—"}</p>
           </button>
         ))}
       </div>

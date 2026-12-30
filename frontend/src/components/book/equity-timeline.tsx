@@ -37,7 +37,7 @@ export const EquityTimeline = memo(function EquityTimeline({
             description="When deals sync from the live book, the equity path appears here."
           />
         ) : (
-          <div className="h-[200px]">
+          <div className="h-64">
             <LazyEquityChart data={series} emptyLabel="No equity history" />
           </div>
         )}

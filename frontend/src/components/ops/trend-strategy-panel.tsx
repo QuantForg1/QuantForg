@@ -39,7 +39,7 @@ type Report = {
 };
 
 const REASONS: Record<string, string> = {
-  GATEWAY_UNREACHABLE: "Gateway / MT5 not reachable — start the gateway on the trading PC",
+  GATEWAY_UNREACHABLE: "Gateway / MT5 not reachable — check the gateway on the trading server",
   H1_TREND_DISAGREES: "M15 breakout against the H1 trend — skipped",
   OUTSIDE_TRADING_HOURS: "Outside the configured trading hours — waiting",
   M5_NOT_CONFIRMED: "M5 breakout not confirmed by a strong H1 trend and M15 — skipped",

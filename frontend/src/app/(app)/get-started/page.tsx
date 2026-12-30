@@ -26,27 +26,27 @@ const STEPS = [
   {
     title: "Read what the product will and will not do",
     detail:
-      "Analysis is not an order. A failed risk check means no order is submitted. A stop is not a guaranteed fill price. A simulation is not broker profit and loss. The decision record shows stored fields only.",
+      "Analysis is not an order. A failed risk check means no order is submitted. A stop is not a guaranteed fill price. A simulation is not broker profit and loss. The trade record shows only what was really stored.",
     href: "/learn",
     checklist: "guides" as const,
   },
   {
     title: "Explore markets",
     detail:
-      "Open Markets to see the instruments QuantForg can research. Coverage comes from the live catalogue — never invented.",
+      "Open Markets to see the instruments QuantForg can research. The list comes from the live broker feed.",
     href: "/markets",
     checklist: "markets" as const,
   },
   {
     title: "Read what a decision means",
     detail:
-      "A BUY or SELL on the decision report is a recorded intention. ORDER_SENT is not a fill. NOT_REACHED is not a passed risk check. Fields the history row did not store stay unavailable.",
+      "BUY or SELL in a report is what the robot wanted to do. The trade is open only after your broker confirms it. If a safety check stops it, no order is sent.",
     href: "/learn/decision-lifecycle",
   },
   {
     title: "View research signals",
     detail:
-      "Signals are research intelligence. They stay available without MT5. They are not trade authorization.",
+      "See the gold signals even before you connect MT5. A signal is information, not an order on your account.",
     href: "/signals",
     checklist: "signals" as const,
   },
@@ -59,7 +59,7 @@ const STEPS = [
   },
   {
     title: "Configure trading preferences",
-    detail: "Set appearance, notifications, and workspace defaults in Settings. This checklist is stored in this browser. It is not a server activation count.",
+    detail: "Set appearance, notifications, and workspace defaults in Settings. This checklist is saved in this browser only.",
     href: "/settings",
     checklist: "preferences" as const,
   },

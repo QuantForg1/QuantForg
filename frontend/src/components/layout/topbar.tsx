@@ -2,13 +2,14 @@
 
 import { MyAvatar } from "@/components/profile/user-avatar";
 import Link from "next/link";
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, LogOut, Search, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/providers/auth-provider";
 import { usePathname, useRouter } from "next/navigation";
 import { MobileNav } from "@/components/layout/sidebar";
-import { isPrimaryActive, primaryRail } from "@/components/layout/nav-config";
+import { pageLabel } from "@/components/layout/nav-config";
 import { ConnectionStatus } from "@/components/trading/connection-status";
 import { cn, formatCurrency } from "@/lib/utils";
 import { platformApi } from "@/lib/api/endpoints";
@@ -17,8 +18,7 @@ import { tradingSessionLabel } from "@/lib/market/display-intelligence";
 import { useTradingSession } from "@/providers/trading-session-provider";
 
 function workspaceLabel(pathname: string): string {
-  const desk = primaryRail.find((item) => isPrimaryActive(pathname, item));
-  return desk?.label ?? "Workspace";
+  return pageLabel(pathname) ?? "Workspace";
 }
 
 function MarketChrome() {
@@ -114,6 +114,18 @@ export function Topbar({
   const router = useRouter();
   const pathname = usePathname();
   const desk = workspaceLabel(pathname);
+  // Signed-in pages share one server title; name the tab after the page. Next
+  // writes its own title just after navigation, so set it again once.
+  useEffect(() => {
+    const label = pageLabel(pathname);
+    if (!label) return;
+    const apply = () => {
+      document.title = `${label} · QuantForg`;
+    };
+    apply();
+    const timer = window.setTimeout(apply, 600);
+    return () => window.clearTimeout(timer);
+  }, [pathname]);
   const unreadQ = useQuery({
     queryKey: ["shell-unread-notifications"],
     queryFn: () => platformApi.notifications(true),

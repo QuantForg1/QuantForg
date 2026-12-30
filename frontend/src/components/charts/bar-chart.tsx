@@ -32,6 +32,13 @@ export function DeskBarChart({
     );
   }
 
+  // Bars are only readable against zero, also when every value is a loss.
+  const values = data.map((entry) => Number(entry[dataKey] ?? 0));
+  const domain: [number | "auto", number | "auto"] = [
+    values.every((v) => v >= 0) ? 0 : "auto",
+    values.every((v) => v <= 0) ? (values.some((v) => v < 0) ? 0 : "auto") : "auto",
+  ];
+
   return (
     <div className="h-64 w-full" role="img" aria-label="Bar chart">
       <ResponsiveContainer width="100%" height="100%">
@@ -50,6 +57,7 @@ export function DeskBarChart({
             tickLine={false}
             axisLine={false}
             width={44}
+            domain={domain}
           />
           <Tooltip
             contentStyle={{

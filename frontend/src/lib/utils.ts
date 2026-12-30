@@ -27,6 +27,16 @@ export function formatNumber(value: number | string, digits = 2) {
   }).format(n);
 }
 
+/** Money amount without a currency sign, always with cents: 1,250.40. */
+export function formatAmount(value: number | string) {
+  const n = typeof value === "string" ? Number(value) : value;
+  if (Number.isNaN(n)) return "—";
+  return new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(n);
+}
+
 export function formatRelativeTime(value: string | number | Date | null | undefined) {
   if (value == null || value === "") return "—";
   const date = value instanceof Date ? value : new Date(value);

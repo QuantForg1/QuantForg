@@ -71,8 +71,13 @@ export const TradeReplayPanel = memo(function TradeReplayPanel({
           Trade Replay
         </p>
         <p className="mt-1 text-[11px] text-[var(--fg-muted)]">
-          Immutable execution audit stages · request{" "}
-          <span className="font-mono">{requestId || NA}</span>
+          {requestId ? (
+            <>
+              Steps of this trade · reference <span className="font-mono">{requestId}</span>
+            </>
+          ) : (
+            "Steps of this trade"
+          )}
         </p>
       </div>
 
@@ -80,8 +85,8 @@ export const TradeReplayPanel = memo(function TradeReplayPanel({
         <p className="text-[11px] text-[var(--fg-muted)]">Loading audit timeline…</p>
       ) : !stages.length ? (
         <p className="text-[11px] text-[var(--fg-muted)]">
-          Not available — no durable audit rows for this trade yet. Audits persist after
-          validate / risk / safety / submit on the new Execution Audit Engine.
+          No recorded steps for this trade. Steps are saved for orders sent through
+          QuantForg; trades placed directly in MT5 have none.
         </p>
       ) : (
         <ol className="space-y-3 border-l border-[var(--border)] pl-3">

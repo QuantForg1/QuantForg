@@ -216,7 +216,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           className={cn(
             "flex min-h-0 flex-1 flex-col",
             isFullBleed
-              ? "overflow-hidden p-0"
+              ? // Desks that size themselves never overflow; on phones a taller desk
+                // must still scroll instead of being cut off.
+                "overflow-x-clip overflow-y-auto p-0"
               : wideDesk
                 ? "overflow-x-clip overflow-y-auto px-3 py-3 lg:px-4 lg:py-3"
                 : "overflow-x-clip overflow-y-auto px-4 py-4 sm:p-6 lg:p-8",

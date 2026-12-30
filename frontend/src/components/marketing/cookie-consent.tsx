@@ -31,6 +31,16 @@ export function CookieConsent() {
     setReady(true);
   }, []);
 
+  const bannerOpen = ready && choice === null;
+  // The AI hint and orb sit in the same corner on phones; globals.css hides
+  // them while the visitor has not answered yet.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (bannerOpen) root.setAttribute("data-cookie-banner", "open");
+    else root.removeAttribute("data-cookie-banner");
+    return () => root.removeAttribute("data-cookie-banner");
+  }, [bannerOpen]);
+
   function save(next: "granted" | "denied") {
     try {
       window.localStorage.setItem(KEY, next);
@@ -56,11 +66,11 @@ export function CookieConsent() {
           </Script>
         </>
       ) : null}
-      {ready && choice === null ? (
+      {bannerOpen ? (
         <div
           role="dialog"
           aria-label="Cookie preferences"
-          className="fixed inset-x-3 bottom-3 z-[60] mx-auto max-w-xl rounded-xl border border-[var(--border)] [background:linear-gradient(var(--card),var(--card)),#071d38] p-4 shadow-lg"
+          className="qf-cookie-banner fixed inset-x-3 z-[60] mx-auto max-w-xl rounded-xl border border-[var(--border-strong)] p-4 shadow-lg"
         >
           <p className="text-sm text-[var(--fg)]">
             We use analytics cookies to understand which pages help visitors. They are off

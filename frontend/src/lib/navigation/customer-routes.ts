@@ -54,6 +54,7 @@ export const CUSTOMER_ROUTES: readonly string[] = [
   "/invite",
   "/public-profile",
   "/affiliate",
+  "/economic-calendar",
 ];
 
 export function isCustomerRoute(pathname: string): boolean {

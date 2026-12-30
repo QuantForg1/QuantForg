@@ -24,7 +24,7 @@ import { TradeReplayPanel } from "@/components/journal/trade-replay";
 import { portfolioApi } from "@/lib/api/endpoints";
 import { asList, asRecord, num } from "@/lib/desk";
 import { useTradingSession } from "@/providers/trading-session-provider";
-import { cn, formatNumber } from "@/lib/utils";
+import { cn, formatAmount, formatNumber } from "@/lib/utils";
 import {
   attachStopsFromPositions,
   computeTradeAnalytics,
@@ -74,9 +74,9 @@ function sessionMoney(raw: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function fmtMoney(v: number | null | undefined, digits = 2): string {
+function fmtMoney(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return NA;
-  return formatNumber(v, digits);
+  return formatAmount(v);
 }
 
 function fmtPct(v: number | null | undefined, digits = 1): string {
@@ -363,7 +363,7 @@ export function OrdersHistoryDesk() {
     : undefined;
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden p-3 sm:p-4 md:p-6">
+    <div className="flex min-h-0 flex-col gap-3 p-3 sm:p-4 md:p-6">
       <header className="flex shrink-0 flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--fg-subtle)]">
@@ -409,11 +409,11 @@ export function OrdersHistoryDesk() {
       <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-8">
         <KpiCell
           label="Balance"
-          value={balanceNum == null ? NA : formatNumber(balanceNum, 2)}
+          value={balanceNum == null ? NA : formatAmount(balanceNum)}
         />
         <KpiCell
           label="Equity"
-          value={equityNum == null ? NA : formatNumber(equityNum, 2)}
+          value={equityNum == null ? NA : formatAmount(equityNum)}
         />
         <KpiCell
           label="Today's P/L"
@@ -695,13 +695,13 @@ export function OrdersHistoryDesk() {
                     <td className="px-2 py-2 font-mono text-[var(--fg-muted)]">
                       {t.tp == null ? NA : formatNumber(t.tp, 3)}
                     </td>
-                    <td className="px-2 py-2 font-mono">{formatNumber(t.commission, 2)}</td>
-                    <td className="px-2 py-2 font-mono">{formatNumber(t.swap, 2)}</td>
+                    <td className="px-2 py-2 font-mono">{formatAmount(t.commission)}</td>
+                    <td className="px-2 py-2 font-mono">{formatAmount(t.swap)}</td>
                     <td className={cn("px-2 py-2 font-mono", plTone(t.profit))}>
-                      {formatNumber(t.profit, 2)}
+                      {formatAmount(t.profit)}
                     </td>
                     <td className={cn("px-2 py-2 font-mono font-medium", plTone(t.netPl))}>
-                      {formatNumber(t.netPl, 2)}
+                      {formatAmount(t.netPl)}
                     </td>
                     <td className="px-2 py-2 font-mono">
                       {t.durationMs == null ? NA : formatDuration(t.durationMs)}
@@ -735,7 +735,8 @@ export function OrdersHistoryDesk() {
                             toast.success("Ticket copied");
                           }}
                         >
-                          <Copy className="h-3.5 w-3.5" />
+                          <Copy className="h-3.5 w-3.5" aria-hidden />
+                          <span className="sr-only">Copy ticket {t.ticket}</span>
                         </Button>
                         <Button
                           type="button"
@@ -830,11 +831,11 @@ export function OrdersHistoryDesk() {
                     />
                     <DetailRow
                       label="Commission"
-                      value={formatNumber(selected.commission, 2)}
+                      value={formatAmount(selected.commission)}
                     />
-                    <DetailRow label="Swap" value={formatNumber(selected.swap, 2)} />
-                    <DetailRow label="Gross" value={formatNumber(selected.profit, 2)} />
-                    <DetailRow label="Net" value={formatNumber(selected.netPl, 2)} />
+                    <DetailRow label="Swap" value={formatAmount(selected.swap)} />
+                    <DetailRow label="Gross" value={formatAmount(selected.profit)} />
+                    <DetailRow label="Net" value={formatAmount(selected.netPl)} />
                     <DetailRow
                       label="Duration"
                       value={
@@ -868,7 +869,7 @@ export function OrdersHistoryDesk() {
                     <DetailRow
                       label="Margin used"
                       value={
-                        selectedMargin == null ? NA : formatNumber(selectedMargin, 2)
+                        selectedMargin == null ? NA : formatAmount(selectedMargin)
                       }
                     />
                     <DetailRow

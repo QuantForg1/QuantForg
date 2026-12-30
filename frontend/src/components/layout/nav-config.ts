@@ -1875,5 +1875,39 @@ export const commandItems: NavItem[] = (() => {
   return [...map.values()];
 })();
 
+/** Pages that are not in any menu list but still need a name in the top bar. */
+const EXTRA_PAGE_LABELS: Record<string, string> = {
+  "/support": "Support",
+  "/ai-assistant": "AI Assistant",
+  "/profile": "Profile",
+  "/get-started": "Get started",
+  "/billing": "Billing",
+  "/admin": "Admin",
+};
+
+/**
+ * Name of the current page for the top bar and the browser tab.
+ * The longest matching path wins, so /admin/noc beats /admin.
+ */
+export function pageLabel(pathname: string): string | null {
+  const desk = primaryRail.find(
+    (item) => !item.href.includes("?") && isPrimaryActive(pathname, item),
+  );
+  const names = new Map<string, string>(Object.entries(EXTRA_PAGE_LABELS));
+  for (const item of commandItems) {
+    if (!item.href.includes("?")) names.set(item.href, item.label);
+  }
+  for (const [href, value] of Object.entries(MORE_LABELS)) names.set(href, value.label);
+  if (names.has(pathname)) return names.get(pathname) ?? null;
+  if (desk) return desk.label;
+  let best: string | null = null;
+  for (const href of names.keys()) {
+    if (pathname.startsWith(`${href}/`) && (best === null || href.length > best.length)) {
+      best = href;
+    }
+  }
+  return best ? (names.get(best) ?? null) : null;
+}
+
 /** Flat list used by command palette page search. */
 export const commandCatalog: NavItem[] = commandItems;
