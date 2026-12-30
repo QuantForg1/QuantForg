@@ -26,7 +26,7 @@ type Sim = {
   method: string;
 };
 
-const RISKS = [0.5, 1, 1.5, 2] as const;
+const RISKS = [1, 2, 5, 10, 20] as const;
 const usd = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -43,7 +43,7 @@ function useDebounced<T>(value: T, ms: number): T {
 export function RiskSimulator({ defaultEquity = 1000 }: { defaultEquity?: number }) {
   const [equityText, setEquityText] = useState(String(defaultEquity));
   const [risk, setRisk] = useState<number>(1);
-  const equity = Math.min(1_000_000, Math.max(100, Number(equityText) || 0));
+  const equity = Math.min(1_000_000, Math.max(50, Number(equityText) || 0));
   const eq = useDebounced(equity, 400);
   const daily = Math.max(3, risk * 3);
   const q = useQuery({

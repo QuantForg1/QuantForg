@@ -10,7 +10,6 @@ import {
   Bot,
   CircleAlert,
   Database,
-  FileText,
   Heart,
   Info,
   Link2,
@@ -183,8 +182,8 @@ export default function RobotControlCenterPage() {
   const plan = usePlanAccess();
   /** No plan: customers see one subscribe card, never broker or terminal status. */
   const locked = plan.planRequired || subscriptionInactive;
-  /** While the plan is still being checked, show no robot or broker status either. */
-  const concealed = locked || plan.loading;
+  /** Robot & Risk is open to every user; only the plan check hides it briefly. */
+  const concealed = plan.loading;
 
   const primary = accounts[0] ?? null;
   const primaryStatus = asRecord(primary?.status);
@@ -259,12 +258,12 @@ export default function RobotControlCenterPage() {
           <span className="mt-1 h-6 w-1 shrink-0 rounded-full bg-[var(--accent)]" aria-hidden />
           <div className="min-w-0">
             <h1 className="text-base font-semibold tracking-tight text-[var(--fg)] sm:text-lg">
-              {locked ? "Your robot and risk settings" : "Monitor your robot, broker connection, and risk settings"}
+              Robot & Risk
             </h1>
             <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[var(--fg-muted)] sm:text-sm">
               {locked
-                ? "Set your risk limits now. Subscribe to activate the robot on your account."
-                : "Status comes from the server for each broker account. Controls never close open positions."}
+                ? "See your robot and set your risk. Subscribe to let the robot trade."
+                : "Your robot, broker connection, open trades and risk in one place. Controls never close open positions."}
             </p>
           </div>
         </div>
@@ -397,6 +396,8 @@ export default function RobotControlCenterPage() {
                         actions.includes(action),
                       ) ?? "pause";
                     const slots: RobotAction[] = [lead, "stop", "emergency_stop"];
+                    const viaGateway = str(conn.source, "") === "gateway";
+                    const heartbeat = str(worker.heartbeat_at, "");
                     const tiles: Array<{ icon: typeof Wifi; label: string; value: string }> = [
                       {
                         icon: Wifi,
@@ -411,25 +412,22 @@ export default function RobotControlCenterPage() {
                       {
                         icon: Monitor,
                         label: "Trading terminal",
-                        value:
-                          str(conn.source, "") === "gateway"
-                            ? "Platform gateway"
-                            : worker.assigned
-                              ? worker.connected
-                                ? "MT5 worker online"
-                                : "MT5 worker offline"
-                              : "Waiting for a terminal",
+                        value: viaGateway
+                          ? "QuantForg MT5 (24/7)"
+                          : worker.assigned
+                            ? worker.connected
+                              ? "Your MT5 terminal online"
+                              : "Your MT5 terminal offline"
+                            : "Preparing your MT5 terminal",
                       },
-                      {
-                        icon: Heart,
-                        label: "Heartbeat",
-                        value: str(worker.heartbeat_at, "")
-                          ? formatRelativeTime(str(worker.heartbeat_at, ""))
-                          : "Not supplied",
-                      },
-                      { icon: Activity, label: "Market condition", value: "Not supplied" },
-                      { icon: FileText, label: "Decision text", value: "Not supplied" },
                     ];
+                    if (!viaGateway && heartbeat) {
+                      tiles.push({
+                        icon: Heart,
+                        label: "Last check-in",
+                        value: formatRelativeTime(heartbeat),
+                      });
+                    }
                     return (
                       <li key={id} className="flex min-h-0 flex-1 flex-col">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
