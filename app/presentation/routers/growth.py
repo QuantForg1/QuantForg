@@ -6,7 +6,7 @@ import asyncio
 import re
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.application.dto.auth import AuthUserDTO
@@ -37,12 +37,24 @@ async def demo_trial_status(user: CurrentUser) -> dict[str, Any]:
     return await asyncio.to_thread(dt.status, str(user.id))
 
 
+def _client_ip(request: Request) -> str | None:
+    # Railway's edge overwrites X-Real-IP, so a client cannot forge it.
+    ip = (request.headers.get("x-real-ip") or "").strip()
+    if ip:
+        return ip[:64]
+    xff = [p.strip() for p in (request.headers.get("x-forwarded-for") or "").split(",")]
+    xff = [p for p in xff if p]
+    if xff:
+        return xff[-1][:64]
+    return request.client.host if request.client else None
+
+
 @router.post("/demo-trial/start")
-async def demo_trial_start(user: CurrentUser) -> dict[str, Any]:
+async def demo_trial_start(request: Request, user: CurrentUser) -> dict[str, Any]:
     from app.application.services import demo_trial as dt
 
     try:
-        out = await asyncio.to_thread(dt.start, str(user.id))
+        out = await asyncio.to_thread(dt.start, str(user.id), ip=_client_ip(request))
     except dt.TrialError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if out.get("expires_at"):
@@ -84,6 +96,14 @@ async def onboarding_prop_tool(user: CurrentUser) -> dict[str, Any]:
 
     await asyncio.to_thread(act.mark_prop_tool, str(user.id))
     return {"ok": True}
+
+
+@router.get("/admin/trials")
+async def admin_trials(_: OwnerAdmin) -> dict[str, Any]:
+    from app.application.services import demo_trial as dt
+
+    rows = await asyncio.to_thread(dt.admin_list)
+    return {"days": dt.TRIAL_DAYS, "trials": rows}
 
 
 @router.get("/admin/funnel")

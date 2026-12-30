@@ -80,7 +80,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       {
         label: "Activation funnel",
         href: "/admin/growth-funnel",
-        hint: "Sign-ups to first steps to paying customers",
+        hint: "Sign-ups, first steps, demo trials, paying customers",
         icon: Filter,
       },
       {

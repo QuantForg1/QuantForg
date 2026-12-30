@@ -22,6 +22,12 @@ export default function AdminGrowthFunnelPage() {
     retry: false,
     refetchInterval: 60_000,
   });
+  const trialsQ = useQuery({
+    queryKey: ["growth-trials"],
+    queryFn: growthApi.trials,
+    retry: false,
+    refetchInterval: 60_000,
+  });
   const d = q.data;
   const top = d?.stages[0]?.count ?? 0;
 
@@ -102,6 +108,68 @@ export default function AdminGrowthFunnelPage() {
           </Card>
         </>
       ) : null}
+
+      <Card>
+        <CardContent className="p-4 sm:p-5">
+          <h2 className="text-sm font-semibold text-[var(--fg)]">
+            Free demo trials ({trialsQ.data?.days ?? 3} days)
+          </h2>
+          <p className="mt-1 text-xs text-[var(--fg-muted)]">
+            One per customer, one per demo MT5 account, and at most two per network in 30 days.
+          </p>
+          {trialsQ.isError ? (
+            <p className="mt-3 text-sm text-[var(--fg-muted)]">Trials are unavailable right now.</p>
+          ) : !trialsQ.data?.trials.length ? (
+            <p className="mt-3 text-sm text-[var(--fg-muted)]">No trials started yet.</p>
+          ) : (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left text-sm">
+                <thead className="text-xs text-[var(--fg-muted)]">
+                  <tr>
+                    <th className="py-2 pr-3 font-medium">Customer</th>
+                    <th className="py-2 pr-3 font-medium">Started</th>
+                    <th className="py-2 pr-3 font-medium">Ends</th>
+                    <th className="py-2 pr-3 font-medium">Demo account</th>
+                    <th className="py-2 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {trialsQ.data.trials.map((t) => {
+                    const active = new Date(t.expires_at).getTime() > Date.now();
+                    const status = t.paid ? "Paying" : active ? "Active" : "Ended";
+                    return (
+                      <tr key={t.user_id} className="border-t border-[var(--border)]">
+                        <td className="py-2 pr-3 text-[var(--fg)]">{t.email || t.user_id.slice(0, 8)}</td>
+                        <td className="py-2 pr-3 tabular-nums text-[var(--fg-muted)]">
+                          {new Date(t.started_at).toLocaleString()}
+                        </td>
+                        <td className="py-2 pr-3 tabular-nums text-[var(--fg-muted)]">
+                          {new Date(t.expires_at).toLocaleString()}
+                        </td>
+                        <td className="py-2 pr-3 text-[var(--fg-muted)]">{t.account || "Not bound yet"}</td>
+                        <td className="py-2">
+                          <span
+                            className={cn(
+                              "rounded-full px-2 py-0.5 text-xs",
+                              status === "Active"
+                                ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                                : status === "Paying"
+                                  ? "bg-[color-mix(in_srgb,var(--success)_15%,transparent)] text-[var(--success)]"
+                                  : "bg-[var(--border)] text-[var(--fg-muted)]",
+                            )}
+                          >
+                            {status}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
