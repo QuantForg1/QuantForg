@@ -25,7 +25,11 @@ from app.application.services.trend_signal_feed import (
     get_trend_signal_feed,
 )
 from app.domain.institutional_trading.trend_following.engine import (
+    BREAKOUT_BARS,
+    EMA_FAST,
+    EMA_SLOW,
     MIN_BARS,
+    STOP_ATR,
     TARGET_R,
     Bar,
     higher_timeframe_agrees,
@@ -90,6 +94,12 @@ def build_signals(
                     and not m15_quality_ok(sig, m15_bars=bars[: i + 1], h1_bars=htf)[0]
                 ):
                     continue
+            window = bars[i - BREAKOUT_BARS : i]
+            level = (
+                max(b.high for b in window)
+                if sig.side == 1
+                else min(b.low for b in window)
+            )
             entry = bars[i + 1].open if i + 1 < len(bars) else bars[i].close
             stop = entry - sig.side * sig.stop_distance
             target = entry + sig.side * sig.stop_distance * TARGET_R
@@ -121,10 +131,77 @@ def build_signals(
                         else None
                     ),
                     "max_favourable_pips": _pips(best),
+                    "breakout_level": round(level, 2),
+                    "signal_close": round(bars[i].close, 2),
+                    "atr": round(sig.atr, 2),
+                    "confirmed_by_h1": tf == "M15",
+                    "quality_filter": tf == "M15" and quality,
                 }
             )
     out.sort(key=lambda s: s["published_at"], reverse=True)
     return out[:MAX_HISTORY]
+
+
+def reasons(sig: dict[str, Any], trend: str) -> list[dict[str, str]]:
+    """Plain-language reasons for one signal, from the rule that produced it."""
+    buy = sig["side"] == "BUY"
+    tf = sig["timeframe"]
+    word = "up" if buy else "down"
+    out = [
+        {
+            "title": f"Gold is in a {tf} {word}-trend",
+            "detail": (
+                f"The {EMA_FAST}-bar average is {'above' if buy else 'below'} the "
+                f"{EMA_SLOW}-bar average on {tf}, so the strategy only looks for "
+                f"{'buys' if buy else 'sells'}."
+            ),
+        },
+        {
+            "title": (
+                f"Closed {'above' if buy else 'below'} the {BREAKOUT_BARS}-bar "
+                f"{'high' if buy else 'low'}"
+            ),
+            "detail": (
+                f"The {tf} bar closed at {sig['signal_close']:.2f}, beyond the "
+                f"{BREAKOUT_BARS}-bar {'high' if buy else 'low'} of "
+                f"{sig['breakout_level']:.2f}. A breakout on a closed bar, not a wick."
+            ),
+        },
+    ]
+    if sig.get("confirmed_by_h1"):
+        out.append(
+            {
+                "title": "Confirmed by the H1 trend",
+                "detail": (
+                    "M15 signals are taken only when the hourly trend points the "
+                    "same way"
+                    + (
+                        " and the M15 quality filter (trend strength and room to "
+                        "move) passes."
+                        if sig.get("quality_filter")
+                        else "."
+                    )
+                ),
+            }
+        )
+    elif trend in {"UP", "DOWN"}:
+        out.append(
+            {
+                "title": f"H1 trend: {trend.lower()}",
+                "detail": "The hourly trend is the main filter for every signal.",
+            }
+        )
+    out.append(
+        {
+            "title": "Stop sized to volatility",
+            "detail": (
+                f"Stop = {STOP_ATR:g} x ATR ({sig['atr']:.2f}) = "
+                f"{sig['risk_pips']:.0f} pips from entry, outside normal noise. "
+                f"Target = {TARGET_R:g} x the risk ({sig['target_pips']:.0f} pips)."
+            ),
+        }
+    )
+    return out
 
 
 def _live(sig: dict[str, Any], price: float | None) -> dict[str, Any]:
@@ -168,12 +245,15 @@ def board_from_bars(
     running = [s for s in signals if s["status"] == "RUNNING"]
     h1c = closed_bars(h1, "H1", now)
     trend = regime(h1c) if len(h1c) >= MIN_BARS else "NONE"
+    current = running[0] if running else None
+    if current is not None:
+        current = {**current, "reasons": reasons(current, trend)}
     return {
         "symbol": "XAUUSD",
         "as_of": now.replace(microsecond=0).isoformat(),
         "price": round(last_price, 2) if last_price is not None else None,
         "h1_trend": trend,
-        "current": running[0] if running else None,
+        "current": current,
         "running": running,
         "history": signals,
         "stats": _stats(signals),

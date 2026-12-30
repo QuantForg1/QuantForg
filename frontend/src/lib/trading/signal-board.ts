@@ -22,6 +22,9 @@ export type BoardSignal = {
   floating_pips?: number;
   floating_r?: number;
   progress_to_target?: number;
+  breakout_level?: number;
+  atr?: number;
+  reasons?: { title: string; detail: string }[];
 };
 
 export type BoardStats = {
@@ -95,4 +98,23 @@ export function progressPosition(sig: BoardSignal): number {
   const span = sig.take_profit - sig.stop_loss;
   if (span === 0) return 0.5;
   return Math.min(1, Math.max(0, (cur - sig.stop_loss) / span));
+}
+
+/**
+ * Lots for a gold trade: risk in USD / (stop distance x $100 per 1.00 lot per $1).
+ * Standard XAUUSD contract (100 oz). Rounded down to 0.01; null when the
+ * broker minimum of 0.01 would risk more than the budget.
+ */
+export function goldLots(
+  accountUsd: number,
+  riskPct: number,
+  entry: number,
+  stop: number,
+): { lots: number | null; riskUsd: number; minLotRiskUsd: number } {
+  const dist = Math.abs(entry - stop);
+  const riskUsd = Math.max(0, accountUsd) * (Math.max(0, riskPct) / 100);
+  const minLotRiskUsd = dist * 100 * 0.01;
+  if (dist <= 0 || riskUsd <= 0) return { lots: null, riskUsd, minLotRiskUsd };
+  const lots = Math.floor((riskUsd / (dist * 100)) * 100 + 1e-9) / 100;
+  return { lots: lots >= 0.01 ? lots : null, riskUsd, minLotRiskUsd };
 }
