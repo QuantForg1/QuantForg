@@ -125,3 +125,12 @@ def test_unsupported_filling_mode_falls_back() -> None:
     fake = FakeMT5(["XAUUSD"], retcodes=(10030, 10009))
     r = _run(fake)
     assert r["ok"] and [s["type_filling"] for s in fake.sent] == [1, 0]
+
+
+def test_worker_order_delivery_switch(monkeypatch: pytest.MonkeyPatch) -> None:
+    from services.mt5_worker_agent.local_supervisor import LocalWorkerSupervisor
+
+    monkeypatch.delenv("QF_WORKER_EXECUTE", raising=False)
+    assert LocalWorkerSupervisor._execute_enabled() is True
+    monkeypatch.setenv("QF_WORKER_EXECUTE", "off")
+    assert LocalWorkerSupervisor._execute_enabled() is False

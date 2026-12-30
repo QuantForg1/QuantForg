@@ -442,6 +442,20 @@ class LocalWorkerSupervisor:
                 logger.exception("heartbeat_cycle_failed")
                 time.sleep(min(interval_seconds, 10.0))
                 continue
+            if self.railway is not None and self._execute_enabled():
+                # Claim and place customers' robot orders. The server decides
+                # at order time (subscription/trial, live switches, robot
+                # state, risk sizing, signal age); this only carries it out.
+                try:
+                    from services.mt5_worker_agent.main import (
+                        cmd_railway_dispatch_poll,
+                    )
+
+                    cmd_railway_dispatch_poll(
+                        ack=True, execute=True, environment="auto"
+                    )
+                except Exception:
+                    logger.exception("dispatch_poll_in_supervisor_failed")
             ready_count = sum(1 for s in report["slots"] if s.get("ready"))
             running = sum(1 for s in report["slots"] if s.get("process_running"))
             railway_ok = sum(1 for s in report["slots"] if s.get("railway_ok"))
@@ -453,6 +467,12 @@ class LocalWorkerSupervisor:
                 len(report["resources"]["terminals"]),
             )
             time.sleep(interval_seconds)
+
+    @staticmethod
+    def _execute_enabled() -> bool:
+        """Robot order delivery on (default). QF_WORKER_EXECUTE=off stops it."""
+        raw = (os.environ.get("QF_WORKER_EXECUTE") or "on").strip().lower()
+        return raw not in {"0", "false", "no", "off"}
 
     @staticmethod
     def _paused() -> bool:
