@@ -30,6 +30,10 @@ class TestMT5EcosystemProfiles:
             "ic-markets",
             "pepperstone",
             "fp-markets",
+            "deriv",
+            "tickmill",
+            "vantage",
+            "roboforex",
         ]
 
     def test_justmarkets_server_match(self) -> None:
@@ -80,7 +84,7 @@ class TestCompatibilitySuite:
 
         suite = run_compatibility_suite(invoke=invoke, paper_available=False)
         assert suite["session"]["connected"] is False
-        assert len(suite["matrix"]) == 8
+        assert len(suite["matrix"]) == 12
         for row in suite["matrix"]:
             assert row["login"] == "pending_session"
             assert row["quotes"] == "pending_session"
@@ -128,7 +132,7 @@ class TestBrokerConnectivityServiceEcosystem:
         svc = BrokerConnectivityService.create(mt5=None, paper_available=False)
         eco = svc.ecosystem()
         assert eco["version"] == "1.1"
-        assert len(eco["items"]) == 8
+        assert len(eco["items"]) == 12
         guide = svc.onboarding("pepperstone")
         assert guide is not None
         assert guide["slug"] == "pepperstone"
@@ -150,3 +154,16 @@ class TestBrokerConnectivityServiceEcosystem:
         full = svc.dashboard()
         assert "ecosystem" in full
         assert "compatibility" in full
+
+
+@pytest.mark.unit
+def test_new_brokers_match_their_documented_servers() -> None:
+    for server, slug in (
+        ("DerivSVG-Server-02", "deriv"),
+        ("Deriv-Demo", "deriv"),
+        ("Tickmill-Live", "tickmill"),
+        ("VantageInternational-Live 4", "vantage"),
+        ("RoboForex-Pro", "roboforex"),
+    ):
+        hit = match_broker_for_server(server)
+        assert hit is not None and hit.slug == slug, server

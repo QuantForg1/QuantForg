@@ -22,6 +22,10 @@ def test_all_eight_brokers_customer_selectable_in_canonical_order() -> None:
         "ic-markets",
         "pepperstone",
         "fp-markets",
+        "deriv",
+        "tickmill",
+        "vantage",
+        "roboforex",
     ]
     assert all(r["customer_selectable"] is True for r in rows)
 
