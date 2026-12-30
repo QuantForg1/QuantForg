@@ -27,6 +27,12 @@ import {
   userStatusTone,
 } from "@/lib/admin/admin-format";
 import { useAuth } from "@/providers/auth-provider";
+import {
+  GrantPlanDialog,
+  ProfileDetails,
+  TradingAccounts,
+  TrialBadge,
+} from "@/components/admin/user-360";
 import { canAccessIteOps, iteOpsAccessDeniedMessage } from "@/lib/auth/ite-ops-access";
 
 type Pending =
@@ -66,6 +72,8 @@ export default function AdminUserDetailPage() {
   const [name, setName] = useState("");
   const [role, setRole] = useState("trader");
   const [editReason, setEditReason] = useState("");
+  const [grantOpen, setGrantOpen] = useState(false);
+  const [revokeOpen, setRevokeOpen] = useState(false);
 
   const userQ = useQuery({
     queryKey: ["admin-manage-user", id],
@@ -107,6 +115,18 @@ export default function AdminUserDetailPage() {
     onError: (e) => toast.error(errorText(e)),
   });
 
+  const planM = useMutation({
+    mutationFn: (v: { action: "grant" | "revoke"; tier?: string; days?: number | null; reason: string }) =>
+      adminManageApi.plan(id, v),
+    onSuccess: async (_res, v) => {
+      toast.success(v.action === "grant" ? "Plan given. It is active now." : "Plan ended.");
+      setGrantOpen(false);
+      setRevokeOpen(false);
+      await refresh();
+    },
+    onError: (e) => toast.error(errorText(e)),
+  });
+
   const back = (
     <Button asChild size="sm" variant="ghost">
       <Link href="/admin/users">
@@ -140,6 +160,12 @@ export default function AdminUserDetailPage() {
   const brokers = asList(u.brokers_list).map(asRecord);
   const licenses = asList(u.licenses).map(asRecord);
   const audit = asList(u.audit).map(asRecord);
+  const profile = asRecord(u.profile);
+  const trading = asList(u.trading_accounts).map(asRecord);
+  const trial = u.trial ? asRecord(u.trial) : null;
+  const activePlan = licenses.find(
+    (l) => str(l.status) === "active" && str(l.plan) !== "trial",
+  );
 
   const dialogCopy = (() => {
     if (!pending) return null;
@@ -239,6 +265,57 @@ export default function AdminUserDetailPage() {
             Owner and admin accounts are managed by the owner policy, not from this portal.
           </p>
         )}
+      </Section>
+
+      <Section title="Profile & contact">
+        <ProfileDetails profile={profile} />
+      </Section>
+
+      <Section
+        title="Plan"
+        action={
+          manageable ? (
+            <div className="flex gap-2">
+              {activePlan ? (
+                <Button size="sm" variant="secondary" onClick={() => setRevokeOpen(true)}>
+                  End plan
+                </Button>
+              ) : null}
+              <Button size="sm" onClick={() => setGrantOpen(true)}>
+                {activePlan ? "Change plan" : "Give plan"}
+              </Button>
+            </div>
+          ) : null
+        }
+      >
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
+          <div>
+            <dt className="text-xs text-[var(--fg-subtle)]">Current plan</dt>
+            <dd className="mt-1 capitalize">
+              {activePlan ? (
+                <Badge tone="success">
+                  {str(activePlan.plan) === "enterprise" ? "Premium" : str(activePlan.plan)}
+                </Badge>
+              ) : (
+                <span className="text-[var(--fg-muted)]">No plan</span>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[var(--fg-subtle)]">Ends</dt>
+            <dd className="mt-1">
+              {activePlan ? (str(activePlan.expires_at, "") ? formatDate(str(activePlan.expires_at, "")) : "No expiry") : "—"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[var(--fg-subtle)]">Free demo trial</dt>
+            <dd className="mt-1"><TrialBadge trial={trial} /></dd>
+          </div>
+        </dl>
+      </Section>
+
+      <Section title={`Trading accounts (${trading.length})`}>
+        <TradingAccounts accounts={trading} />
       </Section>
 
       <Section title="Access">
@@ -357,6 +434,25 @@ export default function AdminUserDetailPage() {
           </ul>
         )}
       </Section>
+
+      <GrantPlanDialog
+        open={grantOpen}
+        onOpenChange={setGrantOpen}
+        pending={planM.isPending}
+        onGrant={(v) => planM.mutate({ action: "grant", ...v })}
+      />
+      {revokeOpen ? (
+        <ReasonDialog
+          open
+          title="End this plan now?"
+          body="The robot stops opening new trades for this customer unless they pay. Open positions keep their stop loss and take profit."
+          confirmLabel="End plan"
+          danger
+          pending={planM.isPending}
+          onCancel={() => setRevokeOpen(false)}
+          onConfirm={(reason) => planM.mutate({ action: "revoke", reason })}
+        />
+      ) : null}
 
       {pending && dialogCopy ? (
         <ReasonDialog

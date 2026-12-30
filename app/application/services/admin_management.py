@@ -150,7 +150,13 @@ def list_users(
                (SELECT l.expires_at FROM public.licenses l WHERE l.user_id = u.id
                  ORDER BY l.created_at DESC LIMIT 1) AS license_expires_at,
                (SELECT count(*) FROM public.user_access_overrides o
-                 WHERE o.user_id = u.id AND o.allowed = false) AS restrictions
+                 WHERE o.user_id = u.id AND o.allowed = false) AS restrictions,
+               coalesce(
+                 (SELECT c.country_code FROM public.user_contact_details c
+                   WHERE c.user_id = u.id),
+                 (SELECT p.country_code FROM public.user_profiles p
+                   WHERE p.user_id = u.id)
+               ) AS country_code
           FROM public.users u
          WHERE ($1 = '' OR lower(u.email) LIKE '%' || $1 || '%'
                 OR lower(coalesce(u.display_name, '')) LIKE '%' || $1 || '%')
@@ -187,6 +193,7 @@ def _user_row(r: dict[str, Any]) -> dict[str, Any]:
         "subscription": license_status or "none",
         "subscription_expires_at": _iso(r.get("license_expires_at")),
         "restrictions": int(r.get("restrictions") or 0),
+        "country": str(r.get("country_code") or "").strip().upper(),
         "manageable": str(r.get("role") or "").lower() not in PRIVILEGED_ROLES,
     }
 
@@ -245,7 +252,272 @@ def user_detail(user_id: UUID, *, fetch: Any | None = None) -> dict[str, Any]:
     user["brokers"] = len([b for b in user["brokers_list"] if b["status"] != "revoked"])
     user["restrictions"] = len([a for a in user["access"] if not a["allowed"]])
     user["audit"] = recent_audit(user_id=user_id, fetch=fetch)
+    user["profile"] = _profile(fetch, user_id)
+    user["trading_accounts"] = _trading_accounts(fetch, user_id)
+    user["trial"] = _trial(fetch, user_id)
     return user
+
+
+def _profile(fetch: Any, user_id: UUID) -> dict[str, Any]:
+    """Profile and contact details the customer entered (never public)."""
+    out: dict[str, Any] = {}
+    try:
+        rows = fetch(
+            "SELECT full_name, username, country_code, timezone, preferred_language, "
+            "trading_experience, risk_level FROM public.user_profiles "
+            "WHERE user_id = $1::uuid",
+            str(user_id),
+        )
+        if rows:
+            out.update({k: rows[0].get(k) for k in rows[0]})
+    except Exception:  # optional table; show what exists
+        logger.debug("admin_profile_part_unavailable", exc_info=True)
+    try:
+        from app.application.services import user_contact
+
+        contact = user_contact.get(user_id, fetch=fetch)
+        country = contact.get("country_code") or out.get("country_code")
+        out.update({k: v for k, v in contact.items() if v is not None})
+        if country:
+            out["country_code"] = str(country).strip().upper()
+    except Exception:  # optional table; show what exists
+        logger.debug("admin_profile_part_unavailable", exc_info=True)
+    try:
+        rows = fetch(
+            "SELECT goal FROM public.user_onboarding WHERE user_id = $1",
+            str(user_id),
+        )
+        if rows:
+            out["goal"] = rows[0].get("goal")
+    except Exception:  # optional table; show what exists
+        logger.debug("admin_profile_part_unavailable", exc_info=True)
+    return out
+
+
+def _dec(v: Any) -> float | None:
+    try:
+        return round(float(v), 2) if v is not None and v != "" else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _trading_accounts(fetch: Any, user_id: UUID) -> list[dict[str, Any]]:
+    """Latest MT5 snapshot per login: balance, positions and recent deals."""
+    try:
+        rows = fetch(
+            """
+            SELECT DISTINCT ON (login) login, balance, equity, margin, free_margin,
+                   margin_level, profit, leverage, position_count, snapshot,
+                   synced_at
+              FROM public.portfolio_syncs
+             WHERE user_id = $1::uuid
+             ORDER BY login, synced_at DESC
+            """,
+            str(user_id),
+        )
+    except Exception:
+        return []
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        snap = r.get("snapshot") or {}
+        if isinstance(snap, str):
+            import json
+
+            try:
+                snap = json.loads(snap)
+            except ValueError:
+                snap = {}
+        acct = snap.get("account") or {}
+        positions = [
+            {
+                "ticket": p.get("ticket"),
+                "symbol": p.get("symbol"),
+                "side": p.get("side"),
+                "volume": _dec(p.get("volume")),
+                "open_price": _dec(p.get("open_price")),
+                "current_price": _dec(p.get("current_price")),
+                "stop_loss": _dec(p.get("stop_loss")),
+                "take_profit": _dec(p.get("take_profit")),
+                "profit": _dec(p.get("profit")),
+                "opened_at": p.get("opened_at"),
+                "comment": p.get("comment"),
+            }
+            for p in (snap.get("positions") or [])[:50]
+            if isinstance(p, dict)
+        ]
+        deals = [
+            {
+                "ticket": d.get("ticket"),
+                "time": d.get("time"),
+                "symbol": d.get("symbol"),
+                "side": d.get("side"),
+                "type": d.get("deal_type"),
+                "volume": _dec(d.get("volume")),
+                "price": _dec(d.get("price")),
+                "profit": _dec(d.get("profit")),
+                "commission": _dec(d.get("commission")),
+                "swap": _dec(d.get("swap")),
+                "comment": d.get("comment"),
+            }
+            for d in (snap.get("history_deals") or [])
+            if isinstance(d, dict)
+        ]
+        deals.sort(key=lambda d: str(d.get("time") or ""), reverse=True)
+        closed = [d for d in deals if d["type"] in {"entry_out", "entry_inout"}]
+        out.append(
+            {
+                "login_masked": f"•••{str(r.get('login'))[-3:]}",
+                "server": acct.get("server"),
+                "currency": acct.get("currency") or "USD",
+                "balance": _dec(r.get("balance")),
+                "equity": _dec(r.get("equity")),
+                "margin": _dec(r.get("margin")),
+                "free_margin": _dec(r.get("free_margin")),
+                "margin_level": _dec(r.get("margin_level")),
+                "floating_profit": _dec(r.get("profit")),
+                "leverage": r.get("leverage"),
+                "position_count": int(r.get("position_count") or len(positions)),
+                "positions": positions,
+                "deals": deals[:100],
+                "realized_profit": round(
+                    sum(
+                        (d["profit"] or 0) + (d["commission"] or 0) + (d["swap"] or 0)
+                        for d in closed
+                    ),
+                    2,
+                ),
+                "synced_at": _iso(r.get("synced_at")),
+            }
+        )
+    return out
+
+
+def _trial(fetch: Any, user_id: UUID) -> dict[str, Any] | None:
+    try:
+        rows = fetch(
+            "SELECT started_at, expires_at, (expires_at > now()) AS active "
+            "FROM public.demo_trials "
+            "WHERE user_id = $1 ORDER BY started_at DESC LIMIT 1",
+            str(user_id),
+        )
+    except Exception:
+        return None
+    if not rows:
+        return None
+    r = rows[0]
+    return {
+        "started_at": _iso(r.get("started_at")),
+        "expires_at": _iso(r.get("expires_at")),
+        "status": "active" if r.get("active") else "ended",
+    }
+
+
+PLAN_TIERS = {
+    "starter": "Starter",
+    "professional": "Professional",
+    "enterprise": "Premium",
+}
+
+
+def grant_plan(
+    user_id: UUID,
+    *,
+    tier: str,
+    days: int | None,
+    reason: str,
+    actor: Actor,
+    db: Any | None = None,
+) -> dict[str, Any]:
+    """Give a customer a plan without payment (complimentary). Audited."""
+    tier = (tier or "").strip().lower()
+    if tier not in PLAN_TIERS:
+        raise AdminActionError(
+            "unknown_plan", "Choose Starter, Professional or Premium."
+        )
+    if days is not None and not 1 <= int(days) <= 3650:
+        raise AdminActionError("bad_duration", "Duration must be 1 to 3650 days.")
+    fetch, _execute, tx = db or _db()
+    note = _reason(reason)
+    target = _target(fetch, user_id, actor)
+    insert = (
+        "INSERT INTO public.licenses "
+        "(user_id, tier, status, seats, issued_at, expires_at, notes, "
+        "created_at, updated_at) VALUES ($1::uuid, $2, 'active', 1, now(), "
+        "CASE WHEN $3::int IS NULL THEN NULL "
+        "ELSE now() + make_interval(days => $3::int) END, $4, now(), now())"
+    )
+    stmts: list[tuple[str, tuple[Any, ...]]] = [
+        (
+            "UPDATE public.licenses SET status = 'superseded', updated_at = now() "
+            "WHERE user_id = $1::uuid AND lower(status) = 'active' "
+            "AND lower(tier) <> 'trial'",
+            (str(user_id),),
+        ),
+        (
+            insert,
+            (
+                str(user_id),
+                tier,
+                int(days) if days else None,
+                f"Admin grant by {actor.email}: {note}",
+            ),
+        ),
+        _audit_sql(
+            actor,
+            action="grant",
+            resource_type="user_plan",
+            resource_id=str(user_id),
+            message=(
+                f"grant {PLAN_TIERS[tier]} plan "
+                f"({f'{days} days' if days else 'no expiry'}) to "
+                f"{target.get('email')}: {note}"
+            ),
+            metadata={"target_user_id": str(user_id), "tier": tier, "days": days},
+        ),
+    ]
+    tx(stmts)
+    _clear_entitlement_cache()
+    return {"user_id": str(user_id), "tier": tier, "days": days, "granted": True}
+
+
+def revoke_plan(
+    user_id: UUID, *, reason: str, actor: Actor, db: Any | None = None
+) -> dict[str, Any]:
+    """End every active paid or granted plan now. Audited."""
+    fetch, _execute, tx = db or _db()
+    note = _reason(reason)
+    target = _target(fetch, user_id, actor)
+    tx(
+        [
+            (
+                "UPDATE public.licenses SET status = 'revoked', revoked_at = now(), "
+                "updated_at = now() WHERE user_id = $1::uuid "
+                "AND lower(status) = 'active' AND lower(tier) <> 'trial'",
+                (str(user_id),),
+            ),
+            _audit_sql(
+                actor,
+                action="revoke",
+                resource_type="user_plan",
+                resource_id=str(user_id),
+                message=f"end plan for {target.get('email')}: {note}",
+                metadata={"target_user_id": str(user_id)},
+            ),
+        ]
+    )
+    _clear_entitlement_cache()
+    return {"user_id": str(user_id), "revoked": True}
+
+
+def _clear_entitlement_cache() -> None:
+    try:
+        from app.application.services import entitlements
+
+        clear = getattr(entitlements, "clear_cache", None)
+        if callable(clear):
+            clear()
+    except Exception:  # optional table; show what exists
+        logger.debug("admin_profile_part_unavailable", exc_info=True)
 
 
 def list_brokers(

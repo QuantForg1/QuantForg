@@ -151,6 +151,11 @@ export default function AdminUsersPage() {
                       <span className="block truncate text-sm font-medium">{str(r.email)}</span>
                       <span className="flex items-center gap-1.5 truncate text-xs text-[var(--fg-muted)]">
                         {str(r.display_name) || "—"}
+                        {str(r.country) ? (
+                          <span className="rounded bg-[var(--surface-2)] px-1 font-mono text-[10px]">
+                            {str(r.country)}
+                          </span>
+                        ) : null}
                         {str(r.role) !== "trader" ? <Badge tone="accent">{str(r.role)}</Badge> : null}
                         {num(r.restrictions) > 0 ? (
                           <span className="inline-flex items-center gap-0.5 text-[var(--warning)]">
