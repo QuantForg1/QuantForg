@@ -42,6 +42,7 @@ from app.application.services.trend_trade_store import (
 )
 from app.domain.institutional_trading.trend_following.engine import (
     ATR_PERIOD,
+    H1_BARS_FOR_H4,
     MIN_BARS,
     SLIPPAGE,
     STOP_ATR,
@@ -50,6 +51,7 @@ from app.domain.institutional_trading.trend_following.engine import (
     atr,
     confirmations_ok,
     latest_signal,
+    m15_quality_ok,
     strong_trend,
     timeframe_for_equity,
 )
@@ -880,6 +882,21 @@ class TrendLiveExecutor:
                     "H1_TREND_DISAGREES" if tf == "M15" else f"{tf}_NOT_CONFIRMED"
                 )
                 continue
+            if tf == "M15" and _flag("QF_TREND_M15_QUALITY", True):
+                if "H1_LONG" not in bars_by_tf:
+                    bars_by_tf["H1_LONG"] = _to_bars(
+                        _closed(
+                            adapter.copy_rates_from_pos(
+                                symbol, Timeframe.H1, 0, H1_BARS_FOR_H4
+                            )
+                        )
+                    )
+                ok, why = m15_quality_ok(
+                    cand, m15_bars=tf_bars, h1_bars=bars_by_tf["H1_LONG"]
+                )
+                if not ok:
+                    reasons.append(why)
+                    continue
             cand_side = "buy" if cand.side == 1 else "sell"
             if self.store.exists(signal_key(tf, cand.signal_bar_time, cand_side)):
                 reasons.append("SIGNAL_ALREADY_HANDLED")
