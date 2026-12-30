@@ -279,21 +279,22 @@ def _client(role: str) -> TestClient:
     return TestClient(app, raise_server_exceptions=False)
 
 
-def test_unpaid_customer_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_removed_access_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Signals are free; only an admin-removed account is refused (403)."""
     monkeypatch.setattr(
-        "app.application.services.entitlements.check_trading_entitlement",
-        lambda **_: Entitlement(False, "inactive", "none"),
+        "app.application.services.admin_management.feature_allowed",
+        lambda *_a, **_k: False,
     )
 
     def boom(**_kwargs: object) -> dict[str, object]:
-        raise AssertionError("signal center must not be read for an unpaid customer")
+        raise AssertionError("signal center must not be read without access")
 
     monkeypatch.setattr(
         "app.application.services.signal_center_service.list_live_signals",
         boom,
     )
     response = _client("trader").get("/api/v1/decision-evidence/report")
-    assert response.status_code == 402
+    assert response.status_code == 403
 
 
 def test_owner_can_read_without_billing(monkeypatch: pytest.MonkeyPatch) -> None:
