@@ -368,6 +368,10 @@ class TrendLiveExecutor:
     def adapter(self) -> Any:
         return getattr(self.runtime, "mt5_adapter", None)
 
+    def gold_symbol(self) -> str:
+        """The connected broker's own name for USD gold (XAUUSD, GOLD, ...)."""
+        return self._resolve_symbol()
+
     def _resolve_symbol(self) -> str:
         if self._symbol:
             return self._symbol
@@ -1234,17 +1238,55 @@ def get_trend_executor(runtime: Any | None = None) -> TrendLiveExecutor | None:
     return _EXECUTOR
 
 
-async def trend_live_loop(runtime: Any) -> None:
-    """Background loop. One cycle at a time; errors never stop the loop."""
-    executor = get_trend_executor(runtime)
-    assert executor is not None
+# A cycle runs every 30 s by default; ten missed cycles means it stopped.
+_LOOP_STALE_AFTER_CYCLES = 10
+
+
+def _loop_interval_seconds() -> float:
     try:
         interval = float(
             os.environ.get("QF_TREND_INTERVAL_SECONDS") or DEFAULT_INTERVAL_SECONDS
         )
     except ValueError:
         interval = DEFAULT_INTERVAL_SECONDS
-    interval = max(10.0, interval)
+    return max(10.0, interval)
+
+
+def trend_loop_status(now: datetime | None = None) -> dict[str, Any] | None:
+    """State of the robot loop for status pages. None when trend is not live.
+
+    In trend mode the legacy orchestrator is off on purpose, so its scheduler
+    always reads as stalled. This loop is the one that trades.
+    """
+    if not trend_live_enabled():
+        return None
+    now = now or datetime.now(UTC)
+    executor = get_trend_executor()
+    diag = dict(executor.last_diag) if executor is not None else {}
+    try:
+        last = datetime.fromisoformat(str(diag.get("at")))
+    except ValueError:
+        return {"worker_state": "STARTING", "scheduler_state": "STARTING"}
+    age = (now - last).total_seconds()
+    out: dict[str, Any] = {
+        "last_cycle_at": last.isoformat(),
+        "last_error": None,
+    }
+    if age > _loop_interval_seconds() * _LOOP_STALE_AFTER_CYCLES:
+        out |= {"worker_state": "ERROR", "scheduler_state": "SCHEDULER_STALLED"}
+    elif diag.get("reason") == "GATEWAY_UNREACHABLE":
+        out |= {"worker_state": "DEGRADED", "scheduler_state": "RUNNING"}
+        out["last_error"] = "GATEWAY_UNREACHABLE"
+    else:
+        out |= {"worker_state": "RUNNING", "scheduler_state": "RUNNING"}
+    return out
+
+
+async def trend_live_loop(runtime: Any) -> None:
+    """Background loop. One cycle at a time; errors never stop the loop."""
+    executor = get_trend_executor(runtime)
+    assert executor is not None
+    interval = _loop_interval_seconds()
     logger.warning("trend_live_loop_started", interval_seconds=interval)
     while True:
         started = time.monotonic()

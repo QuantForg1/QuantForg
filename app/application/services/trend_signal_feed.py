@@ -85,6 +85,53 @@ def _twelve_fetch(timeframe: str, count: int) -> list[Bar]:
     return bars
 
 
+def _mt5_fetch(timeframe: str, count: int) -> list[Bar]:
+    """The same bars from the platform's own MT5, in UTC. Read-only.
+
+    MT5 stamps bars with the server's wall clock, so they are shifted by the
+    observed broker offset. Without that offset the bars are refused: a signal
+    dated hours wrong is worse than no signal.
+    """
+    from app.application.services.trend_live_executor import get_trend_executor
+    from app.domain.institutional_trading import broker_clock
+    from app.domain.market_data.timeframe import Timeframe
+
+    executor = get_trend_executor()
+    if executor is None or executor.adapter is None:
+        raise RuntimeError("mt5_unavailable")
+    offset = broker_clock.offset()
+    if offset is None:
+        raise RuntimeError("mt5_server_clock_unknown")
+    rates = executor.adapter.copy_rates_from_pos(
+        executor.gold_symbol(), Timeframe[timeframe], 0, count
+    )
+    if not rates:
+        raise RuntimeError("mt5_no_bars")
+    return [
+        Bar(
+            r.open_time - offset,
+            float(r.open),
+            float(r.high),
+            float(r.low),
+            float(r.close),
+        )
+        for r in sorted(rates, key=lambda r: r.open_time)
+    ]
+
+
+def fetch_bars(timeframe: str, count: int) -> list[Bar]:
+    """Twelve Data first; the platform's MT5 when it fails or returns nothing."""
+    try:
+        bars = _twelve_fetch(timeframe, count)
+        if bars:
+            return bars
+        reason = "empty"
+    except Exception as exc:
+        reason = type(exc).__name__
+    logger.info("trend_bars_mt5_fallback", timeframe=timeframe, twelvedata=reason)
+    return _mt5_fetch(timeframe, count)
+
+
 def closed_bars(bars: Sequence[Bar], timeframe: str, now: datetime) -> list[Bar]:
     span = timedelta(minutes=_TF_MINUTES[timeframe])
     return [b for b in bars if b.open_time + span <= now]
@@ -163,7 +210,7 @@ class TrendSignalFeed:
     """Cached feed; one refresh per closed bar per timeframe."""
 
     def __init__(self, fetch: BarFetcher | None = None) -> None:
-        self._fetch = fetch or _twelve_fetch
+        self._fetch = fetch or fetch_bars
         self._lock = threading.Lock()
         self._bars: dict[str, list[Bar]] = {}
         self._fetched_slot: dict[str, int] = {}
