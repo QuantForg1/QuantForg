@@ -287,10 +287,27 @@ def cmd_railway_dispatch_poll(
                 try:
                     import MetaTrader5 as mt5  # type: ignore[import-not-found]
 
+                    from services.mt5_worker_agent.gold_symbol import (
+                        resolve_gold_symbol,
+                    )
+
                     job_payload = job.get("payload") or {}
+                    requested = str(
+                        job_payload.get("symbol") or job.get("symbol") or ""
+                    )
+                    acct = mt5.account_info()
+                    ccy = str(getattr(acct, "currency", "") or "").upper()
+                    # Quote, contract and tick value of THIS broker's gold
+                    # symbol (XAUUSDc, GOLD, XAUUSD.a ...), not the signal's.
+                    broker_symbol = (
+                        resolve_gold_symbol(
+                            mt5, requested, cent=("USC" in ccy or "CENT" in ccy)
+                        )
+                        or requested
+                    )
                     snapshot = build_account_snapshot(
                         mt5,
-                        str(job_payload.get("symbol") or job.get("symbol") or ""),
+                        broker_symbol,
                         verified_commission_usd=os.environ.get(
                             f"WORKER_VERIFIED_COMMISSION_USD_{slot_id}".upper()
                         ),
