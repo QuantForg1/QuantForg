@@ -109,6 +109,63 @@ class BrokerExecutionReport:
     raw_safe: dict[str, Any] = field(default_factory=dict)
 
 
+def _risk_size(
+    job_payload: dict[str, Any],
+    snapshot: dict[str, Any] | None,
+    entry: object,
+    stop_loss: object,
+    side: object,
+) -> Any:
+    """Lot size from the customer's equity and risk %, at execution time.
+
+    ``None`` = keep the planned volume (switch off, or nothing to size from);
+    the owner guard below re-checks the planned loss either way.
+    """
+    import os
+    from decimal import Decimal, InvalidOperation
+
+    from app.application.services.trend_settings_store import trend_setting
+    from app.domain.multi_account.position_sizing import size_for_account
+
+    raw = (
+        (
+            trend_setting("QF_CUSTOMER_RISK_SIZING")
+            or os.environ.get("QF_CUSTOMER_RISK_SIZING")
+            or ""
+        )
+        .strip()
+        .lower()
+    )
+    if raw in {"0", "off", "false", "no"} or not isinstance(snapshot, dict):
+        return None
+    eff = job_payload.get("effective") or {}
+    try:
+        risk_pct = Decimal(str(eff.get("planned_risk_pct")))
+        max_lot = Decimal(str(eff.get("max_lot"))) if eff.get("max_lot") else None
+        sl = Decimal(str(stop_loss))
+        if entry not in (None, ""):
+            px = Decimal(str(entry))
+        else:
+            key = "ask" if str(side or "").upper() == "BUY" else "bid"
+            px = Decimal(str(snapshot.get(key)))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    commission = Decimal("0")
+    try:
+        if snapshot.get("commission_usd") not in (None, ""):
+            commission = Decimal(str(snapshot.get("commission_usd")))
+    except (InvalidOperation, ValueError):
+        commission = Decimal("0")
+    return size_for_account(
+        snapshot=snapshot,
+        risk_pct=risk_pct,
+        entry=px,
+        stop_loss=sl,
+        commission_per_lot=commission,
+        max_standard_lots=max_lot,
+    )
+
+
 def authorize_worker_execution(
     *,
     worker: WorkerRuntime,
@@ -179,6 +236,12 @@ def authorize_worker_execution(
     stop_loss = job_payload.get("stop_loss") or job_payload.get("sl")
     take_profit = job_payload.get("take_profit") or job_payload.get("tp")
     entry = job_payload.get("entry")
+    sizing = _risk_size(job_payload, account_snapshot, entry, stop_loss, side)
+    if sizing is not None:
+        if sizing.ok:
+            volume = str(sizing.lots)
+        else:
+            reasons.append(sizing.reason)
 
     preview = preview_oms_authorization(
         user_id=worker.user_id,

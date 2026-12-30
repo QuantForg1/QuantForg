@@ -1334,6 +1334,20 @@ export function BrokerConfigWorkspace() {
           </div>
         ) : null}
 
+        {!layers.authenticated ? (
+          <p
+            data-testid="broker-small-account-tip"
+            className="mb-5 text-center text-xs leading-5 text-[var(--fg-muted)]"
+          >
+            Small account? With less than about $500, use a{" "}
+            <span className="font-semibold text-[var(--fg)]">cent account</span> so each trade
+            stays within your risk limit.{" "}
+            <Link href="/learn/gold-small-account-cent-account" className="text-[var(--accent)] hover:underline">
+              How cent accounts work
+            </Link>
+          </p>
+        ) : null}
+
         {hideInternals ? null : <BrokerSubscribeNotice trialOpen={trialOpen} />}
 
         {!layers.authenticated ? (

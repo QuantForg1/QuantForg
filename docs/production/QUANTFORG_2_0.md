@@ -388,3 +388,27 @@ and with lower drawdown, but the 95% intervals overlap. Bar data, not ticks.
 Engine reproduction (`m15_quality_ok`, 2,400 H1 bars): 1,858 of 1,860 signals
 match the research. Switch: `QF_TREND_M15_QUALITY` (Admin, default on). H1
 entries are unchanged (not studied). Watch Strategy Health after enabling.
+
+## Customer lot sizing and cent accounts (2026-12-30)
+
+Customer orders used a fixed lot (the profile's max lot). The owner guard then
+rejected that lot on small accounts and under-sized it on large ones. Now
+`app/domain/multi_account/position_sizing.py` sizes each customer order at
+execution time from the worker's account snapshot: equity x the effective risk
+% (strictest of owner, admin and customer), the stop, spread and slippage, in
+the account's own currency via the broker's `tick_value / tick_size`. The max
+lot stays the ceiling, counted in standard 100 oz lots so it means the same
+exposure on a cent account. A minimum lot above the budget is skipped
+(`MIN_LOT_ABOVE_RISK_BUDGET`), never forced. Switch `QF_CUSTOMER_RISK_SIZING`
+(default on).
+
+Safety fix: the owner guard measured money with the symbol contract size. On
+a cent account (balance in US cents) that understates the loss 100x. It now
+uses `tick_value / tick_size` and refuses a cent account that reports no tick
+data (`cent_account_tick_value_missing`). The worker snapshot now sends
+currency, tick value/size and volume min/step/max (needs the worker update on
+the Windows host).
+
+$50 -> $1,000 in 2-3 weeks was studied and rejected: with the live M15 rules'
+test-year trades (Monte Carlo, ~28 trades), reaching $1,000 needs ~40% risk
+per trade, which gives a 9% chance of $1,000 and a 49% chance of losing 90%+.

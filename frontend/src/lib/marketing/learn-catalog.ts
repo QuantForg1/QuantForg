@@ -448,6 +448,53 @@ export const LEARN_PAGES: readonly LearnPage[] = [
       },
     ],
   },
+  {
+    slug: "gold-small-account-cent-account",
+    title: "Trading gold with a small account: cent accounts explained",
+    description:
+      "Why a $50 account cannot trade even 0.01 lot of gold at sensible risk, how a cent account fixes that, and what to check before you open one.",
+    sections: [
+      {
+        heading: "The minimum-lot problem",
+        paragraphs: [
+          "On a standard account the smallest gold trade is usually 0.01 lot, which is 1 ounce. A normal stop on gold is several dollars away, so one minimum trade can lose 5 to 20 dollars. On a 50-dollar account that is 10 to 40 percent of the money on one trade.",
+          "Risking one percent per trade on a standard account needs roughly 500 to 2,000 dollars for gold, depending on how far the stop is. Below that, a careful robot skips trades instead of forcing a size that is too big.",
+        ],
+      },
+      {
+        heading: "How a cent account fixes it",
+        paragraphs: [
+          "A cent account shows the balance in US cents: 50 dollars appears as 5,000 cents, and the smallest trade is a hundred times smaller in money. The same one percent risk rule then works on a small balance.",
+          "Prices, charts and the strategy are the same. Only the size of each trade in money changes. Profit and loss are a hundred times smaller in dollars, so growth is just as gradual as on a large account.",
+        ],
+      },
+      {
+        heading: "Before you open one",
+        paragraphs: [
+          "Check that your broker offers a cent account on MetaTrader 5 with gold (often listed as XAUUSDc or similar), what the spread is, and whether there is a commission. Start on a demo account first.",
+          "QuantForg sizes each trade from your equity, your risk setting and the stop, in your account's own currency, so cent accounts are measured correctly. If even the smallest trade would risk more than your limit, the trade is skipped.",
+        ],
+      },
+      {
+        heading: "What to expect",
+        paragraphs: [
+          "No strategy turns a small account into a large one in a few weeks without taking risks that usually wipe the account out. Steady growth at one percent risk per trade is slow, and losing months happen. Never trade money you cannot afford to lose.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: "Can I trade gold with 50 dollars?",
+        answer:
+          "Not safely on a standard account, because the smallest trade risks too much. A cent account lets the same risk rules work on a small balance.",
+      },
+      {
+        question: "Is a cent account a demo?",
+        answer:
+          "No. It is a real account with real money; only the units are smaller. Try the strategy on a demo account first.",
+      },
+    ],
+  },
 ] as const;
 
 export function learnPath(slug: string): string {
