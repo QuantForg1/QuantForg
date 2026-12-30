@@ -21,6 +21,11 @@ _PAGE = 1000
 _MAX_ROWS = 20000
 
 
+def is_gold_symbol(symbol: Any) -> bool:
+    """Gold under any broker name: XAUUSD, XAUUSD_i, GOLD (XM), GOLD.m ..."""
+    return str(symbol or "").upper().startswith(("XAU", "GOLD"))
+
+
 def _rest() -> tuple[str, str] | None:
     try:
         from app.application.services.ops_state_persistence import (
@@ -62,7 +67,10 @@ def rows_to_trades(
     for row in rows:
         if str(row.get("status") or "").upper() != "CLOSED":
             continue
-        if not str(row.get("symbol") or "").upper().startswith(prefix):
+        symbol = str(row.get("symbol") or "").upper()
+        # Some brokers call the same market GOLD instead of XAUUSD.
+        gold = prefix.startswith("XAU") and is_gold_symbol(symbol)
+        if not gold and not symbol.startswith(prefix):
             continue
         pnl = _dec(row.get("pnl"))
         opened = _when(row.get("opened_at"))
@@ -87,7 +95,7 @@ def fetch_closed_rows(*, since: datetime | None) -> list[dict[str, Any]] | None:
     base, key = cfg
     headers = {"apikey": key, "Authorization": f"Bearer {key}"}
     params: dict[str, str] = {
-        "select": "symbol,side,opened_at,status,pnl,r_multiple",
+        "select": "symbol,side,opened_at,status,pnl,r_multiple,account_mode",
         "status": "eq.CLOSED",
         "order": "opened_at.asc",
     }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { PricingFooter, PricingHeader } from "@/components/pricing/marketing-chrome";
 import { apiFetch } from "@/lib/api/client";
 
@@ -14,8 +15,18 @@ type Summary = {
   profit_factor: number | null;
   avg_r: number | null;
 };
+type Account = "demo" | "real";
+type AccountRecord = {
+  all_time?: Summary;
+  last_30_days?: Summary;
+  last_7_days?: Summary;
+  equity_curve_r?: { t: string; cum_r: number }[];
+  recent?: { opened_at: string; side: string; result_r: number | null; outcome: string }[];
+};
 type Perf = {
   available: boolean;
+  account?: Account;
+  records?: Record<Account, AccountRecord>;
   generated_at?: string;
   all_time?: Summary;
   last_30_days?: Summary;
@@ -110,7 +121,7 @@ function Card({ title, s }: { title: string; s?: Summary }) {
         <dd className="text-right tabular-nums">{dash(s?.profit_factor)}</dd>
         <dt className="text-[var(--muted)]">Average R</dt>
         <dd className="text-right tabular-nums">{dash(s?.avg_r)}</dd>
-        <dt className="text-[var(--muted)]">Net (0.01 lot)</dt>
+        <dt className="text-[var(--muted)]">Net result</dt>
         <dd className="text-right tabular-nums">
           {s ? `${s.net_pnl_usd >= 0 ? "+" : "-"}$${Math.abs(s.net_pnl_usd).toFixed(2)}` : "—"}
         </dd>
@@ -174,15 +185,19 @@ export default function TrackRecordPage() {
     refetchInterval: 300_000,
   });
   const d = q.data;
+  const [picked, setPicked] = useState<Account | null>(null);
+  const account: Account = picked ?? d?.account ?? "demo";
+  const rec: AccountRecord = d?.records?.[account] ?? d ?? {};
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--fg)]">
       <PricingHeader active="home" />
       <main id="main-content" className="mx-auto w-full max-w-5xl px-4 pb-16 pt-10 sm:px-6">
-        <h1 className="text-3xl font-semibold tracking-tight">Live track record</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-3xl font-semibold tracking-tight">Robot track record</h1>
+        </div>
         <p className="mt-2 max-w-2xl text-[var(--muted)]">
-          Every closed XAUUSD trade, wins and losses, from the real journal. Nothing is
-          filtered out. Results are in R (multiples of the planned risk) and in dollars at
-          the minimum 0.01 lot.
+          Every closed XAUUSD trade, wins and losses. Nothing is filtered out. Results are in R
+          (multiples of the planned risk) and in dollars. Demo and real accounts are never mixed.
         </p>
         <HealthBanner />
         {q.isLoading ? <p className="mt-8 text-sm">Loading…</p> : null}
@@ -203,20 +218,50 @@ export default function TrackRecordPage() {
         ) : null}
         {d?.available ? (
           <>
-            {d.all_time?.trades ? (
-              <div className="mt-8 grid gap-4 sm:grid-cols-3">
-                <Card title="Last 7 days" s={d.last_7_days} />
-                <Card title="Last 30 days" s={d.last_30_days} />
-                <Card title="All time" s={d.all_time} />
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <div
+                role="group"
+                aria-label="Account type"
+                className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--card)] p-1"
+              >
+                {(["real", "demo"] as const).map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    aria-pressed={account === a}
+                    onClick={() => setPicked(a)}
+                    className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                      account === a
+                        ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                        : "text-[var(--muted)] hover:text-[var(--fg)]"
+                    }`}
+                  >
+                    {a === "real" ? "Real account" : "Demo account"} ({d.records?.[a]?.all_time?.trades ?? 0})
+                  </button>
+                ))}
+              </div>
+              <p className="text-sm text-[var(--muted)]">
+                {account === "real"
+                  ? "Trades made with real money."
+                  : "Virtual money. Results on a real account can differ."}
+              </p>
+            </div>
+            {rec.all_time?.trades ? (
+              <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                <Card title="Last 7 days" s={rec.last_7_days} />
+                <Card title="Last 30 days" s={rec.last_30_days} />
+                <Card title="All time" s={rec.all_time} />
               </div>
             ) : (
-              <p className="mt-8 rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 text-sm text-[var(--muted)]">
-                No closed trades are on this record yet. Results appear here after a trade closes.
+              <p className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 text-sm text-[var(--muted)]">
+                {account === "real"
+                  ? "No closed trades on a real account yet. They appear here by themselves after the first one closes."
+                  : "No closed trades on a demo account yet. They appear here after a trade closes."}
               </p>
             )}
-            <CurveChart pts={d.equity_curve_r ?? []} />
+            <CurveChart pts={rec.equity_curve_r ?? []} />
             {d.rules ? <Rules r={d.rules} /> : null}
-            {d.recent?.length ? (
+            {rec.recent?.length ? (
             <>
             <h2 className="mt-10 text-lg font-semibold">Latest trades</h2>
             <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--border)]">
@@ -230,7 +275,7 @@ export default function TrackRecordPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(d.recent ?? []).map((t) => (
+                  {(rec.recent ?? []).map((t) => (
                     <tr key={t.opened_at + t.side} className="border-t border-[var(--border)]">
                       <td className="px-4 py-2 tabular-nums">
                         {t.opened_at.replace("T", " ").slice(0, 16)}

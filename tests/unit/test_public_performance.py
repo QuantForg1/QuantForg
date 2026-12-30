@@ -44,3 +44,26 @@ def test_equity_curve_is_cumulative_r_in_time_order() -> None:
         out = pp.build_public_performance()
     assert [p["cum_r"] for p in out["equity_curve_r"]] == [-1.0, 1.0]
     assert out["rules"] is None or out["rules"]["martingale_or_grid"] is False
+
+
+def test_gold_symbol_is_counted_and_labelled_demo() -> None:
+    rows = [{**_row("19.08", "2.0"), "symbol": "GOLD", "account_mode": "demo"}]
+    with patch.object(pp, "fetch_closed_rows", return_value=rows):
+        out = pp.build_public_performance()
+    assert out["account"] == "demo"
+    assert out["all_time"]["trades"] == 1
+    assert out["records"]["demo"]["all_time"]["net_pnl_usd"] == 19.08
+    assert out["records"]["real"]["all_time"]["trades"] == 0
+
+
+def test_demo_results_are_never_mixed_into_real_results() -> None:
+    rows = [
+        {**_row("50", "3.0"), "account_mode": "demo"},
+        {**_row("-1", "-1"), "account_mode": "real"},
+        _row("9", "2"),  # account type never recorded
+    ]
+    with patch.object(pp, "fetch_closed_rows", return_value=rows):
+        out = pp.build_public_performance()
+    assert out["account"] == "real"
+    assert (out["all_time"]["trades"], out["all_time"]["losses"]) == (1, 1)
+    assert out["records"]["demo"]["all_time"]["trades"] == 2

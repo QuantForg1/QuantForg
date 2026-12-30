@@ -41,7 +41,7 @@ export default function GoldSignalsPage() {
         <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Gold (XAUUSD) signals from the robot</h1>
         <p className="mt-3 max-w-2xl leading-relaxed text-[var(--fg-muted)]">
           These signals are generated automatically by the QuantForg trading robot. They are the same trades the
-          robot takes on its live account, not a person&apos;s opinion, and they are posted whether the trade wins or
+          robot takes, not a person&apos;s opinion, and they are posted whether the trade wins or
           loses.
         </p>
 

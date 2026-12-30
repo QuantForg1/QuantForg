@@ -28,6 +28,7 @@ type FormValues = z.infer<typeof schema>;
 export default function LoginPage() {
   const { login } = useAuth();
   const router = useRouter();
+  const [failure, setFailure] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -42,6 +43,7 @@ export default function LoginPage() {
       <form
         className="space-y-4"
         onSubmit={form.handleSubmit(async (values) => {
+          setFailure(null);
           try {
             const result = await login(values.email, values.password, {
               remember: values.remember !== false,
@@ -63,12 +65,13 @@ export default function LoginPage() {
               );
               return;
             }
-            toast.error(
-              e instanceof ApiError
-                ? e.message
+            // Stays on the page: a toast alone disappears before it is read.
+            setFailure(
+              e instanceof ApiError && e.status === 401
+                ? "That email and password do not match. If you joined with Google, use Continue with Google, or set a password with Forgot password."
                 : e instanceof Error
                   ? e.message
-                  : "Login failed",
+                  : "Sign-in failed. Please try again.",
             );
           }
         })}
@@ -128,6 +131,14 @@ export default function LoginPage() {
             Forgot password
           </Link>
         </div>
+        {failure ? (
+          <p
+            role="alert"
+            className="rounded-[var(--radius-sm)] border border-[var(--danger)] bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--fg)]"
+          >
+            {failure}
+          </p>
+        ) : null}
         <Button className="qf-btn-hot h-11 w-full" type="submit" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting ? "Signing in…" : "Sign In →"}
         </Button>
