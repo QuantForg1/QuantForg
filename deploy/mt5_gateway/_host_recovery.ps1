@@ -2,16 +2,18 @@
 # Dot-source from supervise/watchdog/verify/recover.
 # NEVER sends broker orders. NEVER reads or logs tunnel/gateway tokens.
 
+. (Join-Path $PSScriptRoot "_mt5_processes.ps1")
+
 $script:CloudflaredServiceName = "Cloudflared"
 $script:PublicLiveUri = "https://gateway.quantforg.com/health/live"
 
 function Test-Mt5TerminalProcess {
-  $procs = @(Get-Process -Name "terminal64","terminal" -ErrorAction SilentlyContinue)
+  $procs = @(Get-GatewayMt5Processes)
   return ($procs.Count -gt 0)
 }
 
 function Get-Mt5TerminalPids {
-  $procs = @(Get-Process -Name "terminal64","terminal" -ErrorAction SilentlyContinue)
+  $procs = @(Get-GatewayMt5Processes)
   return @($procs | ForEach-Object { [int]$_.Id })
 }
 
@@ -90,7 +92,7 @@ function Get-LocalGatewayHealth {
 }
 
 function Test-Mt5ProcessResponding {
-  $procs = @(Get-Process -Name "terminal64","terminal" -ErrorAction SilentlyContinue)
+  $procs = @(Get-GatewayMt5Processes)
   if ($procs.Count -eq 0) { return $false }
   foreach ($p in $procs) {
     try {

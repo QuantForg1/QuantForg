@@ -13,6 +13,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "_mt5_processes.ps1")
 
 function Write-Mt5Log([string]$msg) {
   Write-Host ("[{0}] {1}" -f (Get-Date).ToUniversalTime().ToString("o"), $msg)
@@ -38,7 +39,7 @@ if ([string]::IsNullOrWhiteSpace($TerminalPath)) {
   }
 }
 
-$existing = @(Get-Process -Name "terminal64","terminal" -ErrorAction SilentlyContinue)
+$existing = @(Get-GatewayMt5Processes)
 if ($existing.Count -gt 0) {
   $ids = ($existing | ForEach-Object { $_.Id }) -join ","
   Write-Mt5Log ("mt5_detected already running pids={0} duplicate start prevented" -f $ids)
@@ -53,7 +54,7 @@ Write-Mt5Log ("starting mt5 path={0}" -f $TerminalPath)
 # No /login, no /config, no /portable unless the operator already uses that install.
 Start-Process -FilePath $TerminalPath
 Start-Sleep -Seconds 3
-$after = @(Get-Process -Name "terminal64","terminal" -ErrorAction SilentlyContinue)
+$after = @(Get-GatewayMt5Processes)
 if ($after.Count -eq 0) {
   throw "terminal64.exe did not remain running after Start-Process"
 }

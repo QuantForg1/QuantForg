@@ -86,7 +86,8 @@ switch ($Action) {
   }
   "RestartMt5" {
     Write-Rec "OPTIONAL mt5 process restart - no order_send"
-    $procs = @(Get-Process -Name "terminal64","terminal" -ErrorAction SilentlyContinue)
+    . (Join-Path $PSScriptRoot "_mt5_processes.ps1")
+    $procs = @(Get-GatewayMt5Processes)
     foreach ($p in $procs) {
       Write-Rec ("stopping mt5 pid={0}" -f $p.Id)
       Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
