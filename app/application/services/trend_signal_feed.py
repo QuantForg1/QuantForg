@@ -18,11 +18,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.domain.institutional_trading.trend_following.engine import (
+    H1_BARS_FOR_H4,
     MIN_BARS,
     TARGET_R,
     Bar,
     TrendSignal,
     higher_timeframe_agrees,
+    m15_quality_ok,
     regime,
     signal_at,
 )
@@ -33,6 +35,8 @@ logger = get_logger(__name__)
 _TF_MINUTES = {"M15": 15, "H1": 60}
 _LOOKBACK_BARS = {"M15": 16, "H1": 8}  # how long a signal stays on the board
 _FETCH = 320
+# H1 also feeds the H4 trend of the M15 quality filter (same call, more rows).
+_FETCH_BY_TF = {"M15": _FETCH, "H1": H1_BARS_FOR_H4}
 
 BarFetcher = Callable[[str, int], list[Bar]]
 
@@ -119,6 +123,11 @@ def latest_setup(
                 htf = [b for b in h1c if b.open_time + timedelta(hours=1) <= close_t]
                 if not higher_timeframe_agrees(sig, htf):
                     continue
+                if (
+                    _quality_on()
+                    and not m15_quality_ok(sig, m15_bars=bars[: i + 1], h1_bars=htf)[0]
+                ):
+                    continue
             entry = bars[i + 1].open if i + 1 < len(bars) else bars[i].close
             status = _outcome(sig, entry, bars[i + 1 :])
             best = {
@@ -137,6 +146,17 @@ def latest_setup(
     trend = regime(h1c) if len(h1c) >= MIN_BARS else "NONE"
     last = (m15c or h1c)[-1].close if (m15c or h1c) else None
     return {"setup": best, "h1_regime": trend, "last_price": last}
+
+
+def _quality_on() -> bool:
+    """Same owner switch as the live executor (default on)."""
+    try:
+        from app.application.services.trend_settings_store import trend_setting
+
+        raw = (trend_setting("QF_TREND_M15_QUALITY") or "").strip().lower()
+    except Exception:
+        raw = ""
+    return raw not in {"0", "false", "off", "no"}
 
 
 class TrendSignalFeed:
@@ -159,7 +179,7 @@ class TrendSignalFeed:
             if self._fetched_slot.get(tf) == slot and self._bars.get(tf):
                 continue
             try:
-                self._bars[tf] = self._fetch(tf, _FETCH)
+                self._bars[tf] = self._fetch(tf, _FETCH_BY_TF.get(tf, _FETCH))
                 self._fetched_slot[tf] = slot
                 self._last_error = None
             except Exception as exc:

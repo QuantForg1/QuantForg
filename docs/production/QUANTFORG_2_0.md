@@ -363,3 +363,28 @@ All 322 app pages were mapped to the API paths they call and probed on
 production: every path exists (the 11 "404" probes were POST-only routes or
 paths that need an id). No page is dead, so none was deleted. Customers see
 8 curated rail items; owner tools are reached from Admin or search (Ctrl+K).
+
+## M15 quality filter (2026-12-30, live default on)
+
+Script: `scripts/research/exp5_exp6_m15_quality.py` (harness v2, M15 bars
+2024-11-26..2026-11-26, spread per bar + $0.10 slippage each side, 1% risk,
+3% daily stop, R units). DESIGN < 2025-11-26 <= TEST.
+
+| Variant | DESIGN trades / PF / totR / DD | TEST trades / PF / totR / DD |
+| --- | --- | --- |
+| Baseline (live M15) | 699 / 1.28 / 111R / 27.2% | 726 / 1.26 / 110R / 24.0% |
+| V1 H4 EMA50/200 agrees | 545 / 1.37 / 114R / 17.2% | 576 / 1.34 / 113R / 17.6% |
+| V2 2 of 20/40/55 channels | 582 / 1.37 / 120R / 28.0% | 560 / 1.38 / 121R / 23.7% |
+| V3 ATR14 >= ATR100 | 379 / 1.28 / 61R / 19.1% | 406 / 1.44 / 100R / 18.9% |
+| V4 1-day momentum agrees | 645 / 1.29 / 106R / 28.1% | 665 / 1.31 / 120R / 21.7% |
+| **V1 + V2 (adopted)** | 462 / 1.47 / 118R / 18.8% | 446 / 1.50 / 123R / 13.1% |
+| Baseline, spread x2 + 1-bar delay | 706 / 1.12 / 51R / 29.7% | 726 / 1.18 / 77R / 29.3% |
+| V1 + V2, spread x2 + 1-bar delay | 463 / 1.22 / 58R / 20.4% | 432 / 1.40 / 96R / 17.9% |
+
+Honest limits: no single variant met the pre-registered rule (+10% total R and
+PF on DESIGN). V1 + V2 was chosen after V1 and V2 TEST results were seen, so
+its TEST year is not fully untouched; it is better on both years, under stress,
+and with lower drawdown, but the 95% intervals overlap. Bar data, not ticks.
+Engine reproduction (`m15_quality_ok`, 2,400 H1 bars): 1,858 of 1,860 signals
+match the research. Switch: `QF_TREND_M15_QUALITY` (Admin, default on). H1
+entries are unchanged (not studied). Watch Strategy Health after enabling.

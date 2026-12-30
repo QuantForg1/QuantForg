@@ -152,6 +152,16 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "label": "Spread-aware entries",
         "check": _onoff,
     },
+    "QF_TREND_M15_QUALITY": {
+        "help": (
+            "M15 entries also need the H4 trend to agree and the close to break "
+            "2 of the 20/40/55-bar channels. 2-year study with costs: PF 1.26 "
+            "-> 1.50 and max drawdown 24% -> 13% on the test year, about 37 "
+            "trades a month instead of 58. Default on."
+        ),
+        "label": "M15 quality filter (H4 trend + channel vote)",
+        "check": _onoff,
+    },
     "QF_TREND_ADAPTIVE_SEGMENTS": {
         "help": (
             "Skip a session or H1 trend strength whose own live results are "

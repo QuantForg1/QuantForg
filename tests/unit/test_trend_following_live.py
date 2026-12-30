@@ -720,6 +720,8 @@ def test_reduce_after_losses_halves_risk(executor, monkeypatch):
 def test_min_lot_floor_off_by_default_rejects(executor, monkeypatch):
     ex, _adapter, _port = executor
     monkeypatch.setenv("QF_TREND_REDUCE_AFTER_LOSSES", "2")
+    # The fake adapter has no 2,400-bar H1 history for the M15 quality filter.
+    monkeypatch.setenv("QF_TREND_M15_QUALITY", "off")
     monkeypatch.setenv("QF_TREND_LOSS_PAUSE", "off")
     _close_losses(ex, 2, start=datetime.now(UTC) - timedelta(days=2))
     diag = ex.run_once()
@@ -733,6 +735,8 @@ def test_min_lot_floor_keeps_small_account_trading(executor, monkeypatch):
     monkeypatch.setenv("QF_TREND_MIN_LOT_FLOOR", "on")
     # 1,500 x 1% = $15 fits one 0.01 lot (~$10.5); halved ($7.5) does not.
     monkeypatch.setenv("QF_TREND_REDUCE_AFTER_LOSSES", "2")
+    # The fake adapter has no 2,400-bar H1 history for the M15 quality filter.
+    monkeypatch.setenv("QF_TREND_M15_QUALITY", "off")
     monkeypatch.setenv("QF_TREND_LOSS_PAUSE", "off")
     _close_losses(ex, 2, start=datetime.now(UTC) - timedelta(days=2))
     diag = ex.run_once()

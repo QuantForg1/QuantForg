@@ -200,6 +200,88 @@ def confirmations_ok(
     return True
 
 
+# M15 quality filter (2026-12-30 study, scripts/research/exp5_exp6_m15_quality.py):
+# the H4 EMA50/200 trend must agree, and the close must break at least two of
+# the 20/40/55-bar channels. M15, 2024-11..2026-11, costs included, 1% risk:
+# design year PF 1.28 -> 1.47, max DD 27.2% -> 18.8%; test year PF 1.26 -> 1.50,
+# max DD 24.0% -> 13.1%; spread x2 + 1-bar delay test PF 1.18 -> 1.40.
+# Fewer trades (about 37 a month instead of 58).
+VOTE_CHANNELS = (20, 40, 55)
+VOTE_NEEDED = 2
+H4_HOURS = 4
+H4_MIN_BARS = EMA_SLOW + 10
+# EMA200 on H4 needs a long run-in to match a full-history EMA: 600 H4 bars.
+H1_BARS_FOR_H4 = 2400
+
+
+def channel_vote(bars: Sequence[Bar], index: int, side: int) -> bool:
+    """Close of ``bars[index]`` beyond at least 2 of the 20/40/55-bar channels."""
+    if index < max(VOTE_CHANNELS):
+        return False
+    close = bars[index].close
+    votes = 0
+    for n in VOTE_CHANNELS:
+        window = bars[index - n : index]
+        broke = (
+            close > max(b.high for b in window)
+            if side == 1
+            else close < min(b.low for b in window)
+        )
+        votes += int(broke)
+    return votes >= VOTE_NEEDED
+
+
+def h4_bars_from_h1(h1_bars: Sequence[Bar]) -> list[Bar]:
+    """Completed H4 bars (00/04/08/12/16/20 UTC) built from closed H1 bars.
+
+    A 4-hour block counts once its end has passed the end of the last closed
+    H1 bar; a block with missing hours (market break) still counts then.
+    """
+    if not h1_bars:
+        return []
+    from datetime import timedelta
+
+    last_end = h1_bars[-1].open_time + timedelta(hours=1)
+    blocks: dict[datetime, list[Bar]] = {}
+    for b in h1_bars:
+        start = b.open_time.replace(
+            hour=b.open_time.hour - b.open_time.hour % H4_HOURS,
+            minute=0,
+            second=0,
+            microsecond=0,
+        )
+        blocks.setdefault(start, []).append(b)
+    out = []
+    for start in sorted(blocks):
+        if start + timedelta(hours=H4_HOURS) > last_end:
+            continue
+        g = blocks[start]
+        out.append(
+            Bar(
+                start,
+                g[0].open,
+                max(x.high for x in g),
+                min(x.low for x in g),
+                g[-1].close,
+            )
+        )
+    return out
+
+
+def m15_quality_ok(
+    signal: TrendSignal, *, m15_bars: Sequence[Bar], h1_bars: Sequence[Bar]
+) -> tuple[bool, str]:
+    """(ok, reason). Fails closed when the H4 history is too short."""
+    h4 = h4_bars_from_h1(h1_bars)
+    if len(h4) < H4_MIN_BARS:
+        return False, "H4_HISTORY_SHORT"
+    if regime(h4) != ("UP" if signal.side == 1 else "DOWN"):
+        return False, "H4_TREND_DISAGREES"
+    if not channel_vote(m15_bars, len(m15_bars) - 1, signal.side):
+        return False, "CHANNEL_VOTE_FAILED"
+    return True, ""
+
+
 def latest_signal(bars: Sequence[Bar], *, timeframe: str) -> TrendSignal | None:
     """Signal on the last closed bar of ``bars`` (all bars must be closed)."""
     return signal_at(bars, len(bars) - 1, timeframe=timeframe)

@@ -33,7 +33,9 @@ def _now_after(bars: list[Bar], minutes: int) -> datetime:
     return bars[-1].open_time + timedelta(minutes=minutes, seconds=1)
 
 
-def test_m15_breakout_with_h1_uptrend_is_an_active_buy():
+def test_m15_breakout_with_h1_uptrend_is_an_active_buy(monkeypatch):
+    # Synthetic bars have no 2,400-bar H1 history for the M15 quality filter.
+    monkeypatch.setenv("QF_TREND_M15_QUALITY", "off")
     m15 = _series(15)
     h1 = _series(60, breakout=False)
     h1 = [
@@ -86,6 +88,7 @@ def test_feed_fetches_once_per_closed_bar():
 
 
 def test_payload_shape(monkeypatch):
+    monkeypatch.setenv("QF_TREND_M15_QUALITY", "off")
     m15 = _series(15)
     h1 = [
         Bar(b.open_time - timedelta(hours=300), b.open, b.high, b.low, b.close)
