@@ -601,6 +601,19 @@ def _overlay_ite_worker_status(out: dict[str, Any]) -> None:
         out.setdefault("order_attempt", last.get("order_attempt"))
 
 
+def _overlay_trend_loop_status(out: dict[str, Any]) -> None:
+    """Show the loop that trades. The legacy scheduler is off in trend mode."""
+    try:
+        from app.application.services.trend_live_executor import trend_loop_status
+
+        status = trend_loop_status()
+    except Exception as exc:
+        logger.info("live_trading_trend_loop_unavailable", error=str(exc))
+        return
+    if status:
+        out.update(status)
+
+
 def _research_block() -> dict[str, Any]:
     block: dict[str, Any] = {
         "symbols_analyzed": None,
@@ -864,6 +877,10 @@ def _safety_gates(facts: dict[str, Any]) -> list[dict[str, Any]]:
 def build_live_trading_status(*, user: AuthUserDTO | None = None) -> dict[str, Any]:
     ctrl = get_live_trading_controller()
     facts = _live_probe_facts(enrich_account=False)
+    if facts.get("equity") is None and facts.get("gateway_online"):
+        # /health carries no balance; without this the page showed "—" and a
+        # false "equity unavailable" blocker while the account was connected.
+        _fill_from_adapter_account(facts)
     try:
         from app.application.services.institutional_ite_runtime import get_ite_runtime
 
@@ -1025,6 +1042,7 @@ def build_live_trading_status(*, user: AuthUserDTO | None = None) -> dict[str, A
         }
     )
     _overlay_ite_worker_status(payload)
+    _overlay_trend_loop_status(payload)
     status_body: dict[str, Any] = payload
     return status_body
 

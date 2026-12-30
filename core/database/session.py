@@ -61,6 +61,30 @@ def _safe_endpoint(settings: Settings) -> dict[str, Any]:
     }
 
 
+# Supabase's session pooler (port 5432) refuses the 16th client outright with
+# EMAXCONNSESSION, which reached users as random API 500/503s. Every client of
+# this process has to fit under it: this engine, the health connection (1) and
+# the direct asyncpg pool (2), with two spare for a deploy overlap.
+_SESSION_POOLER_CLIENT_LIMIT = 15
+_SESSION_POOLER_RESERVED = 5
+
+
+def engine_max_overflow(settings: Settings) -> int:
+    """Configured overflow, capped so a session-mode pooler is never exceeded.
+
+    Requests above the cap wait in SQLAlchemy's queue (``pool_timeout``) instead
+    of failing at the pooler.
+    """
+    parsed = urlparse(settings.database_url)
+    host = (parsed.hostname or "").lower()
+    if not host.endswith("pooler.supabase.com") or (parsed.port or 5432) != 5432:
+        return settings.postgres_max_overflow
+    budget = _SESSION_POOLER_CLIENT_LIMIT - _SESSION_POOLER_RESERVED
+    return max(
+        0, min(settings.postgres_max_overflow, budget - settings.postgres_pool_size)
+    )
+
+
 def create_engine(settings: Settings) -> AsyncEngine:
     """Create a configured async SQLAlchemy engine.
 
@@ -72,7 +96,7 @@ def create_engine(settings: Settings) -> AsyncEngine:
     return create_async_engine(
         settings.database_url,
         pool_size=settings.postgres_pool_size,
-        max_overflow=settings.postgres_max_overflow,
+        max_overflow=engine_max_overflow(settings),
         echo=settings.postgres_echo,
         pool_pre_ping=False,
         pool_recycle=1800,

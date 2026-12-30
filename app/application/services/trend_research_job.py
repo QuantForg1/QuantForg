@@ -105,9 +105,9 @@ def run_walk_forward(fetch: Any | None = None) -> dict[str, Any]:
     )
 
     if fetch is None:
-        from app.application.services.trend_signal_feed import _twelve_fetch
+        from app.application.services.trend_signal_feed import fetch_bars
 
-        fetch = _twelve_fetch
+        fetch = fetch_bars
     bars = list(fetch("H1", 5000))
     report = walk_forward(bars, timeframe="H1")
     save_report(report)

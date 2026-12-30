@@ -49,6 +49,7 @@ import {
 import { useTradingSession } from "@/providers/trading-session-provider";
 import { cn, formatNumber } from "@/lib/utils";
 import { LaunchReadinessPanel } from "@/components/ops/launch-readiness-panel";
+import { TrendStrategyPanel } from "@/components/ops/trend-strategy-panel";
 import {
   resolveTradingComponentsView,
 } from "@/lib/trading/component-health";
@@ -1524,6 +1525,13 @@ export function AutoTradingWorkspace() {
           );
         })()}
       </section>
+
+      <TrendStrategyPanel />
+      <p className="text-xs text-[var(--fg-muted)]">
+        When the trend strategy is selected, it is the robot that trades. The
+        opportunity tracker, scan and pipeline panels below belong to the older
+        scalping engine, so they stay on “not reached” while it is off.
+      </p>
 
       <section className="border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
