@@ -3,12 +3,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { DeskError, DeskSkeleton } from "@/components/desk/primitives";
+import { ConnectInviteCard } from "@/components/admin/connect-invite-card";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { growthApi } from "@/lib/growth/api";
 import { cn } from "@/lib/utils";
 
 const RANGES = [7, 30, 90, 3650] as const;
+
+const STOP_LABEL: Record<string, string> = {
+  verified: "Email not confirmed",
+  broker: "No MT5 account",
+  trial: "Trial not started",
+  paid: "Payment not finished",
+};
 
 function rangeLabel(d: number) {
   return d >= 3650 ? "All time" : `${d} days`;
@@ -36,7 +44,7 @@ export default function AdminGrowthFunnelPage() {
       <PageHeader
         eyebrow="Customers"
         title="Activation funnel"
-        description="How many customers who signed up in the period went on to each first step. Read from stored data; owner and admin accounts are excluded."
+        description="How far the people who signed up in this period got, from sign-up to paying. Owner and admin accounts are excluded."
         actions={
           <div className="flex gap-1 rounded-md border border-[var(--border)] p-1" role="group" aria-label="Period">
             {RANGES.map((r) => (
@@ -62,6 +70,15 @@ export default function AdminGrowthFunnelPage() {
 
       {d ? (
         <>
+          {d.biggest_drop ? (
+            <section className="rounded-[var(--radius-os)] border border-[var(--warning)] bg-[var(--surface)] p-4 sm:p-5">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--warning)]">Biggest drop</p>
+              <p className="mt-1 text-lg font-semibold text-[var(--fg)]">
+                {d.biggest_drop.lost} of the people who reached “{d.biggest_drop.from}” did not reach “{d.biggest_drop.to}” (
+                {d.biggest_drop.pct}%)
+              </p>
+            </section>
+          ) : null}
           <Card>
             <CardContent className="space-y-3 p-4 sm:p-5">
               {d.stages.map((s, i) => {
@@ -74,7 +91,7 @@ export default function AdminGrowthFunnelPage() {
                       <span className="tabular-nums text-[var(--fg-muted)]">
                         <span className="font-semibold text-[var(--fg)]">{s.count}</span>
                         {i > 0 ? ` · ${s.pct_of_signups}% of sign-ups` : ""}
-                        {i > 1 && prev ? ` · ${Math.round((100 * s.count) / prev)}% of previous` : ""}
+                        {i > 1 && prev >= s.count && prev ? ` · ${Math.round((100 * s.count) / prev)}% of previous` : ""}
                       </span>
                     </div>
                     <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--border)]">
@@ -86,6 +103,50 @@ export default function AdminGrowthFunnelPage() {
               {top === 0 ? (
                 <p className="text-sm text-[var(--fg-muted)]">No sign-ups in this period.</p>
               ) : null}
+              {d.extras?.length ? (
+                <p className="border-t border-[var(--border)] pt-3 text-xs text-[var(--fg-muted)]">
+                  Also: {d.extras.map((x) => `${x.label} ${x.count}`).join(" · ")}
+                </p>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4 sm:p-5">
+              <h2 className="text-sm font-semibold text-[var(--fg)]">Where each person stopped</h2>
+              {!d.waiting?.length ? (
+                <p className="mt-3 text-sm text-[var(--fg-muted)]">Nobody is waiting in this period.</p>
+              ) : (
+                <div className="mt-3 max-h-[28rem] overflow-auto">
+                  <table className="w-full min-w-[560px] text-left text-sm">
+                    <thead className="text-xs text-[var(--fg-muted)]">
+                      <tr>
+                        <th className="py-2 pr-3 font-medium">Person</th>
+                        <th className="py-2 pr-3 font-medium">Stopped at</th>
+                        <th className="py-2 pr-3 font-medium">Signed up</th>
+                        <th className="py-2 font-medium">Last sign-in</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {d.waiting.map((w) => (
+                        <tr key={w.email} className="border-t border-[var(--border)]">
+                          <td className="py-2 pr-3 text-[var(--fg)]">
+                            {w.name ? <span className="block">{w.name}</span> : null}
+                            <span className="block text-xs text-[var(--fg-muted)]">{w.email}</span>
+                          </td>
+                          <td className="py-2 pr-3 text-[var(--fg)]">{STOP_LABEL[w.stopped_at] ?? w.stopped_at}</td>
+                          <td className="py-2 pr-3 tabular-nums text-[var(--fg-muted)]">
+                            {new Date(w.signed_up).toLocaleDateString()}
+                          </td>
+                          <td className="py-2 tabular-nums text-[var(--fg-muted)]">
+                            {w.last_sign_in ? new Date(w.last_sign_in).toLocaleDateString() : "Never"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -108,6 +169,8 @@ export default function AdminGrowthFunnelPage() {
           </Card>
         </>
       ) : null}
+
+      <ConnectInviteCard />
 
       <Card>
         <CardContent className="p-4 sm:p-5">

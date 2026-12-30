@@ -121,3 +121,15 @@ def test_public_messages_via_test_client() -> None:
     email_delivery = client.get("/probe/auth_email_delivery_failed")
     assert email_delivery.status_code == 503
     assert "confirmation email" in email_delivery.json()["error"]["message"].lower()
+
+
+def test_supabase_password_rules_are_not_reported_as_a_failed_sign_in() -> None:
+    from app.infrastructure.auth.supabase_auth import _map_auth_error
+
+    err = _map_auth_error(
+        Exception(
+            "Password should contain at least one character of each: "
+            "abcdefghijklmnopqrstuvwxyz, 0123456789. weak_password"
+        )
+    )
+    assert err.code == "weak_password"

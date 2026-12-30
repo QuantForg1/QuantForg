@@ -4,34 +4,30 @@ import { rememberNextFromUrl, takeNext } from "@/lib/auth/next-path";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Eye, EyeOff, Lock, Mail, User } from "lucide-react";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { PasswordChecklist } from "@/components/auth/password-checklist";
 import { GoogleAuthButton } from "@/components/auth/google-auth-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/providers/auth-provider";
 import { ApiError } from "@/lib/api/client";
+import { PASSWORD_HELP, passwordOk } from "@/lib/auth/password-rules";
 import { setPendingVerifyEmail } from "@/lib/auth/session";
 
-const schema = z
-  .object({
-    display_name: z.string().trim().min(1, "Enter your name").max(120),
-    email: z.string().email("Enter a valid email"),
-    password: z.string().min(8, "Password must be at least 8 characters"),
-    confirm: z.string().min(1, "Confirm your password"),
-    accepted: z.boolean().refine((value) => value, {
-      message: "Accept the terms and privacy policy to create an account",
-    }),
-  })
-  .refine((values) => values.password === values.confirm, {
-    path: ["confirm"],
-    message: "Passwords do not match",
-  });
+const schema = z.object({
+  display_name: z.string().trim().min(1, "Enter your name").max(120),
+  email: z.string().email("Enter a valid email"),
+  password: z.string().refine(passwordOk, PASSWORD_HELP),
+  accepted: z.boolean().refine((value) => value, {
+    message: "Accept the terms and privacy policy to create an account",
+  }),
+});
 
 type FormValues = z.infer<typeof schema>;
 
@@ -40,19 +36,22 @@ export default function RegisterPage() {
   const router = useRouter();
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { display_name: "", email: "", password: "", confirm: "", accepted: false },
+    defaultValues: { display_name: "", email: "", password: "", accepted: false },
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const password = useWatch({ control: form.control, name: "password" });
 
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Create your QuantForg account. A broker connection is required only when you are ready to trade."
+      subtitle="Free account. Try the robot for 3 days on a demo account, with no card and no real money."
     >
       <form
         className="space-y-4"
         onSubmit={form.handleSubmit(async (values) => {
           rememberNextFromUrl();
+          setFailure(null);
           try {
             const pending = await registerAccount(
               values.email,
@@ -76,14 +75,9 @@ export default function RegisterPage() {
                 router.push("/login");
                 return;
               }
-              if (e.code === "auth_rate_limited" || e.status === 429) {
-                toast.error(e.message);
-                return;
-              }
-              toast.error(e.message);
-              return;
             }
-            toast.error(e instanceof Error ? e.message : "Registration failed");
+            // Stays on the page: a toast alone disappears before it is read.
+            setFailure(e instanceof Error ? e.message : "Registration failed. Please try again.");
           }
         })}
       >
@@ -141,7 +135,8 @@ export default function RegisterPage() {
               id="password"
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
-              placeholder="At least 8 characters"
+              placeholder="Create a password"
+              aria-describedby="password-rules"
               className="px-9"
               {...form.register("password")}
             />
@@ -154,31 +149,10 @@ export default function RegisterPage() {
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
+          <PasswordChecklist id="password-rules" value={password} />
           {form.formState.errors.password ? (
             <p className="text-xs text-[var(--danger)]">
               {form.formState.errors.password.message}
-            </p>
-          ) : null}
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="confirm">Confirm password</Label>
-          <div className="relative">
-            <Lock
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--fg-subtle)]"
-              aria-hidden
-            />
-            <Input
-              id="confirm"
-              type="password"
-              autoComplete="new-password"
-              placeholder="Repeat password"
-              className="pl-9"
-              {...form.register("confirm")}
-            />
-          </div>
-          {form.formState.errors.confirm ? (
-            <p className="text-xs text-[var(--danger)]">
-              {form.formState.errors.confirm.message}
             </p>
           ) : null}
         </div>
@@ -202,6 +176,14 @@ export default function RegisterPage() {
         </label>
         {form.formState.errors.accepted ? (
           <p className="text-xs text-[var(--danger)]">{form.formState.errors.accepted.message}</p>
+        ) : null}
+        {failure ? (
+          <p
+            role="alert"
+            className="rounded-[var(--radius-sm)] border border-[var(--danger)] bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--fg)]"
+          >
+            {failure}
+          </p>
         ) : null}
         <Button className="qf-btn-hot h-11 w-full" type="submit" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting ? "Creating account…" : "Create Account"}

@@ -179,8 +179,12 @@ _register(
         category="auth",
         name="Verify email (sign-up)",
         description="Six-digit code sent when someone creates an account.",
-        subject=lambda c: f"{_s(c, 'code', '000000')} is your QuantForg verification code",
-        preheader=lambda c: "Enter it to finish creating your account. It expires in 60 minutes.",
+        subject=lambda c: (
+            f"{_s(c, 'code', '000000')} is your QuantForg verification code"
+        ),
+        preheader=lambda c: (
+            "Enter it to finish creating your account. It expires in 60 minutes."
+        ),
         blocks=_signup_blocks,
         sample={"email": "amina@example.com", "code": "482913"},
     )
@@ -277,7 +281,9 @@ _register(
         name="Confirm email change (current address)",
         description="Sent to the current address when the account email is changed.",
         subject=lambda c: "Confirm your QuantForg email change",
-        preheader=lambda c: f"Change your sign-in email to {_s(c, 'new_email', 'a new address')}.",
+        preheader=lambda c: (
+            f"Change your sign-in email to {_s(c, 'new_email', 'a new address')}."
+        ),
         blocks=lambda c: [
             Heading("Confirm your email change"),
             Paragraph(
@@ -365,7 +371,9 @@ _register(
         category="auth",
         name="Confirm a sensitive action",
         description="Code to confirm it's really you before a sensitive change.",
-        subject=lambda c: f"{_s(c, 'code', '000000')} is your QuantForg confirmation code",
+        subject=lambda c: (
+            f"{_s(c, 'code', '000000')} is your QuantForg confirmation code"
+        ),
         preheader=lambda c: "Confirm it's you before this change goes through.",
         blocks=lambda c: [
             Heading("Confirm it's you"),
@@ -467,7 +475,9 @@ _security(
     "Sign-in method added",
     "A sign-in method was added to your QuantForg account",
     "A sign-in method was added",
-    lambda c: f"{_s(c, 'provider', 'a new sign-in method').title()} can now be used to sign in to your account.",
+    lambda c: (
+        f"{_s(c, 'provider', 'a new sign-in method').title()} can now be used to sign in to your account."
+    ),
     sample={"provider": "google", "detail_label": "Method", "detail": "Google"},
 )
 _security(
@@ -475,7 +485,9 @@ _security(
     "Sign-in method removed",
     "A sign-in method was removed from your QuantForg account",
     "A sign-in method was removed",
-    lambda c: f"{_s(c, 'provider', 'a sign-in method').title()} can no longer be used to sign in to your account.",
+    lambda c: (
+        f"{_s(c, 'provider', 'a sign-in method').title()} can no longer be used to sign in to your account."
+    ),
     sample={"provider": "google", "detail_label": "Method", "detail": "Google"},
 )
 _security(
@@ -483,7 +495,9 @@ _security(
     "Two-step verification on",
     "Two-step verification is on for your QuantForg account",
     "Two-step verification is on",
-    lambda c: "your account now asks for a code from your authenticator app when you sign in.",
+    lambda c: (
+        "your account now asks for a code from your authenticator app when you sign in."
+    ),
     good=True,
 )
 _security(
@@ -501,7 +515,9 @@ _register(
         name="Real-money copy trading confirmed",
         description="Sent when a customer allows copy trading on a real-money account.",
         subject=lambda c: "Real-money copy trading is on for your MT5 account",
-        preheader=lambda c: "New robot trades will be copied with real money on this account.",
+        preheader=lambda c: (
+            "New robot trades will be copied with real money on this account."
+        ),
         blocks=lambda c: [
             Heading("Real-money copying is on"),
             Paragraph(
@@ -656,7 +672,9 @@ _billing(
     "Invoice ready",
     lambda c: f"Your QuantForg invoice for {_plan(c)} is ready",
     "Your invoice is ready",
-    lambda c: f"here is your invoice for the {_plan(c)} plan. Pay it with crypto to start or continue your plan.",
+    lambda c: (
+        f"here is your invoice for the {_plan(c)} plan. Pay it with crypto to start or continue your plan."
+    ),
     cta=("Pay invoice", "/billing"),
     note="Crypto invoices expire if they are not paid. If yours expires, create a new one from Billing.",
     preheader="Pay with crypto to start or continue your plan.",
@@ -667,7 +685,9 @@ _billing(
     "Payment being confirmed",
     lambda c: "We're confirming your QuantForg payment",
     "We're confirming your payment",
-    lambda c: "we've seen your crypto payment and are waiting for the network to confirm it. This usually takes a few minutes.",
+    lambda c: (
+        "we've seen your crypto payment and are waiting for the network to confirm it. This usually takes a few minutes."
+    ),
     note="No action is needed. We'll email you as soon as it's confirmed.",
     preheader="Crypto confirmations usually take a few minutes.",
 )
@@ -686,7 +706,9 @@ _billing(
     "Payment didn't go through",
     lambda c: "Your QuantForg payment didn't go through",
     "Your payment didn't go through",
-    lambda c: "your crypto payment didn't complete, so no plan change was made. You can try again from Billing.",
+    lambda c: (
+        "your crypto payment didn't complete, so no plan change was made. You can try again from Billing."
+    ),
     cta=("Try again", "/billing"),
     tone="warning",
     note="If funds left your wallet but the payment shows as failed, contact support with the reference. We'll check it for you.",
@@ -697,7 +719,9 @@ _billing(
     "Invoice expired",
     lambda c: "Your QuantForg invoice expired",
     "Your invoice expired",
-    lambda c: "the invoice expired before a payment arrived. Create a new invoice when you're ready.",
+    lambda c: (
+        "the invoice expired before a payment arrived. Create a new invoice when you're ready."
+    ),
     cta=("Create a new invoice", "/pricing"),
     preheader="Create a new invoice when you're ready.",
 )
@@ -727,7 +751,9 @@ _billing(
     "Plan changed",
     lambda c: f"Your QuantForg plan changed to {_plan(c)}",
     "Your plan changed",
-    lambda c: f"your plan is now {_plan(c)}. Check that your connected accounts fit the new limits.",
+    lambda c: (
+        f"your plan is now {_plan(c)}. Check that your connected accounts fit the new limits."
+    ),
     preheader="Check your accounts fit the new limits.",
 )
 _billing(
@@ -735,8 +761,10 @@ _billing(
     "Renewal reminder",
     lambda c: "Your QuantForg plan ends soon",
     "Your plan ends soon",
-    lambda c: _s(c, "summary")
-    or "your plan period ends soon. Pay a new invoice before then to keep the robot running.",
+    lambda c: (
+        _s(c, "summary")
+        or "your plan period ends soon. Pay a new invoice before then to keep the robot running."
+    ),
     cta=("Renew now", "/billing"),
     note="Crypto plans don't renew automatically. Pay a new invoice to continue.",
     preheader="Renew to keep the robot running without a break.",
@@ -747,8 +775,10 @@ _billing(
     "Payment overdue",
     lambda c: "Your QuantForg payment is overdue",
     "Your payment is overdue",
-    lambda c: _s(c, "summary")
-    or "your plan period ended and you're now in the grace period. Renew to avoid an interruption.",
+    lambda c: (
+        _s(c, "summary")
+        or "your plan period ended and you're now in the grace period. Renew to avoid an interruption."
+    ),
     cta=("Renew now", "/billing"),
     tone="warning",
     note="The robot stops trading for your account when the grace period ends.",
@@ -759,7 +789,9 @@ _billing(
     "Plan expired",
     lambda c: "Your QuantForg plan has expired",
     "Your plan has expired",
-    lambda c: "your plan has ended, so the robot has stopped trading for your account. Your data and settings are kept.",
+    lambda c: (
+        "your plan has ended, so the robot has stopped trading for your account. Your data and settings are kept."
+    ),
     cta=("Choose a plan", "/pricing"),
     preheader="Your settings are kept. Renew any time to continue.",
 )
@@ -768,7 +800,9 @@ _billing(
     "Plan cancelled",
     lambda c: "Your QuantForg plan was cancelled",
     "Your plan was cancelled",
-    lambda c: "your plan was cancelled. You keep access until the end of the period you paid for.",
+    lambda c: (
+        "your plan was cancelled. You keep access until the end of the period you paid for."
+    ),
     cta=("Open billing", "/billing"),
     preheader="You keep access until the end of your paid period.",
     sample={"period_end": "2027-01-28T00:00:00Z"},
@@ -778,8 +812,10 @@ _billing(
     "Trial started",
     lambda c: "Your QuantForg trial has started",
     "Your trial has started",
-    lambda c: _s(c, "summary")
-    or "your trial is active. Connect a demo MT5 account to see the robot work.",
+    lambda c: (
+        _s(c, "summary")
+        or "your trial is active. Connect a demo MT5 account to see the robot work."
+    ),
     cta=("Connect your MT5 account", "/broker"),
     preheader="Connect a demo account to see the robot work.",
 )
@@ -788,8 +824,10 @@ _billing(
     "Trial ending",
     lambda c: "Your QuantForg trial ends soon",
     "Your trial ends soon",
-    lambda c: _s(c, "summary")
-    or "your trial ends within 48 hours. Choose a plan to keep the robot running.",
+    lambda c: (
+        _s(c, "summary")
+        or "your trial ends within 48 hours. Choose a plan to keep the robot running."
+    ),
     cta=("Choose a plan", "/pricing"),
     preheader="Choose a plan to keep going.",
 )
@@ -798,8 +836,10 @@ _billing(
     "Trial ended",
     lambda c: "Your QuantForg trial has ended",
     "Your trial has ended",
-    lambda c: _s(c, "summary")
-    or "your trial has ended. Choose a plan to switch the robot back on.",
+    lambda c: (
+        _s(c, "summary")
+        or "your trial has ended. Choose a plan to switch the robot back on."
+    ),
     cta=("Choose a plan", "/pricing"),
     preheader="Choose a plan to switch the robot back on.",
 )
@@ -868,7 +908,9 @@ _register(
         name="Copy EA connected",
         description="First time a Copy EA connects for an account.",
         subject=lambda c: "Your MT5 account is connected to copy trading",
-        preheader=lambda c: "The Copy EA is online and waiting for the robot's next trade.",
+        preheader=lambda c: (
+            "The Copy EA is online and waiting for the robot's next trade."
+        ),
         blocks=lambda c: [
             Heading("Copy trading is connected"),
             Paragraph(
@@ -919,7 +961,9 @@ _register(
         category="learning",
         name="Certificate earned",
         description="Sent when a learner completes a course.",
-        subject=lambda c: f"You earned your certificate: {_s(c, 'course', 'QuantForg course')}",
+        subject=lambda c: (
+            f"You earned your certificate: {_s(c, 'course', 'QuantForg course')}"
+        ),
         preheader=lambda c: "Congratulations. Share it on LinkedIn or keep learning.",
         blocks=lambda c: [
             Heading("You earned your certificate"),
@@ -993,7 +1037,9 @@ _register(
         category="internal",
         name="Owner: support activity",
         description="Tells the owner about new tickets and replies.",
-        subject=lambda c: f"{_s(c, 'kind_title', 'Support')}: {_s(c, 'subject', 'ticket')}",
+        subject=lambda c: (
+            f"{_s(c, 'kind_title', 'Support')}: {_s(c, 'subject', 'ticket')}"
+        ),
         preheader=lambda c: f"From {_s(c, 'customer', 'a customer')}.",
         blocks=lambda c: [
             Heading(_s(c, "kind_title", "Support activity")),
@@ -1159,6 +1205,44 @@ _register(
     )
 )
 
+_register(
+    Template(
+        key="connect_invite",
+        category="product",
+        name="Invite: connect a demo account",
+        description=(
+            "Sent once, only when the owner decides, to confirmed customers who "
+            "have not connected an MT5 account."
+        ),
+        subject=lambda c: "Your free 3-day robot trial is ready",
+        preheader=lambda c: "Connect a demo MT5 account. No payment, no real money.",
+        blocks=lambda c: [
+            Heading("Watch the robot trade a demo account"),
+            Paragraph(
+                f"{_hello(c)} you have a QuantForg account, but no MT5 account is "
+                "connected yet, so the robot has nothing to work with. A demo "
+                "account is enough to try it for 3 days."
+            ),
+            Steps(
+                [
+                    "Open a free MT5 demo account with your broker, for example XM or Exness. Skip this if you already have one.",
+                    "In QuantForg, open Broker accounts and enter the MT5 login, password and server.",
+                    "Open Robot & Risk and press Start free demo trial.",
+                ]
+            ),
+            Button("Connect a demo account", f"{SITE}/broker"),
+            Paragraph(
+                "No card is needed. The trial works on demo accounts only and stops "
+                "by itself after 3 days. Stuck on a step? Write to us at "
+                f"{SITE}/support and tell us which one.",
+                small=True,
+            ),
+        ],
+        sample={"name": "Amina"},
+        risk_note=True,
+    )
+)
+
 
 # ------------------------------------------------------------- demo trial
 # The free 3-day robot trial on demo accounts. Facts only: when it started,
@@ -1176,7 +1260,9 @@ _register(
         name="Demo trial started",
         description="Sent when a customer starts the free 3-day demo robot trial.",
         subject=lambda c: "Your free 3-day robot trial has started",
-        preheader=lambda c: f"The robot can trade your MT5 demo account until {_trial_end(c)}.",
+        preheader=lambda c: (
+            f"The robot can trade your MT5 demo account until {_trial_end(c)}."
+        ),
         blocks=lambda c: [
             Heading("Your demo trial is on"),
             Paragraph(
@@ -1272,7 +1358,9 @@ _register(
         name="MT5 account connected",
         description="MT5 accepted the login for the customer's broker account.",
         subject=lambda c: "Your MT5 account is connected",
-        preheader=lambda c: f"{_s(c, 'broker', 'Your broker')} account {_s(c, 'account')} passed verification.",
+        preheader=lambda c: (
+            f"{_s(c, 'broker', 'Your broker')} account {_s(c, 'account')} passed verification."
+        ),
         blocks=lambda c: [
             Heading("MT5 account connected"),
             Paragraph(

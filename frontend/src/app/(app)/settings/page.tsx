@@ -33,6 +33,7 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DeskError, DeskSkeleton, DeskTable } from "@/components/desk/primitives";
 import { PageMotion } from "@/components/desk/motion";
+import { PASSWORD_HELP, passwordOk } from "@/lib/auth/password-rules";
 import { authApi, platformApi, supportDeskApi } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/client";
 import { asList, asRecord, str } from "@/lib/desk";
@@ -135,15 +136,6 @@ function loadDeskPreferences(): DeskPreferencesV1 {
 
 function saveDeskPreferences(prefs: DeskPreferencesV1) {
   localStorage.setItem(DESK_PREFS_KEY, JSON.stringify(prefs));
-}
-
-function isStrongPassword(pw: string): boolean {
-  if (pw.length < 10) return false;
-  if (!/[A-Z]/.test(pw)) return false;
-  if (!/[a-z]/.test(pw)) return false;
-  if (!/\d/.test(pw)) return false;
-  if (!/[^A-Za-z0-9]/.test(pw)) return false;
-  return true;
 }
 
 type PendingConfirm = {
@@ -427,7 +419,7 @@ export default function SettingsPage() {
   const prefs = asList(prefsQ.data).map(asRecord);
   const sessions = asList(sessionsQ.data).map(asRecord);
   const devices = asList(devicesQ.data).map(asRecord);
-  const passwordOk = useMemo(() => isStrongPassword(newPassword), [newPassword]);
+  const newPasswordOk = passwordOk(newPassword);
 
   const profileDirty = useMemo(() => {
     if (!profileQ.data) return false;
@@ -928,12 +920,12 @@ export default function SettingsPage() {
                     />
                   </div>
                   <p className="text-xs text-[var(--fg-subtle)]">
-                    At least 10 characters with uppercase, lowercase, a digit, and a symbol.
+                    {PASSWORD_HELP}
                     The current password is never shown.
                   </p>
                   <Button
                     variant="secondary"
-                    disabled={changePw.isPending || !passwordOk}
+                    disabled={changePw.isPending || !newPasswordOk}
                     onClick={() =>
                       setConfirm({
                         title: "Update password?",

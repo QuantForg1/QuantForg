@@ -41,6 +41,13 @@ export const emailApi = {
     ),
   sendTest: (key: string) =>
     apiFetch<{ status: string; reason: string; to: string }>("/email/admin/test", { method: "POST", body: { key } }),
+  invitePreview: () =>
+    apiFetch<{ ready: number; waiting: number; quiet_days: number }>("/email/admin/connect-invite"),
+  inviteSend: (expected: number) =>
+    apiFetch<{ sent: number; skipped: number; changed: boolean; ready: number }>("/email/admin/connect-invite", {
+      method: "POST",
+      body: { expected },
+    }),
   preferences: () => apiFetch<{ preferences: EmailPref[]; always_on: string[] }>("/email/preferences"),
   setPreference: (key: EmailPref["key"], enabled: boolean) =>
     apiFetch<{ preferences: EmailPref[] }>("/email/preferences", { method: "PUT", body: { key, enabled } }),

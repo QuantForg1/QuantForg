@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 from datetime import UTC, datetime
+from itertools import pairwise
 from typing import Any
 
 from core.logging import get_logger
@@ -234,53 +235,119 @@ def set_flags_for_tests(user_id: str, **flags: bool) -> None:
 
 # ------------------------------------------------------------------ funnel
 
-_FUNNEL_SQL = """
+# Counted from auth.users, so people who never confirmed their email (and have
+# no profile row yet) are part of the picture too.
+_PEOPLE_CTE = """
 WITH u AS (
-  SELECT id::text AS id, auth_user_id, created_at FROM public.users
-   WHERE lower(coalesce(role::text, 'user')) NOT IN ('owner', 'admin')
-     AND created_at >= now() - ($1::int || ' days')::interval
-)
-SELECT
-  (SELECT count(*) FROM u) AS signups,
-  (SELECT count(*) FROM u JOIN auth.users a ON a.id = u.auth_user_id
-    WHERE a.email_confirmed_at IS NOT NULL) AS verified,
-  (SELECT count(*) FROM u WHERE EXISTS (
-     SELECT 1 FROM public.user_onboarding o WHERE o.user_id = u.id)) AS goal_set,
-  (SELECT count(*) FROM u WHERE EXISTS (
-     SELECT 1 FROM public.course_progress p WHERE p.user_id::text = u.id)) AS lesson,
-  (SELECT count(*) FROM u WHERE EXISTS (
-     SELECT 1 FROM public.customer_telegram_links t WHERE t.user_id::text = u.id))
-     AS telegram,
-  (SELECT count(*) FROM u WHERE
-     EXISTS (SELECT 1 FROM public.connect_accounts c WHERE c.user_id::text = u.id)
+  SELECT a.id AS auth_id, p.id::text AS id, a.email, a.created_at,
+         a.email_confirmed_at, a.last_sign_in_at,
+         COALESCE(p.display_name, '') AS name
+    FROM auth.users a
+    LEFT JOIN public.users p ON p.auth_user_id = a.id
+   WHERE lower(coalesce(p.role::text, 'user')) NOT IN ('owner', 'admin')
+     AND a.created_at >= now() - ($1::int || ' days')::interval
+), f AS (
+  SELECT u.*,
+    u.email_confirmed_at IS NOT NULL AS verified,
+    EXISTS (SELECT 1 FROM public.user_onboarding o WHERE o.user_id = u.id)
+      AS goal_set,
+    (EXISTS (SELECT 1 FROM public.connect_accounts c WHERE c.user_id::text = u.id)
      OR EXISTS (SELECT 1 FROM public.broker_accounts b WHERE b.user_id::text = u.id)
-     OR EXISTS (SELECT 1 FROM public.copy_followers f
-                 WHERE f.user_id::text = u.id AND f.last_seen_at IS NOT NULL))
-     AS broker,
-  (SELECT count(*) FROM u WHERE EXISTS (
-     SELECT 1 FROM public.demo_trials d WHERE d.user_id::text = u.id)) AS trial,
-  (SELECT count(*) FROM u WHERE EXISTS (
-     SELECT 1 FROM public.licenses l WHERE l.user_id::text = u.id
-        AND lower(l.status) = 'active'
-        AND (l.expires_at IS NULL OR l.expires_at > now()))) AS paid
+     OR EXISTS (SELECT 1 FROM public.copy_followers w
+                 WHERE w.user_id::text = u.id AND w.last_seen_at IS NOT NULL))
+      AS broker,
+    EXISTS (SELECT 1 FROM public.demo_trials d WHERE d.user_id::text = u.id)
+      AS trial,
+    EXISTS (SELECT 1 FROM public.billing_orders k WHERE k.user_id::text = u.id)
+      AS checkout,
+    EXISTS (SELECT 1 FROM public.licenses l WHERE l.user_id::text = u.id
+              AND lower(l.status) = 'active'
+              AND (l.expires_at IS NULL OR l.expires_at > now())) AS paid,
+    EXISTS (SELECT 1 FROM public.course_progress g WHERE g.user_id::text = u.id)
+      AS lesson,
+    EXISTS (SELECT 1 FROM public.customer_telegram_links t
+             WHERE t.user_id::text = u.id) AS telegram
+  FROM u
+)
 """
 
+_FUNNEL_SQL = _PEOPLE_CTE + """
+SELECT count(*) AS signups,
+       count(*) FILTER (WHERE verified) AS verified,
+       count(*) FILTER (WHERE goal_set) AS goal_set,
+       count(*) FILTER (WHERE broker) AS broker,
+       count(*) FILTER (WHERE trial) AS trial,
+       count(*) FILTER (WHERE checkout) AS checkout,
+       count(*) FILTER (WHERE paid) AS paid,
+       count(*) FILTER (WHERE lesson) AS lesson,
+       count(*) FILTER (WHERE telegram) AS telegram
+  FROM f
+"""
+
+_WAITING_SQL = _PEOPLE_CTE + """
+SELECT email, name, created_at, last_sign_in_at, verified, goal_set, broker,
+       trial, checkout, paid
+  FROM f
+ WHERE NOT paid
+ ORDER BY created_at DESC
+ LIMIT 200
+"""
+
+# The road from sign-up to a paying customer, in order.
 FUNNEL_STAGES = [
     ("signups", "Signed up"),
-    ("verified", "Verified email"),
+    ("verified", "Confirmed email"),
     ("goal_set", "Picked a goal"),
-    ("lesson", "Finished a lesson"),
-    ("telegram", "Linked Telegram"),
     ("broker", "Connected MT5"),
     ("trial", "Started demo trial"),
+    ("checkout", "Opened checkout"),
     ("paid", "Paying"),
 ]
+# Useful, but not steps on that road.
+FUNNEL_EXTRAS = [
+    ("lesson", "Finished a lesson"),
+    ("telegram", "Linked Telegram"),
+]
+# Steps everyone must pass. Goal and checkout are optional, so they are not
+# used to name the biggest drop.
+_REQUIRED = ("signups", "verified", "broker", "trial", "paid")
+
+
+def stopped_at(row: dict[str, Any]) -> str:
+    """The first required step this person has not done yet."""
+    if not row.get("verified"):
+        return "verified"
+    if row.get("checkout") and not row.get("paid"):
+        return "paid"
+    for key in ("broker", "trial"):
+        if not row.get(key):
+            return key
+    return "paid"
+
+
+def biggest_drop(counts: dict[str, int]) -> dict[str, Any] | None:
+    labels = dict(FUNNEL_STAGES)
+    worst: dict[str, Any] | None = None
+    for before, after in pairwise(_REQUIRED):
+        a, b = counts.get(before, 0), counts.get(after, 0)
+        lost = a - b
+        if a <= 0 or lost <= 0:
+            continue
+        if worst is None or lost > worst["lost"]:
+            worst = {
+                "from": labels[before],
+                "to": labels[after],
+                "lost": lost,
+                "pct": round(100.0 * lost / a, 1),
+            }
+    return worst
 
 
 def funnel(days: int = 30) -> dict[str, Any]:
     days = max(1, min(int(days), 3650))
     counts: dict[str, int] = {}
     goals: dict[str, int] = {}
+    waiting: list[dict[str, Any]] = []
     if _db():
         from app.infrastructure.persistence.direct_postgres import fetch
 
@@ -294,6 +361,18 @@ def funnel(days: int = 30) -> dict[str, Any]:
             days,
         ):
             goals[str(r["goal"])] = int(r["n"])
+        for r in fetch(_WAITING_SQL, days):
+            row = dict(r)
+            seen = row.get("last_sign_in_at")
+            waiting.append(
+                {
+                    "email": str(row.get("email") or ""),
+                    "name": str(row.get("name") or ""),
+                    "signed_up": row["created_at"].isoformat(),
+                    "last_sign_in": seen.isoformat() if seen else None,
+                    "stopped_at": stopped_at(row),
+                }
+            )
     top = counts.get("signups", 0)
     stages = []
     for key, label in FUNNEL_STAGES:
@@ -309,6 +388,12 @@ def funnel(days: int = 30) -> dict[str, Any]:
     return {
         "days": days,
         "stages": stages,
+        "extras": [
+            {"key": k, "label": label, "count": counts.get(k, 0)}
+            for k, label in FUNNEL_EXTRAS
+        ],
+        "biggest_drop": biggest_drop(counts),
+        "waiting": waiting,
         "goals": [
             {"key": k, "label": v, "count": goals.get(k, 0)} for k, v in GOALS.items()
         ],

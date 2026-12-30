@@ -228,6 +228,8 @@ def _map_auth_error(exc: Exception) -> AuthenticationError:
         phrase in lowered
         for phrase in (
             "weak password",
+            "weak_password",
+            "password should contain",
             "password is too weak",
             "password strength",
             "password should be",
