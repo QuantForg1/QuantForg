@@ -38,6 +38,22 @@ def _broker_label(broker: Any, name: str, slug: str) -> str:
     return str(raw or name or slug or "MT5")
 
 
+def _broker_from_server(slug: str, server: str, name: str) -> tuple[str, str]:
+    """The broker that owns ``server``.
+
+    Callers that do not name the broker used to be filed under Weltrade, also
+    for XM or Exness servers. The server name says whose account it is; an
+    unknown server keeps what the caller gave.
+    """
+    from app.domain.broker_connectivity.mt5_ecosystem import match_broker_for_server
+
+    key = (slug or WELTRADE_SLUG).strip().lower()
+    matched = match_broker_for_server(server)
+    if matched is None or matched.slug == key:
+        return key, name
+    return matched.slug, matched.name
+
+
 class BrokerSecretStore:
     """Persist the owner's selected Weltrade account in the broker tables."""
 
@@ -101,10 +117,20 @@ class BrokerSecretStore:
             meta["verification"] = "verifying"
             meta["verification_code"] = ""
             meta["verification_message"] = ""
+        broker_slug, broker_name = _broker_from_server(
+            broker_slug, str(server), broker_name
+        )
         try:
             async with self._uow_factory() as uow:
                 broker = await self._ensure_broker(
                     uow, slug=broker_slug, name=broker_name
+                )
+                await self._refile_same_account(
+                    uow,
+                    user_id=user_id,
+                    broker_id=broker.id,
+                    login=int(login),
+                    server=str(server).strip(),
                 )
                 # One non-revoked account per user (DB unique index). A new
                 # login or broker replaces the previous account.
@@ -289,13 +315,12 @@ class BrokerSecretStore:
             return None
         try:
             async with self._uow_factory() as uow:
-                broker = await uow.brokers.get_by_slug(EntitySlug(value=WELTRADE_SLUG))
-                if broker is None:
-                    return None
-                account = await self._find_selected(
-                    uow, user_id=user_id, broker_id=broker.id
-                )
+                account = await self._find_selected(uow, user_id=user_id)
                 if account is None:
+                    return None
+                if account.metadata.get("assignment"):
+                    # A customer account runs on its own worker terminal. Its
+                    # password must never reach the shared platform terminal.
                     return None
                 cred = await uow.credentials.get_by_account_and_type(
                     account.id, BrokerCredentialType.PASSWORD
@@ -435,6 +460,26 @@ class BrokerSecretStore:
         await uow.accounts.update(found)
         return cast("BrokerAccount", found)
 
+    async def _refile_same_account(
+        self, uow: Any, *, user_id: UUID, broker_id: UUID, login: int, server: str
+    ) -> None:
+        """Move the same login + server to its real broker, in place.
+
+        The row keeps its id, so its saved password, risk settings and robot
+        state stay attached to it.
+        """
+        for account in await uow.accounts.list_for_user(user_id):
+            if (
+                account.status == BrokerAccountStatus.REVOKED
+                or account.broker_id == broker_id
+                or str(account.external_account_id) != str(login)
+                or account.server.strip().lower() != server.lower()
+            ):
+                continue
+            account.broker_id = broker_id
+            await uow.accounts.update(account)
+            logger.info("broker_account_refiled", account_id=str(account.id))
+
     async def _retire_replaced_accounts(
         self, uow: Any, *, user_id: UUID, broker_id: UUID, login: int
     ) -> None:
@@ -512,13 +557,10 @@ class BrokerSecretStore:
         existing.status = CredentialStatus.ACTIVE
         await uow.credentials.update(existing)
 
-    async def _find_selected(
-        self, uow: Any, *, user_id: UUID, broker_id: UUID
-    ) -> BrokerAccount | None:
+    async def _find_selected(self, uow: Any, *, user_id: UUID) -> BrokerAccount | None:
+        """The user's selected account, whichever broker it belongs to."""
         chosen: BrokerAccount | None = None
         for account in await uow.accounts.list_for_user(user_id):
-            if account.broker_id != broker_id:
-                continue
             if account.status in {
                 BrokerAccountStatus.REVOKED,
                 BrokerAccountStatus.INACTIVE,
