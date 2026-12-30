@@ -105,7 +105,7 @@ if (Test-Path -LiteralPath $ExpectedTerminal) {
   Add-Check "mt5_executable" "FAIL" "not found: $ExpectedTerminal"
 }
 
-$mt5 = @(Get-Process -Name "terminal64","terminal" -ErrorAction SilentlyContinue)
+$mt5 = @(Get-GatewayMt5Processes)
 if ($mt5.Count -eq 1) {
   Add-Check "mt5_process" "PASS" ("pid={0}" -f $mt5[0].Id)
 } elseif ($mt5.Count -gt 1) {
@@ -121,6 +121,7 @@ $scripts = @(
   "deploy\mt5_gateway\start_mt5_terminal.ps1",
   "deploy\mt5_gateway\_gateway_process.ps1",
   "deploy\mt5_gateway\_host_recovery.ps1",
+  "deploy\mt5_gateway\_mt5_processes.ps1",
   "deploy\mt5_gateway\watchdog_vps.ps1",
   "deploy\mt5_gateway\install_watchdog_task.ps1",
   "deploy\mt5_gateway\verify_reboot_readiness.ps1",

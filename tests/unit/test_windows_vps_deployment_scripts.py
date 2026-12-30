@@ -5,6 +5,7 @@ Does not register Scheduled Tasks, does not start MT5, does not call order_send.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -700,3 +701,33 @@ def test_autologon_identity_is_the_current_interactive_user() -> None:
 
     assert username() == "os"
     assert username(QUANTFORG_AUTOLOGON_USER="trader") == "trader"
+
+
+def test_only_the_gateway_terminal_counts_as_mt5_running() -> None:
+    """Reader and worker terminals must not hide a closed gateway terminal."""
+    helper = _read("_mt5_processes.ps1")
+    pattern = helper.split("NonGatewayMt5PathPattern = '", 1)[1].split("'", 1)[0]
+    others = [
+        r"C:\QuantForgReader\MT5\terminal64.exe",
+        r"C:\QuantForg-Workspace\mt5_worker_slots_production\demo-a\terminal64.exe",
+        r"C:\QuantForg-Workspace\mt5_worker_slots\demo-a\terminal64.exe",
+    ]
+    own = [
+        r"C:\Program Files\MetaTrader 5\terminal64.exe",
+        r"D:\Broker MT5\terminal64.exe",
+    ]
+    assert all(re.search(pattern, path, re.IGNORECASE) for path in others)
+    assert not any(re.search(pattern, path, re.IGNORECASE) for path in own)
+    # An unreadable path still counts, so a second terminal is never started.
+    assert "IsNullOrWhiteSpace($Path)) { return $true }" in helper
+    assert "Stop-Process" not in helper
+    assert "Start-Process" not in helper
+    for name in (
+        "_host_recovery.ps1",
+        "start_mt5_terminal.ps1",
+        "verify_production_vps.ps1",
+        "recover_production_vps.ps1",
+    ):
+        text = _read(name)
+        assert "Get-GatewayMt5Processes" in text
+        assert 'Get-Process -Name "terminal64"' not in text
