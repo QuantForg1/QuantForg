@@ -55,6 +55,32 @@ class Readiness:
     reasons: tuple[str, ...] = ()
 
 
+def _server_profile(r: Any) -> Any:
+    """Broker profile proven by the MT5 server name (e.g. XMGlobal-MT5 2 -> XM)."""
+    try:
+        from app.domain.broker_connectivity.mt5_ecosystem import (
+            match_broker_for_server,
+        )
+
+        return match_broker_for_server(str(r.get("server") or ""))
+    except Exception:
+        return None
+
+
+def _broker_label(r: Any) -> str:
+    prof = _server_profile(r)
+    if prof is not None:
+        return str(prof.name)
+    return str(r.get("broker_name") or r.get("broker_slug") or "")
+
+
+def _broker_slug(r: Any) -> str:
+    prof = _server_profile(r)
+    if prof is not None:
+        return str(prof.slug)
+    return str(r.get("broker_slug") or "")
+
+
 def _db() -> Any | None:
     from app.infrastructure.persistence import direct_postgres as dp
 
@@ -124,8 +150,8 @@ def list_accounts(*, user_id: UUID) -> list[dict[str, Any]]:
             {
                 "broker_account_id": str(r["id"]),
                 "_login": login,  # popped by the router; never returned
-                "broker": str(r.get("broker_name") or r.get("broker_slug") or ""),
-                "broker_slug": str(r.get("broker_slug") or ""),
+                "broker": _broker_label(r),
+                "broker_slug": _broker_slug(r),
                 "login_masked": f"•••{login[-3:]}" if login else "",
                 "server": str(r.get("server") or ""),
                 "environment": str(r.get("environment") or "").upper(),

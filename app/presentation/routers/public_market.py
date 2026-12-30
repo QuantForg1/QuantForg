@@ -146,9 +146,9 @@ _HEALTH_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 
 @router.get("/risk-simulator")
 async def public_risk_simulator(
-    equity: float = Query(1000.0, ge=100.0, le=1_000_000.0),
-    risk_pct: float = Query(1.0, ge=0.1, le=5.0),
-    daily_stop_pct: float = Query(3.0, ge=1.0, le=20.0),
+    equity: float = Query(1000.0, ge=50.0, le=1_000_000.0),
+    risk_pct: float = Query(1.0, ge=0.1, le=20.0),
+    daily_stop_pct: float = Query(3.0, ge=1.0, le=50.0),
 ) -> dict[str, Any]:
     """What a risk % means for an account of this size (historical simulation)."""
     from app.application.services.risk_simulator import run
