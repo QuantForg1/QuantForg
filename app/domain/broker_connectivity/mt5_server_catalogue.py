@@ -205,6 +205,12 @@ def _public_live_verification(
 def broker_registry_rows() -> list[dict[str, Any]]:
     """Customer + admin broker registry — selectable vs operationally verified."""
     evidence_connectable = connectable_slugs_from_evidence()
+    try:
+        from app.application.services.verified_broker_servers import verified_slugs
+
+        proven_slugs = verified_slugs()
+    except Exception:
+        proven_slugs = {}
     rows: list[dict[str, Any]] = []
     for profile in sorted(MT5_ECOSYSTEM, key=lambda p: (p.priority, p.slug)):
         ev = evidence_for_broker(profile.slug) or {}
@@ -281,6 +287,28 @@ def broker_registry_rows() -> list[dict[str, Any]]:
                         "and FORCE_FIRST_TRADE=false remain in force."
                     ),
                 )
+        elif profile.slug in proven_slugs:
+            # MT5 accepted at least one real customer login for this broker.
+            envs = proven_slugs[profile.slug]
+            status = "live_verified" if "live" in envs else "demo_verified"
+            public = {
+                "connection_status": status,
+                "verification_status": (
+                    "VERIFIED_LIVE" if status == "live_verified" else "VERIFIED_DEMO"
+                ),
+                "display_label": "Verified",
+                "connectable": True,
+                "account_verified": True,
+                "trading_readiness": "READY",
+                "trading_readiness_display": "Verified",
+                "verification_method": "CUSTOMER_MT5_LOGIN",
+                "trade_allowed": True,
+                "trading_enabled": True,
+                "notes": (
+                    "MT5 accepted a customer login for this broker on a "
+                    "QuantForg worker. LIVE submit remains gated separately."
+                ),
+            }
         else:
             public = {
                 "connection_status": "not_verified",
@@ -372,6 +400,29 @@ def verified_servers_for_broker(
             )
             seen.add(name.lower())
 
+    # Servers MT5 accepted for real customer logins on our workers.
+    try:
+        from app.application.services.verified_broker_servers import for_broker
+
+        proven = for_broker(code)
+    except Exception:
+        proven = []
+    for row in proven:
+        name = str(row.get("name") or "").strip()
+        if not name or name.lower() in seen:
+            continue
+        out.append(
+            {
+                "name": name,
+                "environment": row.get("environment"),
+                "source": "customer_mt5_login",
+                "verified_at": row.get("verified_at"),
+                "confirmed": True,
+                "evidence_classification": "CONFIRMED",
+            }
+        )
+        seen.add(name.lower())
+
     for raw in discovered or []:
         name = str(raw or "").strip()
         if not name or name.lower() in seen:
@@ -399,6 +450,24 @@ def verified_servers_for_broker(
         seen.add(name.lower())
 
     return out
+
+
+def canonical_server_name(slug: str, raw: str) -> str:
+    """Known spelling of a server typed with other case or spacing.
+
+    "exness-mt5real10" -> "Exness-MT5Real10"; "XMGlobal-MT5  20" ->
+    "XMGlobal-MT5 20". Unknown names are returned trimmed, spaces collapsed.
+    """
+    typed = " ".join(str(raw or "").split())
+    key = "".join(typed.lower().split())
+    if not key:
+        return typed
+    names = [str(r.get("name") or "") for r in verified_servers_for_broker(slug)]
+    names += [str(r.get("name") or "") for r in candidate_servers_for_broker(slug)]
+    for name in names:
+        if "".join(name.lower().split()) == key:
+            return name
+    return typed
 
 
 def candidate_servers_for_broker(slug: str) -> list[dict[str, Any]]:
