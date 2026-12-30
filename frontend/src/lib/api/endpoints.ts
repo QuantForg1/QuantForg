@@ -855,6 +855,11 @@ export const signalCenterApi = {
     }),
 };
 
+/** Signal board — current gold signal, live state and track record (free). */
+export const signalBoardApi = {
+  board: () => apiFetch<Record<string, unknown>>("/signal/board"),
+};
+
 /** Signal Intelligence v2 — LIVE history, outcomes, heat map, analytics. */
 export const signalIntelligenceApi = {
   overview: (days = 30) =>

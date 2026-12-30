@@ -62,7 +62,7 @@ export const UNPAID_ACCESS: readonly { feature: string; allowed: boolean }[] = [
   { feature: "Trading tools and calculators", allowed: true },
   { feature: "Live XAUUSD chart and trading journal", allowed: true },
   { feature: "3-day robot trial on a demo account", allowed: true },
-  { feature: "Trading signals", allowed: false },
+  { feature: "Gold trading signal with live results", allowed: true },
   { feature: "Start the robot on a live account", allowed: false },
   { feature: "Open new trades / automated execution", allowed: false },
 ];
@@ -105,7 +105,7 @@ export const PLAN_COMPARISON_ROWS: readonly PlanComparisonRow[] = [
   },
   {
     feature: "Strategies & signals",
-    unpaid: "Strategies only (signals locked)",
+    unpaid: "Strategies and the free gold signal",
     starter: "Core",
     professional: "Expanded",
     premium: "Full eligible",

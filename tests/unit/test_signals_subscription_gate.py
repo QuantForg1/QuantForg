@@ -1,4 +1,4 @@
-"""Signals are a paid feature: the API refuses unpaid customers with 402."""
+"""Signals are free for signed-in users; an admin can still remove access."""
 
 from __future__ import annotations
 
@@ -9,8 +9,6 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.application.services import entitlements
-from app.application.services.entitlements import Entitlement
 from app.presentation.routers import symbol_signals
 
 
@@ -24,44 +22,25 @@ def _run(user):
 
 @pytest.mark.parametrize("role", ["owner", "admin"])
 def test_operators_always_allowed(role, monkeypatch):
-    def boom(**_):
-        raise AssertionError("billing must not be read for operators")
-
-    monkeypatch.setattr(entitlements, "check_trading_entitlement", boom)
     user = _user(role)
     assert _run(user) is user
 
 
-def test_paid_customer_allowed(monkeypatch):
-    monkeypatch.setattr(
-        entitlements,
-        "check_trading_entitlement",
-        lambda **_: Entitlement(True, "license_active", "license"),
-    )
+def test_unpaid_customer_allowed(monkeypatch):
+    from app.application.services import admin_management
+
+    monkeypatch.setattr(admin_management, "feature_allowed", lambda *_a, **_k: True)
     user = _user("trader")
     assert _run(user) is user
 
 
-def test_unpaid_customer_gets_402(monkeypatch):
-    monkeypatch.setattr(
-        entitlements,
-        "check_trading_entitlement",
-        lambda **_: Entitlement(False, "SUBSCRIPTION_INACTIVE", "none"),
-    )
+def test_removed_access_gets_403(monkeypatch):
+    from app.application.services import admin_management
+
+    monkeypatch.setattr(admin_management, "feature_allowed", lambda *_a, **_k: False)
     with pytest.raises(HTTPException) as exc:
         _run(_user("trader"))
-    assert exc.value.status_code == 402
-    assert exc.value.detail["code"] == "subscription_required"
-
-
-def test_billing_read_failure_fails_closed(monkeypatch):
-    def broken(**_):
-        raise RuntimeError("db down")
-
-    monkeypatch.setattr(entitlements, "check_trading_entitlement", broken)
-    with pytest.raises(HTTPException) as exc:
-        _run(_user("trader"))
-    assert exc.value.status_code == 402
+    assert exc.value.status_code == 403
 
 
 def test_signal_read_routes_are_gated():

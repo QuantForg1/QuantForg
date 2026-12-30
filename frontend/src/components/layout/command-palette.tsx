@@ -277,7 +277,7 @@ export function CommandPalette({
                     <Command.Item
                       key={`sig-${symbol}-${dir}`}
                       value={`signal ${symbol} ${dir} buy sell`}
-                      onSelect={() => go("/signals", "Signals")}
+                      onSelect={() => go("/signals", "Signal")}
                       className="qf-cmd-item"
                     >
                       <span className="truncate font-medium">{symbol}</span>

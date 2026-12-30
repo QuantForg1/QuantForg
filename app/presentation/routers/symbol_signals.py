@@ -28,38 +28,21 @@ OperatorUser = Annotated[
 
 
 async def require_signals_subscription(user: CurrentUser) -> AuthUserDTO:
-    """Signals are a paid feature: owner/admin or an active license only.
+    """Signals are free for every signed-in user (owner decision, 30 Dec 2026).
 
-    Gated on the server so a locked page cannot be bypassed via the API.
-    Unknown billing state fails closed (same rule as the robot).
+    An admin can still remove access for a single account (403).
     """
     if str(user.role).strip().lower() in {"owner", "admin"}:
         return user
-    from app.application.services.entitlements import check_trading_entitlement
+    from app.application.services.admin_management import feature_allowed
 
-    try:
-        ent = await asyncio.to_thread(check_trading_entitlement, user_id=user.id)
-        allowed = bool(ent.allowed)
-    except Exception:
-        allowed = False
-    if allowed:
-        from app.application.services.admin_management import feature_allowed
-
-        if not await asyncio.to_thread(feature_allowed, user.id, "signals"):
-            raise HTTPException(
-                status_code=403,
-                detail={
-                    "code": "access_removed",
-                    "message": "Signals access was removed for your account. "
-                    "Contact support.",
-                },
-            )
-    if not allowed:
+    if not await asyncio.to_thread(feature_allowed, user.id, "signals"):
         raise HTTPException(
-            status_code=402,
+            status_code=403,
             detail={
-                "code": "subscription_required",
-                "message": "Signals are available on a paid QuantForg plan.",
+                "code": "access_removed",
+                "message": "Signals access was removed for your account. "
+                "Contact support.",
             },
         )
     return user

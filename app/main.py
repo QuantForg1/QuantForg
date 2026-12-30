@@ -252,6 +252,7 @@ _ROUTER_SPECS: tuple[tuple[str, str], ...] = (
     ("institutional_research", "app.presentation.routers.institutional_research"),
     ("institutional_ops", "app.presentation.routers.institutional_ops"),
     ("symbol_signals", "app.presentation.routers.symbol_signals"),
+    ("signal_board", "app.presentation.routers.signal_board"),
     ("decision_evidence", "app.presentation.routers.decision_evidence"),
     ("institutional_reliability", "app.presentation.routers.institutional_reliability"),
     (
