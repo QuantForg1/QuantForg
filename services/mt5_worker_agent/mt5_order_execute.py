@@ -13,6 +13,27 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
+def _filling_modes(info: Any) -> list[int]:
+    """Filling modes the symbol allows (IOC=1, FOK=0, RETURN=2), best first.
+
+    Bit flags from symbol_info.filling_mode: 1 = FOK, 2 = IOC. With none set,
+    market/exchange execution needs RETURN. A full fallback chain follows so a
+    10030 "unsupported filling" reply moves on to the next mode.
+    """
+    flags = int(getattr(info, "filling_mode", 0) or 0)
+    ordered: list[int] = []
+    if flags & 2:
+        ordered.append(1)
+    if flags & 1:
+        ordered.append(0)
+    if not ordered:
+        ordered.append(2)
+    for mode in (1, 0, 2):
+        if mode not in ordered:
+            ordered.append(mode)
+    return ordered
+
+
 def execute_market_order(
     *,
     symbol: str,
@@ -74,50 +95,72 @@ def execute_market_order(
             "order_send": False,
         }
 
-    if not mt5.symbol_select(sym, True):
-        # Broker-specific aliases (e.g. XM GOLD vs XAUUSD).
-        aliases = []
-        if sym.upper() == "XAUUSD":
-            aliases = ["GOLD", "XAUUSDm", "XAUUSD.a", "XAUUSD#"]
-        elif sym.upper() == "GOLD":
-            aliases = ["XAUUSD", "XAUUSDm"]
-        resolved = None
-        for alt in aliases:
-            if mt5.symbol_select(alt, True):
-                resolved = alt
-                break
-        if resolved is None:
-            return {
-                "ok": False,
-                "error": "symbol_select_failed",
-                "symbol": sym,
-                "order_send": False,
-            }
-        sym = resolved
+    from services.mt5_worker_agent.gold_symbol import resolve_gold_symbol
+
+    account = mt5.account_info()
+    currency = str(getattr(account, "currency", "") or "").upper()
+    resolved = resolve_gold_symbol(
+        mt5, sym, cent=("USC" in currency or "CENT" in currency)
+    )
+    if resolved is None:
+        return {
+            "ok": False,
+            "error": "symbol_select_failed",
+            "symbol": sym,
+            "order_send": False,
+        }
+    sym = resolved
 
     info = mt5.symbol_info(sym)
     tick = mt5.symbol_info_tick(sym)
     if info is None or tick is None:
         return {"ok": False, "error": "symbol_quote_unavailable", "symbol": sym}
 
+    # Volume on the broker's grid: round DOWN to the step, never above max.
+    vmin = float(getattr(info, "volume_min", 0.01) or 0.01)
+    vstep = float(getattr(info, "volume_step", 0.01) or 0.01)
+    vmax = float(getattr(info, "volume_max", 100.0) or 100.0)
+    steps = int((min(vol, vmax) + 1e-9) / vstep)
+    vol = round(steps * vstep, 8)
+    if vol < vmin - 1e-9:
+        return {
+            "ok": False,
+            "error": "volume_below_broker_minimum",
+            "symbol": sym,
+            "volume_min": str(vmin),
+            "order_send": False,
+        }
+
     order_type = mt5.ORDER_TYPE_BUY if sd == "BUY" else mt5.ORDER_TYPE_SELL
+    digits = int(getattr(info, "digits", 2) or 2)
+    point = float(getattr(info, "point", 0.0) or 0.0) or 10.0**-digits
+    stops_level = int(getattr(info, "trade_stops_level", 0) or 0) * point
+    sl = round(sl, digits)
+    tp = round(tp, digits) if tp else 0.0
+
+    def _check(price: float) -> str | None:
+        # Never move the stop for the customer: if the market already passed
+        # it (or the target), the setup is gone and nothing is sent.
+        if (sd == "BUY" and sl >= price) or (sd == "SELL" and sl <= price):
+            return "stop_already_passed"
+        if tp and ((sd == "BUY" and tp <= price) or (sd == "SELL" and tp >= price)):
+            return "target_already_passed"
+        if stops_level and abs(price - sl) < stops_level:
+            return "stop_too_close_for_broker"
+        return None
+
     price = float(tick.ask if sd == "BUY" else tick.bid)
-    point = float(getattr(info, "point", 0.0) or 0.0) or 0.01
+    problem = _check(price)
+    if problem:
+        return {
+            "ok": False,
+            "error": problem,
+            "symbol": sym,
+            "price": str(price),
+            "stop_loss": str(sl),
+            "order_send": False,
+        }
     sl_adjusted = False
-    # Keep mandatory SL, but ensure it is on the correct side of market.
-    if sd == "BUY" and sl >= price:
-        sl = price - max(point * 100.0, abs(price) * 0.001)
-        sl_adjusted = True
-    elif sd == "SELL" and sl <= price:
-        sl = price + max(point * 100.0, abs(price) * 0.001)
-        sl_adjusted = True
-    if tp:
-        if sd == "BUY" and tp <= price:
-            tp = price + max(point * 150.0, abs(price) * 0.0015)
-            sl_adjusted = True
-        elif sd == "SELL" and tp >= price:
-            tp = price - max(point * 150.0, abs(price) * 0.0015)
-            sl_adjusted = True
     request: dict[str, Any] = {
         "action": mt5.TRADE_ACTION_DEAL,
         "symbol": sym,
@@ -130,16 +173,26 @@ def execute_market_order(
         "magic": int(magic),
         "comment": str(comment)[:31],
         "type_time": mt5.ORDER_TIME_GTC,
-        "type_filling": mt5.ORDER_FILLING_IOC,
     }
-    # Prefer symbol filling mode when available.
-    filling = int(getattr(info, "filling_mode", 0) or 0)
-    if filling & 1:
-        request["type_filling"] = mt5.ORDER_FILLING_FOK
-    elif filling & 2:
-        request["type_filling"] = mt5.ORDER_FILLING_IOC
-
-    result = mt5.order_send(request)
+    modes = _filling_modes(info)
+    result = None
+    for attempt in range(len(modes) + 2):
+        request["type_filling"] = modes[min(attempt, len(modes) - 1)]
+        result = mt5.order_send(request)
+        code = int(getattr(result, "retcode", -1)) if result is not None else -1
+        if code in (10013, 10030) and attempt + 1 < len(modes):
+            continue  # filling mode not accepted: next allowed mode
+        if code in (10004, 10020, 10021) and attempt < 2:
+            # Requote / price moved: one fresh price, same stop rules.
+            fresh = mt5.symbol_info_tick(sym)
+            if fresh is None:
+                break
+            request["price"] = float(fresh.ask if sd == "BUY" else fresh.bid)
+            if _check(request["price"]):
+                break
+            continue
+        break
+    price = float(request["price"])
     if result is None:
         err = mt5.last_error()
         return {
@@ -154,7 +207,7 @@ def execute_market_order(
         }
 
     retcode = int(getattr(result, "retcode", -1))
-    ok = retcode == 10009  # TRADE_RETCODE_DONE
+    ok = retcode in (10009, 10010)  # DONE, or DONE_PARTIAL (filled in part)
     return {
         "ok": ok,
         "order_send": True,
