@@ -252,6 +252,7 @@ class JournalEntry:
     r_multiple: Decimal | None = None
     mfe: Decimal | None = None  # max favorable excursion (price units)
     mae: Decimal | None = None  # max adverse excursion (price units)
+    account_mode: str | None = None  # demo, contest or real (from MT5)
 
     def update_excursion(self, price: Decimal) -> bool:
         """Track MFE/MAE from a live price. True when an extreme moved >= 0.50."""
@@ -309,6 +310,7 @@ class JournalEntry:
             r_multiple=d("r_multiple"),
             mfe=d("mfe"),
             mae=d("mae"),
+            account_mode=row.get("account_mode") or None,
         )
 
 
@@ -569,6 +571,8 @@ class OperatorWatch:
         equity = _dec(getattr(account, "equity", None))
         balance = _dec(getattr(account, "balance", None))
         positions = list(self.adapter.list_positions() or [])
+        mode = str(getattr(account, "trade_mode", "") or "").lower()
+        self._account_mode = mode if mode in {"demo", "contest", "real"} else None
         self._positions(positions, equity=equity, utc=utc)
         self._loss_streak()
         self._equity_drop(equity=equity, utc=utc)
@@ -765,6 +769,7 @@ class OperatorWatch:
             planned_risk_usd=risk,
             equity_at_open=equity if equity > 0 else None,
             opened_at=getattr(pos, "opened_at", None) or utc,
+            account_mode=getattr(self, "_account_mode", None),
         )
         self.journal.save(entry)
         _customer_broadcast(

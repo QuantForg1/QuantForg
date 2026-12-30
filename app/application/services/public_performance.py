@@ -15,6 +15,7 @@ from app.application.services.edge_ledger import (
     _dec,
     _when,
     fetch_closed_rows,
+    is_gold_symbol,
 )
 
 _RECENT = 30
@@ -85,49 +86,65 @@ def _verified_url() -> str | None:
         return None
 
 
+def _record(rows: list[dict[str, Any]], *, now: datetime) -> dict[str, Any]:
+    """Results of one kind of account (demo or real), never both."""
+
+    def since(days: int) -> list[dict[str, Any]]:
+        start = now - timedelta(days=days)
+        return [r for r in rows if (_when(r["opened_at"]) or now) >= start]
+
+    recent = sorted(rows, key=lambda r: str(r["opened_at"]), reverse=True)[:_RECENT]
+    return {
+        "all_time": _summ(rows),
+        "last_30_days": _summ(since(30)),
+        "last_7_days": _summ(since(7)),
+        "equity_curve_r": _equity_curve(rows),
+        "recent": [_public_trade(r) for r in recent],
+    }
+
+
+def _public_trade(row: dict[str, Any]) -> dict[str, Any]:
+    pnl = _dec(row.get("pnl"))
+    result = _dec(row.get("r_multiple"))
+    outcome = "breakeven"
+    if pnl is not None and pnl != 0:
+        outcome = "win" if pnl > 0 else "loss"
+    return {
+        "opened_at": str(row["opened_at"]),
+        "side": str(row.get("side") or "").upper(),
+        "result_r": float(result) if result is not None else None,
+        "outcome": outcome,
+    }
+
+
 def build_public_performance() -> dict[str, Any]:
     rows = fetch_closed_rows(since=None)
     if rows is None:
         return {"available": False}
+    now = datetime.now(UTC)
     gold = [
         r
         for r in rows
-        if str(r.get("symbol") or "").upper().startswith("XAU")
-        and _when(r.get("opened_at")) is not None
+        if is_gold_symbol(r.get("symbol")) and _when(r.get("opened_at")) is not None
     ]
-    now = datetime.now(UTC)
-    d30 = [
-        r for r in gold if (_when(r["opened_at"]) or now) >= now - timedelta(days=30)
-    ]
-    d7 = [r for r in gold if (_when(r["opened_at"]) or now) >= now - timedelta(days=7)]
-    recent = sorted(gold, key=lambda r: str(r["opened_at"]), reverse=True)[:_RECENT]
+    # Demo and real results are never mixed. A trade without a recorded account
+    # type is never counted as real.
+    real = [r for r in gold if r.get("account_mode") == "real"]
+    demo = [r for r in gold if r.get("account_mode") != "real"]
+    records = {"real": _record(real, now=now), "demo": _record(demo, now=now)}
+    account = "real" if real else "demo"
     return {
         "available": True,
         "symbol": "XAUUSD",
+        "account": account,
+        "records": records,
         "generated_at": now.replace(microsecond=0).isoformat(),
-        "all_time": _summ(gold),
-        "last_30_days": _summ(d30),
-        "last_7_days": _summ(d7),
-        "equity_curve_r": _equity_curve(gold),
+        **records[account],
         "rules": _live_rules(),
-        "recent": [
-            {
-                "opened_at": str(r["opened_at"]),
-                "side": str(r.get("side") or "").upper(),
-                "result_r": (
-                    float(x) if (x := _dec(r.get("r_multiple"))) is not None else None
-                ),
-                "outcome": (
-                    "win"
-                    if (p := _dec(r.get("pnl"))) is not None and p > 0
-                    else "loss" if p is not None and p < 0 else "breakeven"
-                ),
-            }
-            for r in recent
-        ],
         "verified_url": _verified_url(),
         "disclosure": (
             "All closed XAUUSD trades are included, wins and losses. "
+            "Demo and real results are shown separately. "
             "Past results do not guarantee future results."
         ),
     }
