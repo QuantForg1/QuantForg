@@ -1254,6 +1254,12 @@ class WeltradeIntegrationService:
             raise ValueError(
                 f"Server '{server_name}' does not belong to the selected broker."
             )
+        from app.domain.broker_connectivity.mt5_server_catalogue import (
+            canonical_server_name,
+        )
+
+        # Same server typed with other case or spaces -> the known spelling.
+        server_name = canonical_server_name(matched.slug, server_name)
         from app.application.services.broker_ownership_restore import (
             login_registered_to_another_user,
         )

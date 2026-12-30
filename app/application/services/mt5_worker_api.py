@@ -625,6 +625,7 @@ class Mt5WorkerApiFacade:
         if bool(payload.get("ok")) and bool(payload.get("trade_allowed")):
             bcv.mark(account_id, state=bcv.CONNECTED)
             _persist_verified_environment(account_id, payload)
+            _record_verified_server(account_id)
             # Verified. Without an active subscription the robot does not
             # trade, so the terminal is handed back for other customers; the
             # account stays verified/connected in the user's UI.
@@ -1015,6 +1016,27 @@ class Mt5WorkerApiFacade:
             logger.warning(
                 "mt5_worker_cp_persist_failed worker_id=%s", worker.worker_id
             )
+
+
+def _record_verified_server(account_id: Any) -> None:
+    """Add the server MT5 just accepted to the shared verified list."""
+    try:
+        from app.application.services.verified_broker_servers import record
+        from app.infrastructure.persistence.direct_postgres import fetch
+
+        rows = fetch(
+            "SELECT a.server, a.environment, b.slug FROM public.broker_accounts a "
+            "JOIN public.brokers b ON b.id = a.broker_id WHERE a.id = $1::uuid",
+            str(account_id),
+        )
+        if rows:
+            record(
+                str(rows[0]["slug"] or ""),
+                str(rows[0]["server"] or ""),
+                str(rows[0]["environment"] or ""),
+            )
+    except Exception:
+        logger.warning("verified_server_hook_failed")
 
 
 def _persist_verified_environment(account_id: Any, payload: dict[str, Any]) -> None:
