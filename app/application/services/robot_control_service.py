@@ -206,6 +206,14 @@ def activity_outcome(state: str, block_reason: str | None) -> str:
             return "Blocked: robot paused or stopped"
         if "TRADE_ALLOWED" in reason or "PERMISSION" in reason:
             return "Blocked: trading disabled by broker"
+        if "MIN_LOT_ABOVE_RISK_BUDGET" in reason:
+            return (
+                "Skipped: account too small for the smallest trade (use a cent account)"
+            )
+        if "CENT_ACCOUNT_TICK_VALUE_MISSING" in reason:
+            return "Skipped: broker did not report the cent account's trade value"
+        if "TRIAL_ACCOUNT" in reason:
+            return "Blocked: free trial covers one demo account only"
         return "Blocked by risk checks"
     return _ACTIVITY_OUTCOME.get(key, "Recorded")
 

@@ -152,6 +152,17 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "label": "Spread-aware entries",
         "check": _onoff,
     },
+    "QF_CUSTOMER_RISK_SIZING": {
+        "help": (
+            "Customer accounts: the lot is worked out at order time from the "
+            "account's equity, the customer's risk % and the stop, in the "
+            "account's own currency (cent accounts included). A minimum lot "
+            "that would risk more than the budget is skipped. The max-lot "
+            "setting stays the ceiling. Default on."
+        ),
+        "label": "Customer lot size from equity and risk %",
+        "check": _onoff,
+    },
     "QF_TREND_M15_QUALITY": {
         "help": (
             "M15 entries also need the H4 trend to agree and the close to break "

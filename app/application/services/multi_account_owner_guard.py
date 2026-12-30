@@ -111,7 +111,14 @@ def evaluate_worker_entry(
     equity = _dec(snapshot.get("equity"))
     bid = _dec(snapshot.get("bid"))
     ask = _dec(snapshot.get("ask"))
-    contract = _dec(snapshot.get("contract_size"))
+    from app.domain.multi_account.position_sizing import money_per_price_unit
+
+    # Account-currency value of a 1.00 move per lot (tick value / tick size
+    # when the broker publishes it, so cent accounts are measured correctly).
+    contract, money_reason = money_per_price_unit(snapshot)
+    if money_reason == "CENT_ACCOUNT_TICK_VALUE_MISSING":
+        reasons.append("cent_account_tick_value_missing")
+        return WorkerGuardResult(env, tuple(reasons), {})
     if None in (balance, equity, bid, ask, contract) or not equity or not contract:
         reasons.append("account_snapshot_incomplete")
         return WorkerGuardResult(env, tuple(reasons), {})
