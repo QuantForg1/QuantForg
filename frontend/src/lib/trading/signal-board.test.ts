@@ -9,6 +9,7 @@ import {
   signedPips,
   signedR,
   timeAgo,
+  goldLots,
   type BoardSignal,
 } from "./signal-board.ts";
 
@@ -27,5 +28,11 @@ const now = Date.parse("2026-12-30T12:00:00Z");
 assert.equal(timeAgo("2026-12-30T11:30:00Z", now), "30 min ago");
 assert.equal(asBoard({}), null);
 assert.notEqual(asBoard({ history: [], stats: {} }), null);
+
+// $1,000 at 1% = $10; stop $10 away -> 0.01 lot risks $10 -> 0.01 lots.
+assert.equal(goldLots(1000, 1, 3500, 3490).lots, 0.01);
+assert.equal(goldLots(5000, 2, 3500, 3490).lots, 0.1);
+assert.equal(goldLots(100, 1, 3500, 3480).lots, null);
+assert.equal(goldLots(100, 1, 3500, 3480).minLotRiskUsd, 20);
 
 console.log("signal-board tests passed");

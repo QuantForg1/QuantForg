@@ -60,3 +60,22 @@ def test_board_from_trending_bars_has_signals(monkeypatch):
     for s in board["history"]:
         assert s["status"] in {"WIN", "LOSS", "RUNNING"}
         assert s["side"] in {"BUY", "SELL"}
+
+
+def test_reasons_explain_the_signal():
+    sig = {
+        "side": "SELL",
+        "timeframe": "M15",
+        "signal_close": 3520.0,
+        "breakout_level": 3522.5,
+        "atr": 5.0,
+        "risk_pips": 100.0,
+        "target_pips": 200.0,
+        "confirmed_by_h1": True,
+        "quality_filter": True,
+    }
+    out = sb.reasons(sig, "DOWN")
+    titles = " ".join(r["title"] for r in out)
+    assert "down-trend" in titles and "20-bar low" in titles
+    assert "Confirmed by the H1 trend" in titles
+    assert "100 pips" in out[-1]["detail"]

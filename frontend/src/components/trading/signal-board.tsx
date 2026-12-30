@@ -6,7 +6,9 @@ import {
   Activity,
   ArrowDownRight,
   ArrowUpRight,
+  Calculator,
   CheckCircle2,
+  Lightbulb,
   Clock,
   Crosshair,
   Info,
@@ -21,6 +23,7 @@ import { signalBoardApi } from "@/lib/api/endpoints";
 import { cn } from "@/lib/utils";
 import {
   asBoard,
+  goldLots,
   price,
   progressPosition,
   signedPips,
@@ -212,61 +215,110 @@ function CurrentSignal({ board }: { board: SignalBoard }) {
   );
 }
 
-function StatCard({ label, value, cls }: { label: string; value: string; cls?: string }) {
+function WhyCard({ sig }: { sig: BoardSignal }) {
+  const reasons = sig.reasons ?? [];
+  if (!reasons.length) return null;
   return (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3">
-      <div className="text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">{label}</div>
-      <div className={cn("mt-1 font-mono text-lg font-semibold text-[var(--fg)]", cls)}>{value}</div>
-    </div>
+    <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--fg)]">
+        <Lightbulb className="h-4 w-4 text-[var(--accent)]" aria-hidden /> Why this signal
+      </h2>
+      <ol className="mt-3 space-y-3">
+        {reasons.map((r, i) => (
+          <li key={r.title} className="flex gap-3">
+            <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[11px] font-semibold text-[var(--accent)]">
+              {i + 1}
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-[var(--fg)]">{r.title}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-[var(--fg-muted)]">{r.detail}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
-function Stats({ board }: { board: SignalBoard }) {
-  const s = board.stats;
+const RISK_CHOICES = [0.5, 1, 2] as const;
+
+function SizeCard({ sig }: { sig: BoardSignal }) {
+  const [account, setAccount] = useState("1000");
+  const [risk, setRisk] = useState<number>(1);
+  const usd = Math.min(10_000_000, Number(account) || 0);
+  const r = goldLots(usd, risk, sig.entry, sig.stop_loss);
   return (
-    <section>
-      <h2 className="mb-2 text-sm font-semibold text-[var(--fg)]">Track record</h2>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <StatCard label="Win rate" value={s.win_rate == null ? "—" : `${s.win_rate}%`} />
-        <StatCard label="Net pips" value={signedPips(s.net_pips)} cls={tone(s.net_pips)} />
-        <StatCard label="Net R" value={signedR(s.net_r)} cls={tone(s.net_r)} />
-        <StatCard
-          label="Profit factor"
-          value={s.profit_factor == null ? "—" : s.profit_factor.toFixed(2)}
-        />
+    <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--fg)]">
+        <Calculator className="h-4 w-4 text-[var(--accent)]" aria-hidden /> Size it for your account
+      </h2>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <label className="space-y-1">
+          <span className="text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">Account (USD)</span>
+          <input
+            inputMode="numeric"
+            value={account}
+            onChange={(e) => setAccount(e.target.value.replace(/[^0-9]/g, "").slice(0, 8))}
+            className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 font-mono text-[15px] text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+          />
+        </label>
+        <div className="space-y-1">
+          <span className="text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">Risk per trade</span>
+          <div className="grid grid-cols-3 gap-1.5">
+            {RISK_CHOICES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setRisk(c)}
+                className={cn(
+                  "h-11 rounded-xl border text-sm",
+                  risk === c
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--fg)]"
+                    : "border-[var(--border)] text-[var(--fg-muted)]",
+                )}
+              >
+                {c}%
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
-      <p className="mt-2 text-xs text-[var(--fg-muted)]">
-        {s.closed} closed ({s.wins} won, {s.losses} lost) · {s.running} running · last{" "}
-        {s.signals} signals
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <Level label="Lot size" value={r.lots != null ? r.lots.toFixed(2) : "—"} accent="text-[var(--accent)]" />
+        <Level label="Money at risk" value={`$${r.riskUsd.toFixed(2)}`} />
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-[var(--fg-muted)]">
+        {r.lots != null
+          ? `If the stop is hit you lose about $${(r.lots * Math.abs(sig.entry - sig.stop_loss) * 100).toFixed(2)}; at the target you gain about $${(r.lots * Math.abs(sig.take_profit - sig.entry) * 100).toFixed(2)}.`
+          : `The smallest trade (0.01 lot) risks about $${r.minLotRiskUsd.toFixed(2)} on this signal, more than your budget. Skip it or use a cent account.`}{" "}
+        Standard gold contract (100 oz); check your broker&apos;s contract size.
       </p>
     </section>
   );
 }
 
-function HistoryRow({ sig }: { sig: BoardSignal }) {
-  const result = sig.status === "RUNNING" ? sig.floating_pips : sig.result_pips;
+function HowItWorks() {
+  const items = [
+    ["Gold only", "One market, one tested strategy: XAUUSD trend breakouts."],
+    ["Closed bars only", "A signal is published when an H1 or M15 bar closes, never mid-candle."],
+    ["Every signal has a stop", "Stop and target are fixed when the signal is published."],
+    ["Same rules as the robot", "QuantForg's robot trades these signals on connected accounts."],
+  ];
   return (
-    <li className="flex items-center gap-3 px-4 py-3">
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <SideBadge side={sig.side} />
-          <span className="text-[11px] text-[var(--fg-muted)]">{sig.timeframe}</span>
-          <StatusChip status={sig.status} />
-        </div>
-        <div className="mt-1 truncate font-mono text-xs text-[var(--fg-muted)]">
-          {price(sig.entry)} → {sig.exit_price != null ? price(sig.exit_price) : price(sig.current_price)}
-          <span className="ml-2 font-sans">{timeAgo(sig.published_at)}</span>
-        </div>
-      </div>
-      <div className="text-right">
-        <div className={cn("font-mono text-sm font-semibold", tone(result))}>
-          {signedPips(result)}
-        </div>
-        <div className="font-mono text-[11px] text-[var(--fg-muted)]">
-          {signedR(sig.status === "RUNNING" ? sig.floating_r : sig.result_r)}
-        </div>
-      </div>
-    </li>
+    <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+      <h2 className="text-sm font-semibold text-[var(--fg)]">How the signal works</h2>
+      <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+        {items.map(([t, d]) => (
+          <li key={t} className="flex gap-2.5">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--success)]" aria-hidden />
+            <div>
+              <p className="text-sm font-medium text-[var(--fg)]">{t}</p>
+              <p className="text-xs leading-relaxed text-[var(--fg-muted)]">{d}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -330,34 +382,14 @@ export function SignalBoardView() {
           </div>
 
           <CurrentSignal board={board} />
-          {board.running.length > 1 && (
-            <p className="text-xs text-[var(--fg-muted)]">
-              {board.running.length - 1} more signal{board.running.length > 2 ? "s" : ""} running
-              — see history below.
-            </p>
-          )}
-
-          <Stats board={board} />
-
-          <section>
-            <h2 className="mb-2 text-sm font-semibold text-[var(--fg)]">Signal history</h2>
-            {board.history.length ? (
-              <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
-                {board.history.map((sig) => (
-                  <HistoryRow key={sig.id} sig={sig} />
-                ))}
-              </ul>
-            ) : (
-              <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-[var(--fg-muted)]">
-                No signals in the last days yet.
-              </p>
-            )}
-          </section>
+          {board.current ? <WhyCard sig={board.current} /> : null}
+          {board.current ? <SizeCard sig={board.current} /> : null}
+          <HowItWorks />
 
           <section className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-xs leading-relaxed text-[var(--fg-muted)]">
             <div className="flex gap-2">
               <Target className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span>{board.method} 1 pip = $0.10 on gold.</span>
+              <span>1 pip = $0.10 on gold. Levels use market reference prices; your broker&apos;s prices can differ slightly.</span>
             </div>
             <div className="flex gap-2">
               <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
