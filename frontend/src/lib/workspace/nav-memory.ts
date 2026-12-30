@@ -146,7 +146,7 @@ export function labelForHref(href: string, fallback?: string): string {
     "/executions": "Executions",
     "/ai-signals": "Counsel",
     "/counsel": "Counsel",
-    "/signals": "Signals",
+    "/signals": "Signal",
     "/signal-intelligence": "Signal Intelligence",
     "/symbol-management": "Symbol Management",
     "/settings": "Settings",

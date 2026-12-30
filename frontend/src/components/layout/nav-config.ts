@@ -397,7 +397,7 @@ export const primaryRail: PrimaryNavItem[] = [
   },
   {
     href: "/signals",
-    label: "Signals",
+    label: "Signal",
     icon: Crosshair,
     hint: "Research intelligence · no broker required",
     match: ["/signals"],
@@ -1262,7 +1262,7 @@ export const appNav: NavGroup[] = [
       },
       {
         href: "/signals",
-        label: "Signals",
+        label: "Signal",
         icon: Crosshair,
         hint: "Market intelligence · research only",
       },
@@ -1814,7 +1814,7 @@ export const mobileTabNav: NavItem[] = [
   },
   {
     href: "/signals",
-    label: "Signals",
+    label: "Signal",
     icon: Crosshair,
     hint: "Signals",
   },

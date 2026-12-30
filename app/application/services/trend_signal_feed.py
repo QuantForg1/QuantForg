@@ -233,6 +233,11 @@ class TrendSignalFeed:
                 self._last_error = f"{type(exc).__name__}: {exc}"[:200]
                 logger.warning("trend_signal_feed_fetch_failed", timeframe=tf)
 
+    def bars(self) -> tuple[list[Bar], list[Bar]]:
+        """Copies of the cached M15 and H1 bars (refresh() fills them)."""
+        with self._lock:
+            return list(self._bars.get("M15") or []), list(self._bars.get("H1") or [])
+
     def snapshot(self, now: datetime | None = None) -> dict[str, Any]:
         now = now or datetime.now(UTC)
         with self._lock:
