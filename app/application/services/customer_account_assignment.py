@@ -6,9 +6,10 @@ accounts with active vault credentials qualify. An account already bound to a
 worker is never assigned twice. When every slot is busy the account waits
 (queued) — slots are never shared and capacity is never exceeded.
 
-The environment filter comes from QF_AUTO_ASSIGN_ENVIRONMENTS (default
-"demo"): LIVE multi-account submit is disabled, so LIVE accounts are only
-assigned when the owner explicitly widens it for read-only verification.
+Verification of a new login (read-only) gets a slot for any account type.
+Keeping a slot for TRADING needs an environment in QF_AUTO_ASSIGN_ENVIRONMENTS
+(default "demo"; live trading is owner-gated) and a paid plan, or an active
+free demo trial on a demo account.
 """
 
 from __future__ import annotations
@@ -58,7 +59,6 @@ def next_unassigned_account(
             SELECT a.id, a.user_id
               FROM public.broker_accounts a
              WHERE lower(a.status) = 'active'
-               AND lower(a.environment) = ANY($1::text[])
                AND EXISTS (
                      SELECT 1 FROM public.broker_credentials c
                       WHERE c.broker_account_id = a.id
@@ -74,13 +74,23 @@ def next_unassigned_account(
                -- trade for a paying subscriber. A verified account without
                -- an active subscription stays "connected" in the UI but
                -- does not hold a terminal other customers need.
+               -- Verifying a new login (read-only) works for any account
+               -- type, so real-account customers are never stuck waiting.
+               -- Trading needs an allowed environment and either a paid
+               -- plan or, on a demo account, an active free demo trial.
                AND (
                      coalesce(a.metadata->>'verification', '') <> 'connected'
-                  OR EXISTS (
-                     SELECT 1 FROM public.licenses l
-                      WHERE l.user_id = a.user_id
-                        AND lower(l.status) = 'active'
-                        AND (l.expires_at IS NULL OR l.expires_at > now())))
+                  OR (lower(a.environment) = ANY($1::text[])
+                      AND (EXISTS (
+                             SELECT 1 FROM public.licenses l
+                              WHERE l.user_id = a.user_id
+                                AND lower(l.status) = 'active'
+                                AND (l.expires_at IS NULL OR l.expires_at > now()))
+                        OR (lower(a.environment) = 'demo'
+                            AND EXISTS (
+                             SELECT 1 FROM public.demo_trials t
+                              WHERE t.user_id = a.user_id::text
+                                AND t.expires_at > now())))))
              ORDER BY a.created_at
              LIMIT 200
             """,

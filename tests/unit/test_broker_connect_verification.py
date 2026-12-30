@@ -123,6 +123,8 @@ def test_assignment_skips_verified_accounts_without_subscription() -> None:
     sql = seen[0]
     assert "metadata->>'verification'" in sql
     assert "public.licenses" in sql
+    # Active free demo trial on a demo account also keeps a trading slot.
+    assert "public.demo_trials" in sql
 
 
 def test_trial_start_is_discontinued() -> None:
