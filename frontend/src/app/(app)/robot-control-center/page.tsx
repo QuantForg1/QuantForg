@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { PageMotion } from "@/components/desk/motion";
 import { DemoTrialCard } from "@/components/growth/demo-trial-card";
+import { growthApi } from "@/lib/growth/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -182,6 +183,10 @@ export default function RobotControlCenterPage() {
   const plan = usePlanAccess();
   /** No plan: customers see one subscribe card, never broker or terminal status. */
   const locked = plan.planRequired || subscriptionInactive;
+  // The free demo trial card already explains plans; do not stack a second
+  // "Subscription required" card while the trial is available or running.
+  const trialQ = useQuery({ queryKey: ["growth", "demo-trial"], queryFn: growthApi.trial, retry: false });
+  const trialOffered = trialQ.data?.state === "available" || trialQ.data?.state === "active";
   /** Robot & Risk is open to every user; only the plan check hides it briefly. */
   const concealed = plan.loading;
 
@@ -271,7 +276,7 @@ export default function RobotControlCenterPage() {
 
       <DemoTrialCard />
 
-      {locked ? (
+      {locked && !trialOffered ? (
         <SubscribeRequiredCard />
       ) : subscriptionInactive ? (
         <div

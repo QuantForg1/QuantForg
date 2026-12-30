@@ -106,6 +106,58 @@ def extra_timeframes() -> set[str]:
     return {tf for tf in (p.strip() for p in raw.split(",")) if tf in _TF_ORDER}
 
 
+def _setting_decimal(name: str, default: str, lo: str, hi: str) -> Decimal | None:
+    raw = (trend_setting(name) or default).strip().lower()
+    if raw in {"", "off", "none", "0"}:
+        return None
+    try:
+        value = Decimal(raw)
+    except Exception:
+        return Decimal(default) if default not in {"", "off"} else None
+    return value if Decimal(lo) <= value <= Decimal(hi) else None
+
+
+def breakeven_trigger_r(timeframe: str) -> Decimal | None:
+    """+R at which the stop moves to entry + spread.
+
+    H1 always at +1R (tested). M15/M5 follow ``QF_TREND_BREAKEVEN_R``
+    (default 1, owner decision 30 Dec 2026; "off" restores the tested M15
+    behaviour of keeping the original stop).
+    """
+    fixed = BREAKEVEN_TRIGGER_R.get(timeframe)
+    if fixed is not None:
+        return fixed
+    return _setting_decimal("QF_TREND_BREAKEVEN_R", "1", "0.3", "3")
+
+
+def profit_lock() -> tuple[Decimal, Decimal] | None:
+    """(trigger R, locked R): at +1.5R the stop moves to +0.5R by default.
+
+    ``QF_TREND_LOCK_AT_R`` ("off" disables) and ``QF_TREND_LOCK_R``.
+    """
+    at = _setting_decimal("QF_TREND_LOCK_AT_R", "1.5", "0.5", "5")
+    keep = _setting_decimal("QF_TREND_LOCK_R", "0.5", "0.1", "4")
+    if at is None or keep is None or keep >= at:
+        return None
+    return at, keep
+
+
+def target_touch_close_enabled() -> bool:
+    """Close at market when the chart (bid) touches the target.
+
+    A SELL take profit fills on the ask, so a spread short of the target
+    the broker leaves the trade open while the chart shows the target hit.
+    ``QF_TREND_TARGET_TOUCH_CLOSE`` (default on).
+    """
+    return (
+        trend_setting("QF_TREND_TARGET_TOUCH_CLOSE") or "on"
+    ).strip().lower() not in {
+        "off",
+        "false",
+        "0",
+    }
+
+
 def trail_atr_multiple() -> Decimal | None:
     """Optional H1 trailing stop (``QF_TREND_TRAIL_ATR``, e.g. ``3``); off by
     default. Study: higher R per trade but lower total profit (136R -> 93-122R)."""
@@ -523,7 +575,12 @@ class TrendLiveExecutor:
         login: int | None,
         now: datetime | None = None,
     ) -> list[dict[str, Any]]:
-        """Breakeven (H1) and time stop (M15) for open trend positions."""
+        """Manage open trend positions every cycle.
+
+        Target touch -> close at market; 24h time stop (M5/M15); breakeven at
+        +1R; profit lock (+0.5R at +1.5R); optional H1 ATR trailing stop.
+        The stop only ever moves in the trade's favour.
+        """
         port = getattr(self.runtime, "guarded_manage", None)
         if port is None:
             return []
@@ -562,7 +619,36 @@ class TrendLiveExecutor:
                     }
                 )
                 continue
-            trigger = BREAKEVEN_TRIGGER_R.get(trade.timeframe)
+            target = current_tp if current_tp > 0 else (trade.take_profit or _D0)
+            touched = target > 0 and (
+                (side == "sell" and bid <= target) or (side == "buy" and bid >= target)
+            )
+            if touched and target_touch_close_enabled():
+                result = port.close_position(
+                    user_id=user_id,
+                    request_id=_request_id(trade.signal_key + "|tp"),
+                    symbol=symbol,
+                    side="sell" if side == "buy" else "buy",
+                    position=int(trade.order_ticket or 0),
+                    volume=volume,
+                    comment=f"{TREND_COMMENT_PREFIX} target",
+                    connected=True,
+                    login=login,
+                )
+                actions.append(
+                    {
+                        "signal_key": trade.signal_key,
+                        "action": "target_close",
+                        "outcome": str(getattr(result, "outcome", "")),
+                    }
+                )
+                logger.warning(
+                    "trend_target_touch_close",
+                    signal_key=trade.signal_key,
+                    outcome=str(getattr(result, "outcome", "")),
+                )
+                continue
+            trigger = breakeven_trigger_r(trade.timeframe)
             if trigger is None:
                 continue
             risk = abs(trade.entry - trade.stop_loss)
@@ -572,6 +658,11 @@ class TrendLiveExecutor:
             if favourable < risk * trigger:
                 continue
             new_sl = _round_price(entry + sign * (spread + BREAKEVEN_BUFFER), digits)
+            lock = profit_lock()
+            if lock is not None and favourable >= risk * lock[0]:
+                locked = _round_price(entry + sign * risk * lock[1], digits)
+                if (locked - new_sl) * sign > 0:
+                    new_sl = locked
             trail = trail_atr_multiple()
             if trail is not None and trade.timeframe == "H1":
                 h1_atr = self._h1_atr(symbol)
@@ -670,23 +761,6 @@ class TrendLiveExecutor:
         if equity <= 0:
             diag["reason"] = "EQUITY_UNAVAILABLE"
             return diag
-        try:
-            peak, peak_known = observe_equity_peak(equity)
-        except Exception:
-            peak, peak_known = None, False
-        diag["equity_peak"] = str(peak) if peak is not None else None
-        if not peak_known:
-            # Unknown high-water mark: the drawdown throttle cannot be checked,
-            # so no new entries (fail closed; existing positions are untouched).
-            diag["reason"] = "EQUITY_PEAK_UNAVAILABLE"
-            return diag
-        set_risk_scale(Decimal("1"))
-        self._base_risk_pct = active_max_planned_risk_pct()
-        scale = drawdown_risk_scale(equity, peak, peak_known=peak_known)
-        set_risk_scale(scale)
-        self._risk_scale = scale
-        diag["risk_scale"] = str(scale)
-
         positions = list(adapter.list_positions() or [])
         diag["closed_now"] = self.reconcile(positions)
 
@@ -710,6 +784,24 @@ class TrendLiveExecutor:
             user_id=user_id,
             login=login,
         )
+
+        # Open trades are managed above even when no new entry may open.
+        try:
+            peak, peak_known = observe_equity_peak(equity)
+        except Exception:
+            peak, peak_known = None, False
+        diag["equity_peak"] = str(peak) if peak is not None else None
+        if not peak_known:
+            # Unknown high-water mark: the drawdown throttle cannot be checked,
+            # so no new entries (fail closed; existing positions are untouched).
+            diag["reason"] = "EQUITY_PEAK_UNAVAILABLE"
+            return diag
+        set_risk_scale(Decimal("1"))
+        self._base_risk_pct = active_max_planned_risk_pct()
+        scale = drawdown_risk_scale(equity, peak, peak_known=peak_known)
+        set_risk_scale(scale)
+        self._risk_scale = scale
+        diag["risk_scale"] = str(scale)
 
         if not getattr(policy, "ok", False):
             diag["reason"] = "RUNTIME_POLICY_UNAVAILABLE"
