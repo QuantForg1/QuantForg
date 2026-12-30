@@ -537,3 +537,12 @@ async def test_same_account_saved_again_is_kept() -> None:
     assert len(accounts) == 1
     assert accounts[0].status == BrokerAccountStatus.ACTIVE
     assert (await store.load_password(user_id=user))[3] == "second"
+
+
+@pytest.mark.unit
+def test_live_selection_on_demo_account_is_not_refused() -> None:
+    WeltradeIntegrationService._reject_account_mode("demo", "live")
+    assert (
+        WeltradeIntegrationService._environment_name("demo", "XMGlobal-MT5 6", "live")
+        == "demo"
+    )
