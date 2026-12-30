@@ -71,10 +71,46 @@ def test_lifecycle_templates_render_next_step() -> None:
         assert "Finish your first Academy lesson" in r.html
         assert "profit" not in r.subject.lower()
     day7 = render_template("lifecycle_day7", ctx)
-    assert "30-day robot trial" not in day7.html
+    assert "3-day robot trial" not in day7.html
 
 
 def test_funnel_without_db_is_empty_but_shaped() -> None:
     f = act.funnel(30)
     assert f["stages"][0]["key"] == "signups"
     assert all(s["count"] == 0 for s in f["stages"])
+
+
+def test_trial_is_three_days() -> None:
+    from datetime import UTC, datetime
+
+    from app.application.services import demo_trial as dt
+
+    dt.reset_for_tests()
+    now = datetime(2027, 1, 4, 12, tzinfo=UTC)
+    st = dt.start("trial-user-3d", now=now)
+    assert dt.TRIAL_DAYS == 3
+    assert st["days"] == 3
+    assert st["days_left"] == 3
+    assert st["hours_left"] == 72
+
+
+def test_trial_email_stages() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    start = datetime(2027, 1, 1, 12, tzinfo=UTC)
+    end = start + timedelta(days=3)
+    assert le.trial_stage(start, end, start + timedelta(hours=1)) is None
+    assert (
+        le.trial_stage(start, end, end - timedelta(hours=20)) == "account_trial_ending"
+    )
+    assert le.trial_stage(start, end, end + timedelta(hours=2)) == "account_trial_ended"
+    assert le.trial_stage(start, end, end + timedelta(days=5)) is None
+
+
+def test_trial_templates_render() -> None:
+    for key in ("account_trial_started", "account_trial_ending", "account_trial_ended"):
+        r = render_template(
+            key, {"name": "Amina", "ends_text": "Monday 4 January, 12:00 UTC"}
+        )
+        assert "demo" in r.html.lower()
+        assert "guarantee" not in r.subject.lower()

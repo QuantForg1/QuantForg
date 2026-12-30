@@ -42,9 +42,16 @@ async def demo_trial_start(user: CurrentUser) -> dict[str, Any]:
     from app.application.services import demo_trial as dt
 
     try:
-        return await asyncio.to_thread(dt.start, str(user.id))
+        out = await asyncio.to_thread(dt.start, str(user.id))
     except dt.TrialError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if out.get("expires_at"):
+        from datetime import datetime
+
+        from app.application.services.lifecycle_email import send_trial_started
+
+        send_trial_started(str(user.id), datetime.fromisoformat(out["expires_at"]))
+    return out
 
 
 # ------------------------------------------------------------- activation

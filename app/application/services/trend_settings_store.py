@@ -196,11 +196,11 @@ SETTINGS: dict[str, dict[str, Any]] = {
     },
     "QF_DEMO_TRIAL": {
         "help": (
-            "On = each customer can start one free 30-day robot trial that works "
+            "On = each customer can start one free 3-day robot trial that works "
             "only on accounts MT5 reports as demo. Off = no new trials and "
             "running trials stop. Default on."
         ),
-        "label": "Free 30-day demo trial",
+        "label": "Free 3-day demo trial",
         "check": _onoff,
     },
     "QF_LIFECYCLE_EMAILS": {

@@ -18,7 +18,7 @@ const faqs = [
   },
   {
     q: "Is there a free trial?",
-    a: "Yes, on demo accounts. Each customer can run the robot free for 30 days on an MT5 account that MT5 reports as demo, with no payment and no real money. The Academy, the trading tools, the live gold chart and the journal are free. Running the robot on a live account and real-time signals need an active Starter, Professional or Premium subscription.",
+    a: "Yes, on demo accounts. Each customer can run the robot free for 3 days on an MT5 account that MT5 reports as demo, with no payment and no real money. The Academy, the trading tools, the live gold chart and the journal are free. Running the robot on a live account and real-time signals need an active Starter, Professional or Premium subscription.",
   },
   {
     q: "What happens when my subscription ends?",

@@ -8,6 +8,7 @@ export type DemoTrial = {
   started_at?: string;
   expires_at?: string;
   days_left?: number;
+  hours_left?: number;
 };
 
 export type CompetitionRow = {

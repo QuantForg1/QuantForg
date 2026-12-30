@@ -147,6 +147,15 @@ async def _safe_entitlement(uid: UUID) -> bool | None:
         from app.application.services.entitlements import check_trading_entitlement
 
         ent = await asyncio.to_thread(check_trading_entitlement, user_id=uid)
+        if not ent.allowed and ent.reason == "SUBSCRIPTION_INACTIVE":
+            # Free demo trial: controls unlock; Start still verifies from MT5
+            # that the account is demo before the robot may trade it.
+            from app.application.services.demo_trial import demo_trial_active
+
+            if await asyncio.to_thread(demo_trial_active, str(uid)):
+                ent = await asyncio.to_thread(
+                    check_trading_entitlement, user_id=uid, environment="demo"
+                )
         return bool(ent.allowed)
     except Exception:
         return None

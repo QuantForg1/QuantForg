@@ -67,7 +67,7 @@ const STEPS = [
     title: "Review plans before you subscribe",
     detail: FREE_TRIAL_AVAILABLE
       ? "See the pricing page for the current offer."
-      : `Current software prices: ${BILLING_PLANS.map((plan) => `${plan.name} ${formatUsd(plan.monthlyPriceUsd)}`).join(", ")}. The robot can run free for 30 days on a demo account; live accounts need a plan. A plan does not bypass a risk check, and opening the pricing page is not a subscription.`,
+      : `Current software prices: ${BILLING_PLANS.map((plan) => `${plan.name} ${formatUsd(plan.monthlyPriceUsd)}`).join(", ")}. The robot can run free for 3 days on a demo account; live accounts need a plan. A plan does not bypass a risk check, and opening the pricing page is not a subscription.`,
     href: "/pricing",
     checklist: "plans" as const,
   },

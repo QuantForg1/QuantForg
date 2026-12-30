@@ -559,7 +559,7 @@ _register(
             Steps(
                 [
                     "Pick your goal on the dashboard to see your first steps.",
-                    "Connect an MT5 demo account and try the robot free for 30 days.",
+                    "Connect an MT5 demo account and try the robot free for 3 days.",
                     "Set your risk per trade and daily loss limit.",
                     "Learn the basics free in the QuantForg Academy, with certificates.",
                     "Choose a plan when you are ready to trade a live account.",
@@ -1045,7 +1045,7 @@ _FREE_ITEMS = [
     "Trading tools: lot size, pip value, margin, risk of ruin and prop challenge checker.",
     "A live XAUUSD chart and the weekly gold outlook.",
     "A trading journal for your own trades.",
-    "A 30-day robot trial on a demo account, so you can watch it before you pay.",
+    "A 3-day robot trial on a demo account, so you can watch it before you pay.",
 ]
 
 _register(
@@ -1152,10 +1152,198 @@ _register(
         ],
         sample={
             "name": "Amina",
-            "next_title": "Start the free 30-day demo trial",
+            "next_title": "Start the free 3-day demo trial",
             "next_detail": "The robot trades your demo account so you can watch it work.",
         },
         risk_note=True,
+    )
+)
+
+
+# ------------------------------------------------------------- demo trial
+# The free 3-day robot trial on demo accounts. Facts only: when it started,
+# when it ends, what it covers. No result is promised.
+
+
+def _trial_end(c: Ctx) -> str:
+    return _s(c, "ends_text", "in 3 days")
+
+
+_register(
+    Template(
+        key="account_trial_started",
+        category="account",
+        name="Demo trial started",
+        description="Sent when a customer starts the free 3-day demo robot trial.",
+        subject=lambda c: "Your free 3-day robot trial has started",
+        preheader=lambda c: f"The robot can trade your MT5 demo account until {_trial_end(c)}.",
+        blocks=lambda c: [
+            Heading("Your demo trial is on"),
+            Paragraph(
+                f"{_hello(c)} your free trial has started. Until **{_trial_end(c)}** "
+                "the QuantForg robot may trade an MT5 account that MT5 reports as "
+                "**demo**. No payment, no real money."
+            ),
+            Steps(
+                [
+                    "Connect your MT5 demo account on the Broker page, if you have not yet.",
+                    "Open Robot control and press Start.",
+                    "Watch the trades, the risk per trade and the daily loss limit on your dashboard.",
+                ]
+            ),
+            Button("Open Robot control", _url(c, "robot_url", "/robot-control-center")),
+            Callout(
+                "Live accounts are not part of the trial. A demo result does not "
+                "guarantee a live result.",
+                tone="info",
+            ),
+        ],
+        sample={"name": "Amina", "ends_text": "Friday 2 January, 14:00 UTC"},
+        risk_note=True,
+    )
+)
+
+_register(
+    Template(
+        key="account_trial_ending",
+        category="account",
+        name="Demo trial ends in 24 hours",
+        description="About a day before the free demo trial ends.",
+        subject=lambda c: "Your free robot trial ends tomorrow",
+        preheader=lambda c: f"It ends {_trial_end(c)}. Here is what happens next.",
+        blocks=lambda c: [
+            Heading("One day left"),
+            Paragraph(
+                f"{_hello(c)} your free demo trial ends **{_trial_end(c)}**. "
+                "After that the robot stops opening new trades on your demo "
+                "account. Trades already open keep their stop loss and take profit."
+            ),
+            Paragraph(
+                "To keep using the robot, choose a plan. A plan is also what lets "
+                "the robot trade a live account."
+            ),
+            Button("See plans", _url(c, "pricing_url", "/pricing")),
+            Paragraph(
+                "The Academy, the trading tools, the live gold chart and your "
+                "journal stay free.",
+                small=True,
+            ),
+        ],
+        sample={"name": "Amina", "ends_text": "tomorrow at 14:00 UTC"},
+        risk_note=True,
+    )
+)
+
+_register(
+    Template(
+        key="account_trial_ended",
+        category="account",
+        name="Demo trial ended",
+        description="Sent once after the free demo trial ends.",
+        subject=lambda c: "Your free robot trial has ended",
+        preheader=lambda c: "Choose a plan to keep the robot running.",
+        blocks=lambda c: [
+            Heading("Your demo trial has ended"),
+            Paragraph(
+                f"{_hello(c)} your 3-day demo trial has ended, so the robot no "
+                "longer opens new trades for you. Your broker connection and "
+                "your history stay saved."
+            ),
+            Button("Choose a plan", _url(c, "pricing_url", "/pricing")),
+            Paragraph(
+                "Questions about the plans or the robot's risk settings? Reply to "
+                "this email and we will help.",
+                small=True,
+            ),
+        ],
+        sample={"name": "Amina"},
+        risk_note=True,
+    )
+)
+
+
+# ------------------------------------------------------------ broker link
+
+
+_register(
+    Template(
+        key="account_broker_connected",
+        category="account",
+        name="MT5 account connected",
+        description="MT5 accepted the login for the customer's broker account.",
+        subject=lambda c: "Your MT5 account is connected",
+        preheader=lambda c: f"{_s(c, 'broker', 'Your broker')} account {_s(c, 'account')} passed verification.",
+        blocks=lambda c: [
+            Heading("MT5 account connected"),
+            Paragraph(
+                f"{_hello(c)} MT5 accepted the login for your "
+                f"**{_s(c, 'broker', 'broker')}** account **{_s(c, 'account')}** "
+                f"({_s(c, 'environment', 'account')})."
+            ),
+            Details(
+                [
+                    ("Broker", _s(c, "broker", "—")),
+                    ("Server", _s(c, "server", "—")),
+                    ("Account", _s(c, "account", "—")),
+                    ("Type", _s(c, "environment", "—").capitalize()),
+                ]
+            ),
+            Paragraph(
+                "Your funds stay at your broker. The robot trades only after you "
+                "press Start, and only within the risk limits you set."
+            ),
+            Button("Open Robot control", _url(c, "robot_url", "/robot-control-center")),
+        ],
+        sample={
+            "name": "Amina",
+            "broker": "Exness",
+            "server": "Exness-MT5Trial8",
+            "account": "***4821",
+            "environment": "demo",
+        },
+        risk_note=True,
+    )
+)
+
+_register(
+    Template(
+        key="account_broker_rejected",
+        category="account",
+        name="MT5 login rejected",
+        description="MT5 refused the login; the saved details were deleted.",
+        subject=lambda c: "We could not connect your MT5 account",
+        preheader=lambda c: _s(c, "message", "MT5 rejected the login."),
+        blocks=lambda c: [
+            Heading("MT5 rejected the login"),
+            Paragraph(
+                f"{_hello(c)} we tried to log in to your "
+                f"**{_s(c, 'broker', 'broker')}** account **{_s(c, 'account')}**, "
+                "but MT5 refused it."
+            ),
+            Callout(
+                _s(c, "message", "Check the account number, password and server."),
+                tone="warning",
+                title="Reason from MT5",
+            ),
+            Steps(
+                [
+                    "Copy the exact server name from your broker's portal or the MT5 login window.",
+                    "Use the master (trading) password, not the investor password.",
+                    "Check the account is active and not archived by the broker.",
+                ]
+            ),
+            Paragraph(
+                "For your safety the details you entered were deleted. You can try "
+                "again at any time."
+            ),
+            Button("Try again", _url(c, "broker_url", "/broker")),
+        ],
+        sample={
+            "name": "Amina",
+            "broker": "Exness",
+            "account": "***4821",
+            "message": "MT5 rejected the login: check the account number, password and server.",
+        },
     )
 )
 
