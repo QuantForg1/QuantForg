@@ -49,7 +49,8 @@ TRADER_BROKER_MESSAGES: dict[str, str] = {
         "Open positions could not be read, so the account was not switched."
     ),
     ACCOUNT_MODE_MISMATCH: (
-        "Live or Demo does not match the account the terminal verified."
+        "This is a LIVE (real money) account. Choose Live instead of Demo, "
+        "then connect again."
     ),
     OWNERSHIP_HELD: (
         "This attached account is owned by another user. Enter the account "

@@ -49,7 +49,7 @@ const TRADER_ERROR_COPY: Record<string, string> = {
   EXPOSURE_UNVERIFIED:
     "Open positions could not be read, so the account was not switched.",
   ACCOUNT_MODE_MISMATCH:
-    "Live or Demo does not match the account the terminal verified.",
+    "This is a LIVE (real money) account. Choose Live instead of Demo, then connect again.",
   OWNERSHIP_HELD:
     "This attached account is owned by another user. Enter the account password to claim it. A gateway that is online does not grant ownership.",
 };

@@ -1122,14 +1122,11 @@ class WeltradeIntegrationService:
         label = str(mode or "").strip().lower()
         if label in {"real", "live"} and account_type == "demo":
             raise RuntimeError(
-                "ACCOUNT_MODE_MISMATCH: The terminal account is live. "
+                "ACCOUNT_MODE_MISMATCH_LIVE: The terminal account is live. "
                 "Choose Live, not Demo."
             )
-        if label in {"demo", "contest"} and account_type == "live":
-            raise RuntimeError(
-                "ACCOUNT_MODE_MISMATCH: The terminal account is demo. "
-                "Choose Demo, not Live."
-            )
+        # Live chosen but MT5 says demo: no real money at stake, so the
+        # MT5-verified environment (demo) is used instead of refusing.
 
     async def _persist_selected_account(
         self,
