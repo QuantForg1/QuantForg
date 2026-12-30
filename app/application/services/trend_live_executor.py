@@ -938,6 +938,28 @@ class TrendLiveExecutor:
             diag["reason"] = "NET_RR_BELOW_FLOOR"
             return diag
 
+        # Customers' own MT5 accounts get the same signal (each sized from
+        # its own equity at order time). Never blocks the owner's trade.
+        try:
+            from app.application.services.customer_signal_fanout import (
+                fan_out_signal,
+            )
+
+            _sgn = Decimal(1) if side == "buy" else Decimal(-1)
+            diag["customer_fanout"] = fan_out_signal(
+                signal_key=key,
+                symbol=str(symbol),
+                side=side,
+                entry=entry,
+                stop_loss=_round_price(entry - _sgn * stop, digits),
+                take_profit=_round_price(
+                    entry + _sgn * stop * Decimal(str(TARGET_R)), digits
+                ),
+                timeframe=timeframe,
+            )
+        except Exception as exc:
+            logger.warning("customer_signal_fanout_failed", error=type(exc).__name__)
+
         open_risk = _D0
         for pos in ours:
             sl = _dec(getattr(pos, "stop_loss", 0) or 0)

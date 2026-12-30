@@ -109,6 +109,24 @@ class BrokerExecutionReport:
     raw_safe: dict[str, Any] = field(default_factory=dict)
 
 
+SIGNAL_MAX_AGE_SECONDS = 600
+
+
+def _signal_age_reason(job_payload: dict[str, Any], now: datetime | None) -> str:
+    """A signal older than 10 minutes is not sent: the setup has moved on."""
+    raw = job_payload.get("signal_at")
+    if not raw:
+        return ""
+    try:
+        at = datetime.fromisoformat(str(raw))
+    except ValueError:
+        return "signal_time_invalid"
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    age = ((now or datetime.now(UTC)) - at).total_seconds()
+    return "signal_expired" if age > SIGNAL_MAX_AGE_SECONDS else ""
+
+
 def _risk_size(
     job_payload: dict[str, Any],
     snapshot: dict[str, Any] | None,
@@ -236,6 +254,9 @@ def authorize_worker_execution(
     stop_loss = job_payload.get("stop_loss") or job_payload.get("sl")
     take_profit = job_payload.get("take_profit") or job_payload.get("tp")
     entry = job_payload.get("entry")
+    age_reason = _signal_age_reason(job_payload, now)
+    if age_reason:
+        reasons.append(age_reason)
     sizing = _risk_size(job_payload, account_snapshot, entry, stop_loss, side)
     if sizing is not None:
         if sizing.ok:

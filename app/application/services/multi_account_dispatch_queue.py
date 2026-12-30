@@ -160,6 +160,8 @@ class DurableDispatchQueue:
                                     )
                                 )
                             ),
+                            # Order-time age check refuses stale signals.
+                            "signal_at": signal.created_at.isoformat(),
                             "account_environment": str(
                                 (signal.metadata or {}).get("account_environment")
                                 or "demo"
