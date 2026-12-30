@@ -28,9 +28,13 @@ const expectedOrder: Mt5BrokerSlug[] = [
   "ic-markets",
   "pepperstone",
   "fp-markets",
+  "deriv",
+  "tickmill",
+  "vantage",
+  "roboforex",
 ];
 
-assert.equal(MT5_BROKER_OPTIONS.length, 8);
+assert.equal(MT5_BROKER_OPTIONS.length, 12);
 assert.deepEqual(
   MT5_BROKER_OPTIONS.map((b) => b.slug),
   expectedOrder,

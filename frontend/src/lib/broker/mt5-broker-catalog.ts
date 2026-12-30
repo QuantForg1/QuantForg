@@ -17,7 +17,11 @@ export type Mt5BrokerSlug =
   | "justmarkets"
   | "ic-markets"
   | "pepperstone"
-  | "fp-markets";
+  | "fp-markets"
+  | "deriv"
+  | "tickmill"
+  | "vantage"
+  | "roboforex";
 
 export type Mt5ConnectionStatus =
   | "production_verified"
@@ -237,6 +241,56 @@ export const MT5_BROKER_OPTIONS: readonly Mt5BrokerOption[] = [
     customerSelectable: true,
     servers: { live: ["FPMarketsSC-Live"], demo: [] },
   },
+  // Added 2026-12-30. Selectable; shown as Verified only after a worker login
+  // succeeds for that broker. Server names from each broker's own help pages.
+  {
+    slug: "deriv",
+    name: "Deriv",
+    // Neutral QuantForg monogram (not the broker's trademark logo).
+    logoSrc: "/brand/brokers/deriv-mark.svg",
+    website: "https://deriv.com",
+    connectionStatus: "not_verified",
+    connectable: false,
+    customerSelectable: true,
+    servers: {
+      live: ["DerivSVG-Server", "DerivSVG-Server-02", "DerivBVI-Server"],
+      demo: ["Deriv-Demo"],
+    },
+  },
+  {
+    slug: "tickmill",
+    name: "Tickmill",
+    // Neutral QuantForg monogram (not the broker's trademark logo).
+    logoSrc: "/brand/brokers/tickmill-mark.svg",
+    website: "https://www.tickmill.com",
+    connectionStatus: "not_verified",
+    connectable: false,
+    customerSelectable: true,
+    servers: { live: ["Tickmill-Live"], demo: ["Tickmill-DemoUK"] },
+  },
+  {
+    slug: "vantage",
+    name: "Vantage",
+    // Neutral QuantForg monogram (not the broker's trademark logo).
+    logoSrc: "/brand/brokers/vantage-mark.svg",
+    website: "https://www.vantagemarkets.com",
+    connectionStatus: "not_verified",
+    connectable: false,
+    customerSelectable: true,
+    servers: { live: ["VantageInternational-Live"], demo: ["VantageInternational-Demo"] },
+  },
+  {
+    slug: "roboforex",
+    name: "RoboForex",
+    // Neutral QuantForg monogram (not the broker's trademark logo).
+    logoSrc: "/brand/brokers/roboforex-mark.svg",
+    website: "https://roboforex.com",
+    connectionStatus: "not_verified",
+    connectable: false,
+    customerSelectable: true,
+    // MT5 names do not say demo or live; MT5 confirms it after login.
+    servers: { live: [], demo: [] },
+  },
 ] as const;
 
 export function brokerBySlug(slug: string | null | undefined): Mt5BrokerOption | undefined {
@@ -276,6 +330,10 @@ export function matchBrokerByServer(server: string | null | undefined): Mt5Broke
     { slug: "ic-markets", needles: ["icmarkets", "icmarketssc", "icmarketseu"] },
     { slug: "pepperstone", needles: ["pepperstone"] },
     { slug: "fp-markets", needles: ["fpmarkets", "fpmarketsllc"] },
+    { slug: "deriv", needles: ["deriv"] },
+    { slug: "tickmill", needles: ["tickmill"] },
+    { slug: "vantage", needles: ["vantage"] },
+    { slug: "roboforex", needles: ["roboforex"] },
   ];
   for (const row of patterns) {
     if (row.needles.some((n) => hay.includes(n.replace(/\s+/g, "")))) {

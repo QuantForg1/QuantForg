@@ -15,7 +15,7 @@ import {
   brokerVerificationStatusCode,
 } from "./mt5-broker-catalog.ts";
 
-assert.equal(MT5_BROKER_OPTIONS.length, 8);
+assert.equal(MT5_BROKER_OPTIONS.length, 12);
 assert.deepEqual(
   MT5_BROKER_OPTIONS.map((b) => b.slug),
   [
@@ -27,6 +27,10 @@ assert.deepEqual(
     "ic-markets",
     "pepperstone",
     "fp-markets",
+    "deriv",
+    "tickmill",
+    "vantage",
+    "roboforex",
   ],
 );
 assert.equal(brokerBySlug("weltrade")?.connectable, true);
@@ -49,7 +53,12 @@ assert.equal(
   ).length,
   8,
 );
-assert.ok(MT5_BROKER_OPTIONS.every((b) => b.connectable === true));
+assert.ok(MT5_BROKER_OPTIONS.slice(0, 8).every((b) => b.connectable === true));
+assert.ok(
+  MT5_BROKER_OPTIONS.slice(8).every((b) => b.connectionStatus === "not_verified"),
+);
+assert.equal(matchBrokerByServer("DerivSVG-Server-02")?.slug, "deriv");
+assert.equal(matchBrokerByServer("RoboForex-Pro")?.slug, "roboforex");
 assert.ok(MT5_BROKER_OPTIONS.every((b) => b.customerSelectable));
 assert.equal(matchBrokerByServer("Weltrade-Real")?.slug, "weltrade");
 assert.equal(matchBrokerByServer("JustMarkets-Live2")?.slug, "justmarkets");
@@ -152,7 +161,8 @@ assert.equal(
 
 for (const broker of MT5_BROKER_OPTIONS) {
   assert.ok(broker.logoSrc.startsWith("/brand/brokers/"));
-  assert.equal(broker.connectable, true);
+  // Verified brokers are connectable; new ones until a worker login proves it.
+  assert.equal(broker.connectable, broker.connectionStatus !== "not_verified");
 }
 
 console.log("mt5-broker-catalog: ok");

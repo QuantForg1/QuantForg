@@ -624,6 +624,7 @@ class Mt5WorkerApiFacade:
         account_id = worker.broker_account_id
         if bool(payload.get("ok")) and bool(payload.get("trade_allowed")):
             bcv.mark(account_id, state=bcv.CONNECTED)
+            _persist_verified_environment(account_id, payload)
             # Verified. Without an active subscription the robot does not
             # trade, so the terminal is handed back for other customers; the
             # account stays verified/connected in the user's UI.
@@ -1014,6 +1015,34 @@ class Mt5WorkerApiFacade:
             logger.warning(
                 "mt5_worker_cp_persist_failed worker_id=%s", worker.worker_id
             )
+
+
+def _persist_verified_environment(account_id: Any, payload: dict[str, Any]) -> None:
+    """Store the account type MT5 reported (demo/live) on the account.
+
+    Some brokers use one server for demo and real accounts (e.g. RoboForex-ECN),
+    so the type guessed from the server name at sign-up can be wrong. Robot
+    start and the free trial read this column. Never raises.
+    """
+    mode = str(payload.get("trade_mode") or "").strip().lower()
+    env = (
+        "demo"
+        if mode in {"demo", "contest"}
+        else "live" if mode in {"real", "live"} else ""
+    )
+    if not env:
+        return
+    try:
+        from app.infrastructure.persistence.direct_postgres import execute
+
+        execute(
+            "UPDATE public.broker_accounts SET environment = $2, updated_at = now() "
+            "WHERE id = $1::uuid AND lower(coalesce(environment, '')) <> $2",
+            str(account_id),
+            env,
+        )
+    except Exception:
+        logger.warning("verified_environment_persist_failed")
 
 
 def _verified_or_stored_environment(account_id: Any, payload: dict[str, Any]) -> str:

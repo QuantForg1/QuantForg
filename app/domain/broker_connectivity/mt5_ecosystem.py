@@ -432,6 +432,102 @@ MT5_ECOSYSTEM: tuple[MT5BrokerProfile, ...] = (
         notes="FP Markets MT5 — connectable only after Windows verify.",
         priority=8,
     ),
+    # 2026-12-30: added for African and global retail demand. Server names are
+    # from each broker's own help pages; connectivity is verified per broker on
+    # the Windows worker before it is shown as Verified.
+    MT5BrokerProfile(
+        slug="deriv",
+        name="Deriv",
+        website="https://deriv.com",
+        regions=("Global", "Africa"),
+        account_types=("financial", "standard", "swap_free", "demo"),
+        order_types=("market", "limit", "stop", "stop_limit"),
+        server_match_patterns=("deriv",),
+        # deriv.com: Deriv-Demo (demo); DerivSVG-Server / -02, DerivBVI-Server
+        # / -02 / -03 (real, by jurisdiction).
+        server_hints=(
+            "Deriv-Demo",
+            "DerivSVG-Server",
+            "DerivSVG-Server-02",
+            "DerivBVI-Server",
+            "DerivBVI-Server-02",
+            "DerivBVI-Server-03",
+        ),
+        onboarding=_mt5_onboarding(
+            brand="Deriv",
+            website="https://deriv.com",
+            search_terms="Deriv, DerivSVG, DerivBVI",
+            server_note=(
+                "The server depends on your Deriv company (SVG, BVI ...); copy "
+                "it from the Deriv MT5 dashboard."
+            ),
+        ),
+        notes="Deriv MT5 (financial accounts list XAUUSD).",
+        priority=9,
+    ),
+    MT5BrokerProfile(
+        slug="tickmill",
+        name="Tickmill",
+        website="https://www.tickmill.com",
+        regions=("Global", "EU", "UK", "Africa"),
+        account_types=("classic", "raw", "demo"),
+        order_types=("market", "limit", "stop", "stop_limit"),
+        server_match_patterns=("tickmill",),
+        # tickmill.com server notice: Tickmill-Live, Tickmill-DemoUK.
+        server_hints=("Tickmill-Live", "Tickmill-DemoUK"),
+        onboarding=_mt5_onboarding(
+            brand="Tickmill",
+            website="https://www.tickmill.com",
+            search_terms="Tickmill",
+            server_note="Copy the exact server shown in the Tickmill Client Area.",
+        ),
+        notes="Tickmill MT5.",
+        priority=10,
+    ),
+    MT5BrokerProfile(
+        slug="vantage",
+        name="Vantage",
+        website="https://www.vantagemarkets.com",
+        regions=("Global",),
+        account_types=("standard", "raw", "demo"),
+        order_types=("market", "limit", "stop", "stop_limit"),
+        server_match_patterns=("vantage",),
+        server_hints=("VantageInternational-Live", "VantageInternational-Demo"),
+        onboarding=_mt5_onboarding(
+            brand="Vantage",
+            website="https://www.vantagemarkets.com",
+            search_terms="Vantage, VantageInternational",
+            server_note=(
+                "Live servers are numbered (e.g. VantageInternational-Live 4); "
+                "copy the exact one from the Vantage portal."
+            ),
+        ),
+        notes="Vantage MT5.",
+        priority=11,
+    ),
+    MT5BrokerProfile(
+        slug="roboforex",
+        name="RoboForex",
+        website="https://roboforex.com",
+        regions=("Global", "Africa"),
+        account_types=("pro", "procent", "ecn", "prime", "demo"),
+        order_types=("market", "limit", "stop", "stop_limit"),
+        server_match_patterns=("roboforex",),
+        # roboforex.com: MT5 RoboForex-Pro (Pro, ProCent, Demo Pro) and
+        # RoboForex-ECN (ECN, Prime, Demo). ProCent is a cent account.
+        server_hints=("RoboForex-Pro", "RoboForex-ECN"),
+        onboarding=_mt5_onboarding(
+            brand="RoboForex",
+            website="https://roboforex.com",
+            search_terms="RoboForex",
+            server_note=(
+                "MT5 Pro, ProCent and Demo Pro use RoboForex-Pro; ECN, Prime and "
+                "Demo use RoboForex-ECN. Demo or live is confirmed from MT5."
+            ),
+        ),
+        notes="RoboForex MT5, including ProCent cent accounts.",
+        priority=12,
+    ),
 )
 
 
