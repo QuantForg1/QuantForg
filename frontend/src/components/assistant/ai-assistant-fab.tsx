@@ -89,7 +89,7 @@ export function AiAssistantFab({ placement = "app" }: { placement?: "app" | "pub
   return (
     <div
       className={cn(
-        "pointer-events-none fixed right-3 z-40 flex items-end gap-2 sm:right-5",
+        "qf-ai-fab-dock pointer-events-none fixed right-3 z-40 flex items-end gap-2 sm:right-5",
         placement === "app"
           ? "bottom-[calc(5.75rem+env(safe-area-inset-bottom))] lg:bottom-6"
           : "bottom-[calc(1.25rem+env(safe-area-inset-bottom))]",

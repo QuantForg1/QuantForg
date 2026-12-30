@@ -42,12 +42,9 @@ export const RealtimeMeta = memo(function RealtimeMeta({
 }) {
   return (
     <p className={cn("text-[11px] text-[var(--fg-subtle)]", className)} aria-live="polite">
-      {status.isLeader ? "Leader tab" : "Follower tab"}
-      {" · "}
-      {status.visible ? "Visible" : "Background"}
       {status.updatedAt
-        ? ` · Updated ${formatRelativeTime(new Date(status.updatedAt).toISOString())}`
-        : null}
+        ? `Updated ${formatRelativeTime(new Date(status.updatedAt).toISOString())}`
+        : "Waiting for the first update"}
       {status.lastError ? ` · ${status.lastError}` : null}
     </p>
   );

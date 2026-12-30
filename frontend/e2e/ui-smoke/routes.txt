@@ -39,3 +39,4 @@
 /incidents
 /economic-calendar
 /status
+/journal/orders

@@ -186,7 +186,7 @@ export default function TrackRecordPage() {
         </p>
         <HealthBanner />
         {q.isLoading ? <p className="mt-8 text-sm">Loading…</p> : null}
-        {d && !d.available ? (
+        {(d && !d.available) || (q.isError && !d) ? (
           <p className="mt-8 text-sm text-[var(--muted)]">
             Track record is temporarily unavailable. Please try again shortly.
           </p>
@@ -203,13 +203,21 @@ export default function TrackRecordPage() {
         ) : null}
         {d?.available ? (
           <>
-            <div className="mt-8 grid gap-4 sm:grid-cols-3">
-              <Card title="Last 7 days" s={d.last_7_days} />
-              <Card title="Last 30 days" s={d.last_30_days} />
-              <Card title="All time" s={d.all_time} />
-            </div>
+            {d.all_time?.trades ? (
+              <div className="mt-8 grid gap-4 sm:grid-cols-3">
+                <Card title="Last 7 days" s={d.last_7_days} />
+                <Card title="Last 30 days" s={d.last_30_days} />
+                <Card title="All time" s={d.all_time} />
+              </div>
+            ) : (
+              <p className="mt-8 rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 text-sm text-[var(--muted)]">
+                No closed trades are on this record yet. Results appear here after a trade closes.
+              </p>
+            )}
             <CurveChart pts={d.equity_curve_r ?? []} />
             {d.rules ? <Rules r={d.rules} /> : null}
+            {d.recent?.length ? (
+            <>
             <h2 className="mt-10 text-lg font-semibold">Latest trades</h2>
             <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--border)]">
               <table className="w-full text-sm">
@@ -235,6 +243,8 @@ export default function TrackRecordPage() {
                 </tbody>
               </table>
             </div>
+            </>
+            ) : null}
             <p className="mt-6 text-xs text-[var(--muted)]">
               {d.disclosure} Trading gold involves a high risk of loss. See our{" "}
               <a className="underline" href="/risk-disclosure">

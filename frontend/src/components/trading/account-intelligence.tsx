@@ -59,11 +59,11 @@ export function AccountIntelligence() {
       <PageHeader
         eyebrow="Intelligence"
         title="Account intelligence"
-        description="Read-only reports for this signed-in account. Missing records stay unavailable. This page does not change risk limits or send an order."
+        description="Read-only reports for this signed-in account. This page only shows information; it never changes your risk limits or sends an order."
       />
       <Section
         title="Market observation"
-        note="Current XAUUSD observation only. It does not replace missing historical evidence."
+        note="What the gold market looks like right now."
         query={observation}
         disabledTitle="Market observation is not enabled"
       >
@@ -75,7 +75,7 @@ export function AccountIntelligence() {
       </Section>
       <Section
         title="Trade explanations"
-        note="ORDER_SENT is not FILLED. NOT_REACHED is not a pass."
+        note="Why each trade was taken or skipped. A trade counts only after the broker confirms it."
         query={explanations}
         disabledTitle="Trade explanations are not enabled"
       >
@@ -83,7 +83,7 @@ export function AccountIntelligence() {
       </Section>
       <Section
         title="Risk"
-        note="Shown from the account snapshot. The risk profile is not changed."
+        note="Your account at the last update."
         query={risk}
         disabledTitle="Risk intelligence is not enabled"
       >
@@ -97,7 +97,7 @@ export function AccountIntelligence() {
       </Section>
       <Section
         title="Reliability"
-        note="A dependency is healthy only when this response includes that check."
+        note="The services your account depends on."
         query={reliability}
         disabledTitle="Reliability center is not enabled"
       >
@@ -115,7 +115,7 @@ export function AccountIntelligence() {
       <section className="rounded-md border border-[var(--border)] p-4">
         <h2 className="text-sm font-medium">Trading coach</h2>
         <p className="mt-2 text-sm text-[var(--text-secondary)]">
-          Answers come from stored records for this account. A missing record stays unavailable.
+          Answers come from stored records for this account. If there is no record, the coach says so.
         </p>
         <ul className="mt-3 space-y-2">
           {COACH_QUESTIONS.map((question, index) => {
@@ -176,7 +176,7 @@ function Section({
           empty={{
             icon: HeartPulse,
             title: disabledTitle,
-            description: "The report stays hidden until that service is enabled for this environment.",
+            description: "This report is not switched on yet.",
           }}
         >
           <div className="space-y-2">{children}</div>

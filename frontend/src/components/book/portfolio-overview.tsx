@@ -2,7 +2,7 @@
 
 import { memo, useMemo } from "react";
 import { metric, num } from "@/lib/desk";
-import { cn, formatNumber } from "@/lib/utils";
+import { cn, formatAmount, formatNumber } from "@/lib/utils";
 import {
   computeTradeAnalytics,
   parseLiveDeal,
@@ -60,7 +60,7 @@ export const PortfolioOverview = memo(function PortfolioOverview({
       : null
     : null;
 
-  const usd = (v: number) => `${v < 0 ? "-" : ""}$${formatNumber(Math.abs(v), 2)}`;
+  const usd = (v: number) => `${v < 0 ? "-" : ""}$${formatAmount(Math.abs(v))}`;
 
   const cells: { label: string; value: string; tone?: string }[] = [
     {

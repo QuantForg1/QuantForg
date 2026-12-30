@@ -50,7 +50,7 @@ export default function StatusPage() {
     ? "checking"
     : comps.isError
       ? "degraded"
-      : comps.data?.gateway?.status === "UP" &&
+      : ["HEALTHY", "UP"].includes(comps.data?.gateway?.status ?? "") &&
           comps.data?.live_trading?.live_trading_state !== "DISABLED"
         ? "ok"
         : "paused";

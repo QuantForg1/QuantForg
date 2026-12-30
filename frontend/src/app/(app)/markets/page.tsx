@@ -12,7 +12,6 @@ import { marketUniverseApi, tradingSessionApi } from "@/lib/api/endpoints";
 import { asList, asRecord, str } from "@/lib/desk";
 import { ApiError } from "@/lib/api/client";
 import {
-  catalogueStatusLabel,
   dataSourceLabel,
   knownInstrumentCountLabel,
   lastUpdatedCopy,
@@ -78,7 +77,6 @@ export default function MarketsPage() {
     liveBroker: globalSource === LIVE_BROKER,
     catalogueSource: universe.catalogue_source,
   });
-  const status = catalogueStatusLabel(catalogue);
   const instrumentCount = knownInstrumentCountLabel(catalogue, rows.length);
   const updated = lastUpdatedCopy(universe.as_of);
   const refreshError =
@@ -124,12 +122,18 @@ export default function MarketsPage() {
                 : "warning"
           }
         >
-          {status === "LIVE_ROWS" ? "Live catalogue" : status}
+          {catalogue === "LIVE_ROWS"
+            ? "Live catalogue"
+            : catalogue === "LIVE_EMPTY"
+              ? "No markets listed"
+              : catalogue === "NOT_READY"
+                ? "Loading markets…"
+                : "Catalogue unavailable"}
         </Badge>
         <Badge
           tone={source === "LIVE_BROKER" ? "success" : "warning"}
         >
-          {source === "LIVE_BROKER" ? "Live broker" : source}
+          {source === "LIVE_BROKER" ? "Live broker" : "No live broker feed"}
         </Badge>
         {instrumentCount ? (
           <span className="text-xs text-[var(--fg-subtle)]">
@@ -170,7 +174,7 @@ export default function MarketsPage() {
           title="Market catalogue unavailable"
           description={
             str(universe.reason || session.catalogue_last_error, "").trim() ||
-            "Global market catalogue is currently unavailable. This is not an empty market."
+            "The list of markets could not be loaded. Please try again in a moment."
           }
         />
       ) : catalogue === "LIVE_EMPTY" ? (

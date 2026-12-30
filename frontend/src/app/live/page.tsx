@@ -46,8 +46,6 @@ export default function PublicLiveMarketPage() {
     ? "loading"
     : str(tickPayload.status || (tickQ.isSuccess ? "live" : "unavailable"));
   const badge = publicFeedBadge(status);
-  const asOf = str(tickPayload.as_of || "");
-  const source = str(tickPayload.source || "");
 
   const priceLabel = useMemo(() => {
     if (Number.isFinite(mid)) return formatNumber(mid, 2);
@@ -74,11 +72,12 @@ export default function PublicLiveMarketPage() {
           <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-right">
             <p className="text-[10px] font-semibold tracking-wide text-[var(--fg-muted)]">
               {badge.label}
-              {source ? ` · ${source}` : ""}
             </p>
             <p className="mt-1 font-mono text-2xl tabular text-[var(--fg)]">{priceLabel}</p>
-            {asOf ? (
-              <p className="mt-1 text-[10px] text-[var(--fg-subtle)]">Updated {asOf}</p>
+            {tickQ.dataUpdatedAt ? (
+              <p className="mt-1 text-[10px] text-[var(--fg-subtle)]">
+                Updated {new Date(tickQ.dataUpdatedAt).toLocaleTimeString()}
+              </p>
             ) : null}
           </div>
         </header>

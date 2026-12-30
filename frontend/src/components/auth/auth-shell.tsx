@@ -32,7 +32,7 @@ const POINTS = [
 
 const TRUST = [
   ["Secure & Encrypted", "Email and password use the existing account service."],
-  ["Works with MT5 Brokers", "Connect the Weltrade account you already own."],
+  ["Works with MT5 Brokers", "Connect the MT5 account you already own."],
   ["Fully Automated", "Execution stays under the saved risk settings."],
   ["Institutional Grade", "One workspace for analysis, risk, and positions."],
 ] as const;

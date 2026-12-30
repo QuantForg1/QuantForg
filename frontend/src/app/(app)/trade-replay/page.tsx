@@ -12,7 +12,7 @@ export default function TradeReplayPage() {
     <div>
       <PageHeader
         title="Trade Replay"
-        description="Immutable execution audit stages for closed trades. Select a deal in Orders History to load a request timeline."
+        description="See each step of a closed trade, from the signal to the broker. Pick a trade in Orders History to start."
         actions={
           <Button asChild size="sm" variant="secondary">
             <Link href="/journal/orders">Orders History</Link>

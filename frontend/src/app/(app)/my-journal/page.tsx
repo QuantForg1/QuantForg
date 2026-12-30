@@ -161,6 +161,19 @@ export default function MyJournalPage() {
       />
       <LinkAccountDialog open={linkOpen} onOpenChange={setLinkOpen} onLinked={(id) => setAccountId(id)} />
 
+      {accounts.isLoading ? <p className="text-sm text-[var(--fg-muted)]">Loading your accounts…</p> : null}
+
+      {accounts.isError && !accounts.data ? (
+        <Card>
+          <CardContent className="flex flex-col items-start gap-3 p-6">
+            <p className="text-sm text-[var(--fg-muted)]">Your journal could not be loaded. Please try again.</p>
+            <Button variant="secondary" size="sm" onClick={() => void accounts.refetch()} disabled={accounts.isFetching}>
+              Try again
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {accounts.isSuccess && list.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-4 px-6 py-12 text-center">

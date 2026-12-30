@@ -289,7 +289,15 @@ export function StrategiesResearchDesk() {
 
   useEffect(() => {
     if (!strategyKey) return;
-    document.querySelector(`[data-strategy-key="${strategyKey}"]`)?.scrollIntoView({ block: "nearest" });
+    // Move only the list. scrollIntoView also moved the whole page on phones,
+    // so the desk opened with its title hidden.
+    const row = document.querySelector<HTMLElement>(`[data-strategy-key="${strategyKey}"]`);
+    const list = row?.closest<HTMLElement>("[data-strategy-list]");
+    if (!row || !list) return;
+    const a = row.getBoundingClientRect();
+    const b = list.getBoundingClientRect();
+    if (a.top < b.top) list.scrollTop -= b.top - a.top;
+    else if (a.bottom > b.bottom) list.scrollTop += a.bottom - b.bottom;
   }, [strategyKey, libraryRows]);
 
   const libraryItems = useMemo(() => asList(asRecord(libraryQ.data).items).map(asRecord), [libraryQ.data]);
@@ -581,7 +589,7 @@ export function StrategiesResearchDesk() {
               </select>
             </div>
           </div>
-          <div className="max-h-[22rem] overflow-y-auto px-3 xl:max-h-none xl:min-h-0 xl:flex-1">
+          <div data-strategy-list className="max-h-[22rem] overflow-y-auto px-3 xl:max-h-none xl:min-h-0 xl:flex-1">
             {catalogQ.isLoading ? <DeskSkeleton rows={4} /> : null}
             {catalogQ.isError ? <DeskError message="Catalog unavailable." onRetry={() => catalogQ.refetch()} /> : null}
             {!catalogQ.isLoading && !catalogQ.isError && libraryRows.length === 0 ? (

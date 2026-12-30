@@ -35,7 +35,7 @@ export function PageHeader({
         ) : null}
       </div>
       {actions ? (
-        <div className="flex w-full min-w-0 shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex w-full min-w-0 shrink-0 flex-col gap-2 [&>span]:self-start sm:w-auto sm:[&>span]:self-auto sm:flex-row sm:flex-wrap sm:items-center">
           {actions}
         </div>
       ) : null}

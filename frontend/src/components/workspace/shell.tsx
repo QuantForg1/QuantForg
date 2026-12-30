@@ -189,9 +189,9 @@ export function WorkspaceShell({
     >
       <header className="shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-1.5">
-          <h1 className="text-xs font-semibold tracking-tight text-[var(--fg)] sm:text-sm">
+          <h2 className="text-xs font-semibold tracking-tight text-[var(--fg)] sm:text-sm">
             Trading Terminal
-          </h1>
+          </h2>
           <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
             <Button
               size="sm"
