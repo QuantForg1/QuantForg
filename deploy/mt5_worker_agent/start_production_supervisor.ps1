@@ -31,7 +31,7 @@ Get-Content $envFile | ForEach-Object {
 Write-Host "Loaded local.production.env (values not printed)."
 
 $api = ($env:QUANTFORG_API_BASE_URL | ForEach-Object { $_ })
-if (-not $api -or $api -notmatch 'quantforg-production\.up\.railway\.app') {
+if (-not $api -or $api -notmatch 'quantforg-production(-[a-z0-9]+)?\.up\.railway\.app') {
   Write-Host "ERROR: QUANTFORG_API_BASE_URL must target Production Railway."
   Write-Host "Refusing to start to protect Staging/Production isolation."
   exit 1
