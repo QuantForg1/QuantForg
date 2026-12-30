@@ -1022,6 +1022,25 @@ class TrendLiveExecutor:
                 plan = floor
                 diag["min_lot_floor"] = True
                 set_risk_scale(Decimal("1"))  # the OMS checks the same budget
+        if not plan.ok and plan.reason == "MIN_LOT_ABOVE_RISK_BUDGET" and not ours:
+            from app.domain.multi_account.small_account import min_lot_allowance_pct
+
+            allow = min_lot_allowance_pct(min_lot, min_lot)
+            if allow is not None:
+                small = size_lots(
+                    budget_usd=equity * allow / Decimal(100),
+                    stop_distance=stop,
+                    spread=spread,
+                    slippage=Decimal(str(SLIPPAGE)),
+                    money_per_unit_per_lot=money,
+                    commission_per_order=commission,
+                    min_lot=min_lot,
+                    lot_step=lot_step,
+                    max_lot=min_lot,
+                )
+                if small.ok:
+                    plan = small
+                    diag["small_account_min_lot"] = True
         if not plan.ok:
             diag["reason"] = plan.reason
             diag["min_lot_risk_usd"] = str(plan.planned_risk_usd)

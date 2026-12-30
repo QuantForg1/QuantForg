@@ -112,6 +112,16 @@ def size_for_account(
     lots = min(lots, cap)
     if lots < vmin:
         need = (vmin * per_lot).quantize(Decimal("0.01"))
+        from app.domain.multi_account.small_account import min_lot_allowance_pct
+
+        allow = min_lot_allowance_pct(vmin, vmin)
+        if (
+            allow is not None
+            and not snapshot.get("open_positions")
+            and vmin <= cap
+            and need <= equity * allow / Decimal("100")
+        ):
+            return SizeResult(vmin.quantize(step), need)
         return SizeResult(zero, need, "MIN_LOT_ABOVE_RISK_BUDGET")
     lots = lots.quantize(step)
     return SizeResult(lots, (lots * per_lot).quantize(Decimal("0.01")))

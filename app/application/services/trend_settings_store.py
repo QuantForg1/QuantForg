@@ -136,6 +136,24 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "label": "Min-lot floor (alternative risk policy, default off)",
         "check": _onoff,
     },
+    "QF_SMALL_ACCOUNT_MIN_LOT": {
+        "help": (
+            "Off = on small standard accounts (about $100) a trade is skipped when "
+            "one 0.01 lot loses more than the risk per trade. On = take ONE 0.01 lot "
+            "when nothing else is open and its loss at the stop stays within the "
+            "small-account limit below. Higher risk: one loss can cost 8-15%."
+        ),
+        "label": "Small-account minimum lot (owner-approved, higher risk)",
+        "check": _onoff,
+    },
+    "QF_SMALL_ACCOUNT_MAX_RISK_PCT": {
+        "help": (
+            "Largest loss, in % of equity, one minimum-lot trade may risk when the "
+            "small-account minimum lot is on. Default 15, maximum 20."
+        ),
+        "label": "Small-account limit per trade (%, default 15)",
+        "check": _num(1, 20),
+    },
     "QF_TREND_HEALTH_COOLDOWN_DAYS": {
         "help": (
             "Days a strategy stays suspended by Strategy Health before it may trade "

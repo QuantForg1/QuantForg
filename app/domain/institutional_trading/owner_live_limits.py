@@ -956,6 +956,13 @@ class DailyLossContext:
         return realised + floating
 
 
+def _small_account_pct(volume: Decimal, min_lot: Decimal | None) -> Decimal | None:
+    """Owner-approved small-account allowance for a minimum-lot entry."""
+    from app.domain.multi_account.small_account import min_lot_allowance_pct
+
+    return min_lot_allowance_pct(volume, min_lot or Decimal("0.01"))
+
+
 def daily_budget_violation(
     context: DailyLossContext | None,
     *,
@@ -1144,6 +1151,9 @@ def evaluate_owner_entry(
             user_cap = (eq * user_pct / _PCT).quantize(_CENT, rounding=ROUND_DOWN)
             if user_cap < cap:
                 cap = user_cap
+        small_pct = _small_account_pct(vol, min_lot)
+        if small_pct is not None and risk_usd > cap:
+            cap = max(cap, (eq * small_pct / _PCT).quantize(_CENT, rounding=ROUND_DOWN))
         if risk_usd > cap:
             violations.append(
                 format_owner_sl_risk(
@@ -1167,6 +1177,14 @@ def evaluate_owner_entry(
         )
 
         daily_pct = min(user_daily, active_daily_loss_pct())
+    small_daily = _small_account_pct(vol, min_lot)
+    if small_daily is not None:
+        from app.domain.institutional_trading.runtime_policy import (
+            active_daily_loss_pct,
+        )
+
+        base_daily = daily_pct if daily_pct is not None else active_daily_loss_pct()
+        daily_pct = max(base_daily, small_daily)
     daily_reason = daily_budget_violation(
         daily,
         planned_risk=risk_usd,
