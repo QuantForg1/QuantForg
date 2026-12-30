@@ -1278,8 +1278,30 @@ def trend_loop_status(now: datetime | None = None) -> dict[str, Any] | None:
         out |= {"worker_state": "DEGRADED", "scheduler_state": "RUNNING"}
         out["last_error"] = "GATEWAY_UNREACHABLE"
     else:
-        out |= {"worker_state": "RUNNING", "scheduler_state": "RUNNING"}
+        out |= {
+            "worker_state": "RUNNING",
+            "scheduler_state": "RUNNING",
+            "recovery_state": "CLEAR",
+        }
     return out
+
+
+def resume_live_if_safe() -> None:
+    """Let the owner's auto-resume setting act after a restart or safety pause.
+
+    The legacy orchestrator used to trigger this check; it is off in trend
+    mode, so Live stayed PAUSED after every deploy. The check itself is
+    unchanged: it needs LIVE_AUTO_RESUME_ENABLED, never reverses an owner
+    pause, and requires every activation probe to pass.
+    """
+    try:
+        from app.application.services.live_trading_control_service import (
+            resume_live_trading_after_safe_recovery,
+        )
+
+        resume_live_trading_after_safe_recovery()
+    except Exception as exc:
+        logger.warning("trend_live_resume_check_failed", error=type(exc).__name__)
 
 
 async def trend_live_loop(runtime: Any) -> None:
@@ -1291,6 +1313,7 @@ async def trend_live_loop(runtime: Any) -> None:
     while True:
         started = time.monotonic()
         try:
+            await asyncio.to_thread(resume_live_if_safe)
             diag = await asyncio.to_thread(executor.run_once)
             if diag.get("action") != "none":
                 logger.warning("trend_cycle", **{k: str(v) for k, v in diag.items()})
