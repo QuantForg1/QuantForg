@@ -127,6 +127,18 @@ export const growthApi = {
     apiFetch<Onboarding>("/growth/onboarding", { method: "PUT", body: { goal } }),
   markPropTool: () =>
     apiFetch<{ ok: boolean }>("/growth/onboarding/prop-tool", { method: "POST" }),
+  trials: () =>
+    apiFetch<{
+      days: number;
+      trials: {
+        user_id: string;
+        email: string;
+        started_at: string;
+        expires_at: string;
+        account: string;
+        paid: boolean;
+      }[];
+    }>("/growth/admin/trials"),
   funnel: (days: number) => apiFetch<ActivationFunnel>(`/growth/admin/funnel?days=${days}`),
   trial: () => apiFetch<DemoTrial>("/growth/demo-trial"),
   startTrial: () => apiFetch<DemoTrial>("/growth/demo-trial/start", { method: "POST" }),

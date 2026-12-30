@@ -114,3 +114,27 @@ def test_trial_templates_render() -> None:
         )
         assert "demo" in r.html.lower()
         assert "guarantee" not in r.subject.lower()
+
+
+def test_trial_refused_after_network_limit() -> None:
+    from app.application.services import demo_trial as dt
+
+    dt.reset_for_tests()
+    dt.start("net-a", ip="41.1.1.1")
+    dt.start("net-b", ip="41.1.1.1")
+    with pytest.raises(dt.TrialError):
+        dt.start("net-c", ip="41.1.1.1")
+    dt.start("net-d", ip="41.2.2.2")
+    with pytest.raises(dt.TrialError):
+        dt.start("net-a", ip="41.9.9.9")  # same customer, ever
+
+
+def test_demo_account_carries_one_trial_only() -> None:
+    from app.application.services import demo_trial as dt
+
+    dt.reset_for_tests()
+    assert dt.claim_account("u-1", "Exness-MT5Trial8", "123456")
+    assert dt.claim_account("u-1", "exness-mt5trial8", "123456")
+    assert not dt.claim_account("u-2", "Exness-MT5Trial8", "123456")
+    assert not dt.claim_account("u-2", "", "123456")
+    assert dt.ip_hash("1.2.3.4") != "1.2.3.4"

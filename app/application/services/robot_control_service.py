@@ -354,6 +354,20 @@ def apply_action(
                 "Your broker connection stays saved.",
                 402,
             )
+        if ent.source == "trial":
+            from app.application.services.demo_trial import claim_account
+
+            if not claim_account(
+                str(user_id),
+                str(account.get("server") or ""),
+                str(account.get("external_account_id") or ""),
+            ):
+                raise RobotControlError(
+                    "trial_account_used",
+                    "This demo account already used a free trial on another "
+                    "QuantForg account. Choose a plan to use the robot on it.",
+                    402,
+                )
     readiness = Readiness(ready=True)
     if needs_ready:
         probe = readiness_probe or account_readiness

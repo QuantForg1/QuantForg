@@ -227,6 +227,12 @@ def authorize_worker_execution(
     entitlement = check_trading_entitlement(user_id=worker.user_id, environment=env)
     if not entitlement.allowed:
         reasons.append(entitlement.reason)
+    elif entitlement.source == "trial":
+        from app.application.services.demo_trial import trial_account_ok
+
+        # A free trial covers only the demo account bound to this customer.
+        if not trial_account_ok(str(worker.user_id), str(worker.broker_account_id)):
+            reasons.append("TRIAL_ACCOUNT_NOT_ELIGIBLE")
 
     # De-dupe reasons
     seen: set[str] = set()
