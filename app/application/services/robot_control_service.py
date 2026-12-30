@@ -382,6 +382,17 @@ def apply_action(
             environment=str(account.get("environment") or "").lower() or None,
         )
         if not ent.allowed:
+            env = str(account.get("environment") or "").lower()
+            if env == "live":
+                from app.application.services.demo_trial import demo_trial_active
+
+                if demo_trial_active(str(user_id)):
+                    raise RobotControlError(
+                        "subscription_required",
+                        "The free 3-day trial works on demo accounts only. "
+                        "Choose a plan to let the robot trade this live account.",
+                        402,
+                    )
             raise RobotControlError(
                 "subscription_required",
                 "Choose a subscription plan to activate your QuantForg Robot. "

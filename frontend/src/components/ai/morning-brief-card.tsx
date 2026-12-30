@@ -9,7 +9,7 @@ import { apiFetch } from "@/lib/api/client";
 
 type Brief = { date: string; created_at: string; content: string; price_at: number | null };
 
-/** Today's QuantForg AI gold outlook, written before the London open. */
+/** Today's QuantForg AI gold outlook (written once a day, before the London open). */
 export function MorningBriefCard() {
   const q = useQuery({
     queryKey: ["morning-brief"],
@@ -24,7 +24,7 @@ export function MorningBriefCard() {
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-[var(--accent)]" aria-hidden />
-          Morning brief
+          Today&apos;s gold brief
         </CardTitle>
         {b ? (
           <span className="text-xs text-[var(--fg-muted)]">
