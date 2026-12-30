@@ -102,13 +102,49 @@ def canonical_gold_execution_symbol(preferred: str | None = None) -> str:
     return GOLD_SYMBOL
 
 
+_NON_USD_QUOTES = ("EUR", "GBP", "AUD", "JPY", "CHF", "CAD", "CNH", "SGD", "TRY", "ZAR")
+
+
 def is_gold_symbol(code: str) -> bool:
     u = "".join(ch for ch in (code or "").strip().upper() if ch.isalnum() or ch == ".")
     if not u:
         return False
     if u in {GOLD_SYMBOL, "GOLD", "XAUUSDM"}:
         return True
-    return "XAUUSD" in u or ("XAU" in u and "USD" in u)
+    if "XAUUSD" in u or ("XAU" in u and "USD" in u):
+        return True
+    # Brokers that call USD gold "GOLD" with a suffix: GOLD.m, GOLDm#, GOLD+ ...
+    if u.startswith("GOLD"):
+        rest = "".join(ch for ch in u[4:] if ch.isalnum())
+        return len(rest) <= 3 and not any(q in rest for q in _NON_USD_QUOTES)
+    return False
+
+
+def pick_gold_broker_symbol(rows: Any) -> str:
+    """Best tradeable USD gold code from a broker catalogue, or "".
+
+    Used when the catalogue has no XAUUSD-style code (for example XM's GOLD).
+    Prefers full trade mode, then XAUUSD spellings, then the shortest name.
+    """
+    best: tuple[tuple[int, int, int], str] | None = None
+    for row in rows or ():
+        if isinstance(row, dict):
+            code = str(row.get("code") or row.get("name") or "").strip()
+            mode = row.get("trade_mode")
+        else:
+            code = str(getattr(row, "code", "") or getattr(row, "name", "") or "")
+            mode = getattr(row, "trade_mode", None)
+        if not code or not is_gold_symbol(code):
+            continue
+        try:
+            full = 0 if mode is None or int(mode) == 4 else 1
+        except (TypeError, ValueError):
+            full = 1
+        xau = 0 if "XAU" in code.upper() else 1
+        key = (full, xau, len(code))
+        if best is None or key < best[0]:
+            best = (key, code)
+    return best[1] if best else ""
 
 
 def display_autonomous_symbol(code: str | None = None) -> str:

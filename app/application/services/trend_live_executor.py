@@ -375,14 +375,23 @@ class TrendLiveExecutor:
             catalogue_ordered_candidates,
             fetch_broker_symbol_rows,
         )
-        from app.domain.trading.gold_only import canonical_gold_execution_symbol
+        from app.domain.trading.gold_only import (
+            canonical_gold_execution_symbol,
+            pick_gold_broker_symbol,
+        )
 
         logical = canonical_gold_execution_symbol(None)
         rows = fetch_broker_symbol_rows(self.adapter)
         candidates = catalogue_ordered_candidates(logical, broker_symbol_rows=rows)
-        if not candidates:
+        if candidates:
+            self._symbol = str(candidates[0])
+            return self._symbol
+        # Broker names USD gold differently (XM: GOLD). Use the catalogue's
+        # own gold code; contract and tick value come from MT5 for sizing.
+        alt = pick_gold_broker_symbol(rows)
+        if not alt:
             raise RuntimeError("gold symbol not found in broker catalogue")
-        self._symbol = str(candidates[0])
+        self._symbol = alt
         return self._symbol
 
     def _news_block(self) -> dict[str, Any]:
