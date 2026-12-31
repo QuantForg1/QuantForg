@@ -554,6 +554,33 @@ def _wait_for_login(
     return False
 
 
+def close_slot_terminals(path: Path, *, wait_seconds: int = 12) -> None:
+    """Ask this slot's terminal to close normally, so it saves its journal."""
+    import subprocess
+
+    target = str(path).lower().replace("'", "''")
+    script = (
+        "$p = Get-CimInstance Win32_Process -Filter \"Name='terminal64.exe'\" | "
+        "Where-Object { $_.ExecutablePath -and "
+        f"$_.ExecutablePath.ToLower() -eq '{target}' }}; "
+        f"for ($i = 0; $i -lt {wait_seconds}; $i++) {{ $alive = $false; "
+        "foreach ($x in $p) { if (Get-Process -Id $x.ProcessId "
+        "-ErrorAction SilentlyContinue) { $alive = $true; "
+        "taskkill /PID $x.ProcessId 2>$null | Out-Null } }; "
+        "if (-not $alive) { break }; Start-Sleep 1 }"
+    )
+    try:
+        subprocess.run(  # noqa: S603
+            ["powershell", "-NoProfile", "-Command", script],  # noqa: S607
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        logger.exception("close_slot_terminals_failed path=%s", path)
+
+
 def kill_slot_terminals(path: Path) -> None:
     """Stop only terminals whose executable is exactly this slot's terminal64.exe."""
     import subprocess
@@ -691,7 +718,14 @@ def _not_reached(
     broker really answered, so without such a line the customer's password is
     not blamed while another server list is left to try.
     """
-    if journal_auth_state(path, login, since) != "unknown":
+    state = journal_auth_state(path, login, since)
+    if state == "unknown" and _error_code(err) == _AUTH_FAILED_CODE:
+        # A quick answer is still in the terminal's memory: MT5 writes its
+        # journal when it closes normally, and a forced kill loses the line.
+        close_slot_terminals(path)
+        state = journal_auth_state(path, login, since)
+        logger.info("mt5_auth_failed_journal state=%s", state)
+    if state != "unknown":
         server_list.record_result(path, server, reached=True)
         return ""
     more = server_list.more_to_try(server)
