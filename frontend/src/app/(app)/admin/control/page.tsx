@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { LiveTradingControlPanel } from "@/components/ops/live-trading-control-panel";
 import { TrendStrategyPanel } from "@/components/ops/trend-strategy-panel";
+import { TradeManagementPanel } from "@/components/ops/trade-management-panel";
 import { TrendSettingsPanel } from "@/components/ops/trend-settings-panel";
 import { StrategyHealthPanel } from "@/components/ops/strategy-health-panel";
 import { RiskConfigPanel } from "@/components/ops/risk-config-panel";
@@ -351,6 +352,7 @@ export default function AdminControlPage() {
           </p>
         </div>
         <TrendStrategyPanel />
+        <TradeManagementPanel />
         <div className="grid gap-4 xl:grid-cols-2">
           <RiskConfigPanel />
           <TrendSettingsPanel />
