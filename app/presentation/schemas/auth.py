@@ -27,16 +27,18 @@ class RefreshRequest(BaseModel):
 class VerifyEmailRequest(BaseModel):
     token_hash: str | None = Field(default=None, min_length=1, max_length=512)
     email: EmailStr | None = None
-    token: str | None = Field(default=None, min_length=6, max_length=6)
+    token: str | None = Field(default=None, min_length=6, max_length=10)
     type: str = Field(default="email", min_length=1, max_length=32)
 
     @field_validator("token")
     @classmethod
     def _otp_digits(cls, value: str | None) -> str | None:
+        # Supabase email OTP length is a project setting (6 by default, up to 10).
         if value is None:
             return value
-        if not value.isdigit() or len(value) != 6:
-            raise ValueError("Verification code must be exactly six digits")
+        value = value.strip()
+        if not value.isdigit() or not 6 <= len(value) <= 10:
+            raise ValueError("Verification code must be 6 to 10 digits")
         return value
 
     @model_validator(mode="after")
@@ -45,7 +47,7 @@ class VerifyEmailRequest(BaseModel):
             return self
         if self.token_hash:
             return self
-        raise ValueError("Provide email with a six-digit code, or a legacy token hash")
+        raise ValueError("Provide email with the emailed code, or a legacy token hash")
 
 
 class ResendVerificationRequest(BaseModel):
