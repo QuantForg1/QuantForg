@@ -52,7 +52,7 @@ _HOURS = re.compile(
 
 def _tf_list(v: str) -> bool:
     parts = [p.strip().upper() for p in v.split(",") if p.strip()]
-    return bool(parts) and all(p in {"H1", "M15", "M5"} for p in parts)
+    return bool(parts) and all(p in {"H1", "M30", "M15", "M5"} for p in parts)
 
 
 def _num(lo: float, hi: float) -> Callable[[str], bool]:
@@ -101,11 +101,27 @@ SETTINGS: dict[str, dict[str, Any]] = {
     },
     "QF_TREND_EXTRA_TIMEFRAMES": {
         "help": (
-            "Which charts may open trades. H1 is the tested core; M15 adds trades "
-            "with more drawdown; M5 has too little evidence."
+            "Which charts may open trades. H1 is the tested core; M30 and M15 add "
+            "trades; M5 trades often but loses most of it to the spread."
         ),
-        "label": "Timeframes (H1, M15, M5)",
+        "label": "Timeframes (H1, M30, M15, M5)",
         "check": _tf_list,
+    },
+    "QF_TREND_GATEWAY_TRADE_RISK_PCT": {
+        "help": (
+            "The per-trade risk cap set on the VPS gateway (default 15). The robot "
+            "skips trades the gateway would refuse. This never raises your limits."
+        ),
+        "label": "VPS gateway cap per trade (%)",
+        "check": _num(0.1, 20),
+    },
+    "QF_TREND_GATEWAY_BOOK_RISK_PCT": {
+        "help": (
+            "The cap for all open trades together set on the VPS gateway (default "
+            "20). This never raises your limits."
+        ),
+        "label": "VPS gateway cap, all trades (%)",
+        "check": _num(0.1, 30),
     },
     "QF_TREND_TRADING_HOURS_UTC": {
         "help": (
