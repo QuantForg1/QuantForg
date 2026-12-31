@@ -16,6 +16,7 @@ from threading import Lock
 from typing import Any
 from uuid import UUID, uuid5
 
+from app.application.services import worker_wakeup
 from app.application.services.mt5_worker_control_plane import Mt5WorkerControlPlane
 from app.application.services.mt5_worker_credential_seal import seal_credential_material
 from app.domain.exceptions.auth import AuthorizationError
@@ -291,14 +292,16 @@ class Mt5WorkerApiFacade:
                     if worker is not None and str(worker.broker_account_id) == wanted:
                         self._retire_for_reuse(worker, key)
                         logger.info("mt5_slot_released slot=%s", key)
+                        worker_wakeup.wake()
                         return True
         except Exception:
             logger.exception("mt5_slot_release_failed")
         return False
 
     def sweep_soon(self) -> None:
-        """A customer changed something: check bound accounts on the next poll."""
+        """A customer changed something: check bound accounts now."""
         self._swept_at = 0.0
+        worker_wakeup.wake()
 
     def _release_finished_accounts(self) -> None:
         """Free terminals of accounts that were removed or have no plan left."""

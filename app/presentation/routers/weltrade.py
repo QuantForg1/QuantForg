@@ -97,9 +97,8 @@ async def weltrade_connect(
             )
         # Customers never touch the shared platform terminal: save the
         # account for a dedicated worker terminal instead.
-        workers.sweep_soon()  # a replaced account gives up its terminal
         try:
-            return await svc.register_customer_account(
+            out = await svc.register_customer_account(
                 user_id=user.id,
                 login=body.login,
                 password=body.password or "",
@@ -113,6 +112,11 @@ async def weltrade_connect(
                 status_code=400,
                 detail={"code": "INVALID_BROKER_ACCOUNT", "message": str(exc)},
             ) from exc
+        finally:
+            # After saving: the VPS logs in at once, and a replaced account
+            # gives up its terminal.
+            workers.sweep_soon()
+        return out
     try:
         return await svc.connect(
             user_id=user.id,

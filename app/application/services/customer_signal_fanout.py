@@ -119,6 +119,10 @@ def fan_out_signal(
     queued = sum(
         1 for j in jobs if str(getattr(j.state, "value", j.state)).upper() == "QUEUED"
     )
+    if queued:
+        from app.application.services import worker_wakeup
+
+        worker_wakeup.wake()
     logger.info(
         "customer_signal_fanout",
         signal_key=signal_key,

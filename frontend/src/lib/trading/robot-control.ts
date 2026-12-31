@@ -48,7 +48,7 @@ export function connectionStateLabel(state: string): string {
     case "TRADING_PERMISSION_DISABLED":
       return "Connected · trading disabled by MT5";
     case "DEGRADED":
-      return "Degraded";
+      return "Reconnecting";
     case "REQUIRES_USER_ACTION":
       return "Action required";
     case "BROKER_VERIFIED":

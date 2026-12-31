@@ -167,6 +167,75 @@ def redact_window_titles(titles: list[str]) -> list[str]:
     return [re.sub(r"\d{4,}", "***", t.strip())[:120] for t in titles if t.strip()]
 
 
+def terminal_titles(path: Path) -> list[str]:
+    """Window titles of this terminal, read directly from Windows in ~3 ms.
+
+    Falls back to the slower PowerShell query. Read-only; never raises.
+    """
+    import sys
+
+    if sys.platform != "win32":
+        return describe_terminal_windows(path)
+    try:
+        return _window_titles(str(path))
+    except Exception:
+        return describe_terminal_windows(path)
+
+
+def _window_titles(exe: str) -> list[str]:  # pragma: no cover - Windows only
+    import ctypes
+    from ctypes import wintypes as w
+
+    user = ctypes.WinDLL("user32")  # type: ignore[attr-defined]
+    kernel = ctypes.WinDLL("kernel32")  # type: ignore[attr-defined]
+    callback = ctypes.WINFUNCTYPE(  # type: ignore[attr-defined]
+        w.BOOL, w.HWND, w.LPARAM
+    )
+    user.EnumWindows.argtypes = [callback, w.LPARAM]
+    user.IsWindowVisible.argtypes = [w.HWND]
+    user.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
+    # Reads the stored title, so a busy MT5 window cannot block us.
+    user.InternalGetWindowText.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
+    kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+    kernel.OpenProcess.restype = w.HANDLE
+    kernel.CloseHandle.argtypes = [w.HANDLE]
+    kernel.QueryFullProcessImageNameW.argtypes = [
+        w.HANDLE,
+        w.DWORD,
+        w.LPWSTR,
+        ctypes.POINTER(w.DWORD),
+    ]
+    images: dict[int, str] = {}
+    titles: list[str] = []
+
+    def image(pid: int) -> str:
+        if pid not in images:
+            images[pid] = ""
+            handle = kernel.OpenProcess(0x1000, False, pid)
+            if handle:
+                buf = ctypes.create_unicode_buffer(1024)
+                size = w.DWORD(1024)
+                if kernel.QueryFullProcessImageNameW(
+                    handle, 0, buf, ctypes.byref(size)
+                ):
+                    images[pid] = buf.value.lower()
+                kernel.CloseHandle(handle)
+        return images[pid]
+
+    def visit(hwnd: Any, _param: Any) -> bool:
+        if user.IsWindowVisible(hwnd):
+            pid = w.DWORD()
+            user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if image(pid.value) == exe.lower():
+                buf = ctypes.create_unicode_buffer(256)
+                user.InternalGetWindowText(hwnd, buf, 256)
+                titles.append(buf.value)
+        return True
+
+    user.EnumWindows(callback(visit), 0)
+    return redact_window_titles(titles)
+
+
 def describe_terminal_windows(path: Path) -> list[str]:
     """Visible window titles of the slot terminal (redacted) for diagnostics.
 
@@ -590,19 +659,22 @@ def kill_slot_terminals(path: Path) -> None:
     script = (
         "Get-CimInstance Win32_Process -Filter \"Name='terminal64.exe'\" | "
         f"Where-Object {{ $_.ExecutablePath -and $_.ExecutablePath.ToLower() -eq '{target}' }} | "
-        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
+        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force; 'stopped' }"
     )
+    stopped = True
     try:
-        subprocess.run(  # noqa: S603
+        done = subprocess.run(  # noqa: S603
             ["powershell", "-NoProfile", "-Command", script],  # noqa: S607
             capture_output=True,
             text=True,
             timeout=30,
             check=False,
         )
+        stopped = bool((done.stdout or "").strip()) or done.returncode != 0
     except (OSError, subprocess.SubprocessError):
         logger.exception("kill_slot_terminals_failed path=%s", path)
-    time.sleep(2.0)
+    if stopped:
+        time.sleep(2.0)  # Windows releases the files a moment later
 
 
 def disable_internal_mcp(terminal_exe: Path | str) -> bool:

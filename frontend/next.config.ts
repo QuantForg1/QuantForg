@@ -48,6 +48,7 @@ const telegramMiniAppHeaders = securityHeaders.map((h) =>
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  env: { NEXT_PUBLIC_BUILD_SHA: process.env.VERCEL_GIT_COMMIT_SHA ?? "" },
   experimental: {
     // Vercel build containers were killed for running out of memory (webpack).
     webpackMemoryOptimizations: true,

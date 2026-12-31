@@ -40,6 +40,8 @@ _RESET_COOLDOWN_SEC = 1800.0
 # Two terminals may start at the same time; a third would starve this host.
 _MAX_PARALLEL_LOGINS = 2
 _CHANGE_POLL_SECONDS = 5.0
+# The server keeps the request open this long and answers at once on a change.
+_CHANGE_WAIT_SECONDS = 20.0
 # No list on this host knows the broker: others must not wait behind retries.
 _UNREACHED_RETRY_SECONDS = 60.0
 # An empty slot asks the server for work this often. A new customer does not wait
@@ -82,6 +84,8 @@ class LocalWorkerSupervisor:
     states: dict[str, SlotRuntimeState] = field(default_factory=dict)
     railway: RailwayWorkerClient | None = None
     _prewarm: threading.Thread | None = None
+    _map_version: str = ""
+    _orders_due: bool = False
     _login_gate: threading.Semaphore = field(
         default_factory=lambda: threading.Semaphore(_MAX_PARALLEL_LOGINS)
     )
@@ -298,9 +302,12 @@ class LocalWorkerSupervisor:
                     if st.worker_id:
                         self._release_session(slot_id, st)
                     logger.info("slot_rebound slot=%s worker_id=%s", slot_id, new_id)
+                rebound = new_id != st.worker_id
                 st.worker_id = new_id
                 st.revoked = bool(resp.get("revoked"))
                 st.railway_ok = True
+                if rebound:
+                    self.start_logins()  # do not wait for the other slots
             out[slot_id] = {"ok": bool(resp.get("ok")), "worker_id": new_id or None}
         return {"ok": True, "slots": out}
 
@@ -340,14 +347,21 @@ class LocalWorkerSupervisor:
         except Exception:
             logger.exception("slot_session_release_failed slot=%s", slot_id)
 
-    def changed_slots(self) -> frozenset[str] | None:
+    def changed_slots(self, *, wait: float = 0.0) -> frozenset[str] | None:
         """Slots the backend has re-assigned; None = nothing to do or unknown."""
         if self.railway is None:
             return None
         try:
-            resp = self.railway.slot_map(host_code=self.host_code)
+            resp = self.railway.slot_map(
+                host_code=self.host_code, wait=wait, seen=self._map_version
+            )
         except Exception:
+            self._map_version = ""
             return None
+        version = str(resp.get("version") or "")
+        # Something happened: a new or removed account, or a customer's order.
+        self._orders_due = bool(self._map_version) and version != self._map_version
+        self._map_version = version
         remote = resp.get("slots")
         if not resp.get("ok") or not isinstance(remote, dict):
             return None
@@ -362,12 +376,16 @@ class LocalWorkerSupervisor:
         """Sleep, but act within seconds when an account comes or goes."""
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
-            time.sleep(max(0.0, min(_CHANGE_POLL_SECONDS, deadline - time.monotonic())))
-            changed = self.changed_slots()
+            left = max(0.0, deadline - time.monotonic())
+            if self._map_version:
+                changed = self.changed_slots(wait=min(_CHANGE_WAIT_SECONDS, left))
+            else:  # an older server, or it did not answer: ask every few seconds
+                time.sleep(min(_CHANGE_POLL_SECONDS, left))
+                changed = self.changed_slots()
+            if self._orders_due:
+                self._orders_due = False
+                self.deliver_orders()
             if changed is not None:
-                for st in self.states.values():
-                    if st.last_error in _EMPTY_SLOT_ERRORS:
-                        st.retry_at = 0.0
                 try:
                     self.refresh_registrations(changed=changed)
                 except Exception:
@@ -496,7 +514,6 @@ class LocalWorkerSupervisor:
             assignment = (assign or {}).get("assignment") or {}
             if not assignment.get("broker_account_id"):
                 st.last_error = "no_assignment"
-                st.retry_at = time.monotonic() + _EMPTY_SLOT_RETRY_SECONDS
                 out[slot_id] = {"ok": False, "error": "no_assignment"}
                 continue
             claim = self.railway.claim_sealed_credentials(worker_id=worker_id)
@@ -586,6 +603,23 @@ class LocalWorkerSupervisor:
             )
         return {"ok": True, "slots": out}
 
+    def deliver_orders(self) -> None:
+        """Claim and place customers' robot orders.
+
+        The server decides at order time (subscription/trial, live switches,
+        robot state, risk sizing, signal age); this only carries it out. Orders
+        are only ever queued for an account that is logged in here.
+        """
+        serving = any(st.ready for st in self.states.values())
+        if self.railway is None or not serving or not self._execute_enabled():
+            return
+        try:
+            from services.mt5_worker_agent.main import cmd_railway_dispatch_poll
+
+            cmd_railway_dispatch_poll(ack=True, execute=True, environment="auto")
+        except Exception:
+            logger.exception("dispatch_poll_in_supervisor_failed")
+
     def run_forever(self, *, interval_seconds: float = 30.0) -> None:
         logger.info(
             "local_supervisor_start host=%s slots=%s",
@@ -633,22 +667,7 @@ class LocalWorkerSupervisor:
                 logger.exception("heartbeat_cycle_failed")
                 time.sleep(min(interval_seconds, 10.0))
                 continue
-            # Orders are only ever queued for an account that is logged in here.
-            serving = any(st.ready for st in self.states.values())
-            if self.railway is not None and serving and self._execute_enabled():
-                # Claim and place customers' robot orders. The server decides
-                # at order time (subscription/trial, live switches, robot
-                # state, risk sizing, signal age); this only carries it out.
-                try:
-                    from services.mt5_worker_agent.main import (
-                        cmd_railway_dispatch_poll,
-                    )
-
-                    cmd_railway_dispatch_poll(
-                        ack=True, execute=True, environment="auto"
-                    )
-                except Exception:
-                    logger.exception("dispatch_poll_in_supervisor_failed")
+            self.deliver_orders()
             ready_count = sum(1 for s in report["slots"] if s.get("ready"))
             running = sum(1 for s in report["slots"] if s.get("process_running"))
             railway_ok = sum(1 for s in report["slots"] if s.get("railway_ok"))

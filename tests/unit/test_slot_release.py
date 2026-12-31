@@ -181,7 +181,7 @@ class _Rail:
         self.waiting = False
         self.registered: list[str] = []
 
-    def slot_map(self, *, host_code: str) -> dict[str, Any]:
+    def slot_map(self, *, host_code: str, **_wait: Any) -> dict[str, Any]:
         _ = host_code
         return {"ok": True, "slots": dict(self.ids), "waiting": self.waiting}
 

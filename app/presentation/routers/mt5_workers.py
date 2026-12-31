@@ -8,14 +8,16 @@ LIVE multi-account submit remains off.
 
 from __future__ import annotations
 
+import asyncio
 from decimal import Decimal
 from types import SimpleNamespace
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
+from app.application.services import worker_wakeup
 from app.application.services.multi_account_dispatch_dry_run import DispatchTarget
 from app.application.services.multi_account_dispatch_queue import (
     get_durable_dispatch_queue,
@@ -90,9 +92,22 @@ async def register_worker(
 
 
 @router.get("/slots/{host_code}")
-def slot_map(host_code: str, _: WorkerAuth, api: WorkerApi) -> dict[str, Any]:
-    """Plain ``def``: it reads the database and must not block the event loop."""
-    return api.slot_map(host_code=host_code)
+async def slot_map(
+    host_code: str,
+    _: WorkerAuth,
+    api: WorkerApi,
+    wait: Annotated[float, Query(ge=0, le=25)] = 0.0,
+    seen: Annotated[str, Query(max_length=40)] = "",
+) -> dict[str, Any]:
+    """Slots of a host. With ``wait`` it answers when something changed.
+
+    The database is read in a thread and only once per answer.
+    """
+    if wait and seen:
+        await worker_wakeup.wait_for_change(seen, wait)
+    version = worker_wakeup.version()  # before reading: no change is missed
+    out = await asyncio.to_thread(api.slot_map, host_code=host_code)
+    return {**out, "version": version}
 
 
 @router.get("/assignments/{worker_id}")
