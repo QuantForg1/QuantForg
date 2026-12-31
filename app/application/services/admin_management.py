@@ -439,7 +439,13 @@ def grant_plan(
     fetch, _execute, tx = db or _db()
     note = _reason(reason)
     target = _target(fetch, user_id, actor)
+    # Ending the old plan and adding the new one is ONE statement: a customer
+    # with no plan yet changes no row in the UPDATE, and the transaction
+    # helper rejects any statement that changes no row.
     insert = (
+        "WITH ended AS (UPDATE public.licenses SET status = 'expired', "
+        "updated_at = now() WHERE user_id = $1::uuid "
+        "AND lower(status) = 'active' AND lower(tier) <> 'trial' RETURNING id) "
         "INSERT INTO public.licenses "
         "(user_id, tier, status, seats, issued_at, expires_at, notes, "
         "created_at, updated_at) VALUES ($1::uuid, $2, 'active', 1, now(), "
@@ -447,12 +453,6 @@ def grant_plan(
         "ELSE now() + make_interval(days => $3::int) END, $4, now(), now())"
     )
     stmts: list[tuple[str, tuple[Any, ...]]] = [
-        (
-            "UPDATE public.licenses SET status = 'expired', updated_at = now() "
-            "WHERE user_id = $1::uuid AND lower(status) = 'active' "
-            "AND lower(tier) <> 'trial'",
-            (str(user_id),),
-        ),
         (
             insert,
             (
@@ -487,24 +487,32 @@ def revoke_plan(
     fetch, _execute, tx = db or _db()
     note = _reason(reason)
     target = _target(fetch, user_id, actor)
-    tx(
-        [
-            (
-                "UPDATE public.licenses SET status = 'revoked', revoked_at = now(), "
-                "updated_at = now() WHERE user_id = $1::uuid "
-                "AND lower(status) = 'active' AND lower(tier) <> 'trial'",
-                (str(user_id),),
-            ),
-            _audit_sql(
-                actor,
-                action="revoke",
-                resource_type="user_plan",
-                resource_id=str(user_id),
-                message=f"end plan for {target.get('email')}: {note}",
-                metadata={"target_user_id": str(user_id)},
-            ),
-        ]
-    )
+    from app.infrastructure.persistence.direct_postgres import TransactionNoRow
+
+    try:
+        tx(
+            [
+                (
+                    "UPDATE public.licenses SET status = 'revoked', "
+                    "revoked_at = now(), updated_at = now() "
+                    "WHERE user_id = $1::uuid "
+                    "AND lower(status) = 'active' AND lower(tier) <> 'trial'",
+                    (str(user_id),),
+                ),
+                _audit_sql(
+                    actor,
+                    action="revoke",
+                    resource_type="user_plan",
+                    resource_id=str(user_id),
+                    message=f"end plan for {target.get('email')}: {note}",
+                    metadata={"target_user_id": str(user_id)},
+                ),
+            ]
+        )
+    except TransactionNoRow as exc:
+        raise AdminActionError(
+            "no_active_plan", "This customer has no active plan to end.", 409
+        ) from exc
     _clear_entitlement_cache()
     return {"user_id": str(user_id), "revoked": True}
 

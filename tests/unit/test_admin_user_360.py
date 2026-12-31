@@ -40,6 +40,9 @@ def test_grant_plan_writes_licence_and_audit():
     sqls = " ".join(s for s, _ in calls)
     assert "expired" in sqls and "INSERT INTO public.licenses" in sqls
     assert "audit_logs" in sqls
+    # The transaction helper rejects a statement that changes no row, so a
+    # bare UPDATE (0 rows for a customer with no plan) must not run alone.
+    assert not any(sql.lstrip().upper().startswith("UPDATE") for sql, _ in calls)
     insert = next(p for s, p in calls if "INSERT INTO public.licenses" in s)
     assert insert[1] == "professional" and insert[2] == 30
     # Database constraints: licence status and audit action must be allowed.
