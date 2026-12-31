@@ -837,7 +837,9 @@ class OperatorWatch:
         try:
             deals = list(
                 self.adapter.history_deals(
-                    date_from=entry.opened_at - timedelta(minutes=5),
+                    # Matched by ticket below, so the window can be wide: the
+                    # open time may be server wall clock, hours ahead of UTC.
+                    date_from=min(entry.opened_at, utc) - timedelta(days=1),
                     date_to=utc + timedelta(days=1),
                 )
                 or []
@@ -860,6 +862,18 @@ class OperatorWatch:
             if commission_known:
                 pnl += _dec(deal.commission)
         last = max(outs, key=lambda d: d.time)
+        entry_deal = next(
+            (
+                d
+                for d in deals
+                if int(getattr(d, "position_id", 0) or 0) == entry.ticket
+                and str(getattr(d, "deal_type", "")).lower() == "entry_in"
+            ),
+            None,
+        )
+        if entry_deal is not None:
+            # Same clock as the close time, so the trade never ends before it starts.
+            entry.opened_at = entry_deal.time
         entry.status = "CLOSED"
         entry.closed_at = last.time
         entry.close_price = _dec(last.price)
