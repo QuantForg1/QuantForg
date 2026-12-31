@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import replace
 from decimal import Decimal
 from typing import Any
@@ -9,6 +10,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.application.services.equity_peak_store import reset_equity_peak_for_tests
 from app.application.services.execution_gateway import ExecutionGateway
 from app.application.services.execution_intelligence import ExecutionIntelligenceService
 from app.application.services.execution_safety import ExecutionSafetyService
@@ -18,10 +20,21 @@ from app.application.services.institutional_execution_engine import (
 from app.application.services.institutional_oms_manage_adapter import (
     InstitutionalOmsManageAdapter,
 )
+from app.application.services.live_account_risk_tracker import (
+    LiveAccountRiskTracker,
+)
 from app.application.services.mt5_order_validation import MT5OrderValidationService
 from app.domain.execution_engine.journal import ExecutionJournalStore
 from app.domain.interfaces.mt5_client import MT5LoginRequest
 from app.infrastructure.brokers.mt5 import MockMT5Client, MT5Adapter
+
+
+@pytest.fixture(autouse=True)
+def _isolated_equity_peak() -> Iterator[None]:
+    """The equity peak is process-wide; never leak it into other tests."""
+    reset_equity_peak_for_tests()
+    yield
+    reset_equity_peak_for_tests()
 
 
 def _port(equity: str) -> tuple[InstitutionalOmsManageAdapter, MT5Adapter]:
@@ -48,6 +61,7 @@ def _port(equity: str) -> tuple[InstitutionalOmsManageAdapter, MT5Adapter]:
         order_validation=validation,
         intelligence=ExecutionIntelligenceService(),
         journal=ExecutionJournalStore(),
+        risk_tracker=LiveAccountRiskTracker(),
     )
     return InstitutionalOmsManageAdapter(engine=engine), adapter
 
