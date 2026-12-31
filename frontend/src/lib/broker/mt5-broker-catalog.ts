@@ -28,6 +28,8 @@ export type Mt5ConnectionStatus =
   | "demo_verified"
   | "live_verified"
   | "owner_verified_live"
+  /** Opened by the owner; turns to verified with the first real MT5 login. */
+  | "open"
   | "not_verified";
 
 export type CustomerConnectionLifecycle =
@@ -48,6 +50,7 @@ const TRADE_CONNECTABLE_STATUSES: ReadonlySet<Mt5ConnectionStatus> = new Set([
   "production_verified",
   "demo_verified",
   "live_verified",
+  "open",
 ]);
 
 export function isBrokerVerifiedStatus(
@@ -67,6 +70,7 @@ export function brokerVerificationDisplayLabel(
   status: string | null | undefined,
 ): string {
   if (status === "not_verified" || !status) return "Not verified";
+  if (status === "open" || status === "OPEN") return "Open";
   if (isBrokerVerifiedStatus(status) || status === "VERIFIED_LIVE") {
     return "Verified";
   }
@@ -241,15 +245,15 @@ export const MT5_BROKER_OPTIONS: readonly Mt5BrokerOption[] = [
     customerSelectable: true,
     servers: { live: ["FPMarketsSC-Live"], demo: [] },
   },
-  // Added 2026-12-30. Selectable; shown as Verified only after a worker login
-  // succeeds for that broker. Server names from each broker's own help pages.
+  // Added 2026-12-30, opened for demo and live by the owner on 2026-12-31. Shown
+  // as Verified once MT5 accepts the first real login for that broker. Server names from each broker's own help pages.
   {
     slug: "deriv",
     name: "Deriv",
     logoSrc: "/brand/brokers/deriv-mark.png",
     website: "https://deriv.com",
-    connectionStatus: "not_verified",
-    connectable: false,
+    connectionStatus: "open",
+    connectable: true,
     customerSelectable: true,
     servers: {
       live: ["DerivSVG-Server", "DerivSVG-Server-02", "DerivBVI-Server"],
@@ -261,8 +265,8 @@ export const MT5_BROKER_OPTIONS: readonly Mt5BrokerOption[] = [
     name: "Tickmill",
     logoSrc: "/brand/brokers/tickmill-mark.png",
     website: "https://www.tickmill.com",
-    connectionStatus: "not_verified",
-    connectable: false,
+    connectionStatus: "open",
+    connectable: true,
     customerSelectable: true,
     servers: { live: ["Tickmill-Live"], demo: ["Tickmill-DemoUK"] },
   },
@@ -271,8 +275,8 @@ export const MT5_BROKER_OPTIONS: readonly Mt5BrokerOption[] = [
     name: "Vantage",
     logoSrc: "/brand/brokers/vantage-mark.png",
     website: "https://www.vantagemarkets.com",
-    connectionStatus: "not_verified",
-    connectable: false,
+    connectionStatus: "open",
+    connectable: true,
     customerSelectable: true,
     servers: { live: ["VantageInternational-Live"], demo: ["VantageInternational-Demo"] },
   },
@@ -281,8 +285,8 @@ export const MT5_BROKER_OPTIONS: readonly Mt5BrokerOption[] = [
     name: "RoboForex",
     logoSrc: "/brand/brokers/roboforex-mark.png",
     website: "https://roboforex.com",
-    connectionStatus: "not_verified",
-    connectable: false,
+    connectionStatus: "open",
+    connectable: true,
     customerSelectable: true,
     // MT5 names do not say demo or live; MT5 confirms it after login.
     servers: { live: [], demo: [] },
@@ -342,14 +346,16 @@ export function matchBrokerByServer(server: string | null | undefined): Mt5Broke
 function documentedRows(broker: Mt5BrokerOption | undefined): Mt5ServerRow[] {
   if (!broker) return [];
   const out: Mt5ServerRow[] = [];
+  // Open for trading is not the same as proven: names stay unconfirmed.
+  const proven = isBrokerVerifiedStatus(broker.connectionStatus);
   for (const name of broker.servers.live) {
     out.push({
       name,
       environment: "live",
       source: "documented_verified",
-      verified_at: broker.connectable ? "documented" : null,
-      confirmed: broker.connectable,
-      evidence_classification: broker.connectable ? "CONFIRMED" : "DOCUMENTED",
+      verified_at: proven ? "documented" : null,
+      confirmed: proven,
+      evidence_classification: proven ? "CONFIRMED" : "DOCUMENTED",
     });
   }
   for (const name of broker.servers.demo) {
@@ -357,9 +363,9 @@ function documentedRows(broker: Mt5BrokerOption | undefined): Mt5ServerRow[] {
       name,
       environment: "demo",
       source: "documented_verified",
-      verified_at: broker.connectable ? "documented" : null,
-      confirmed: broker.connectable,
-      evidence_classification: broker.connectable ? "CONFIRMED" : "DOCUMENTED",
+      verified_at: proven ? "documented" : null,
+      confirmed: proven,
+      evidence_classification: proven ? "CONFIRMED" : "DOCUMENTED",
     });
   }
   return out;
@@ -468,7 +474,7 @@ export function mapRegistryBrokers(apiBrokers: unknown): Mt5BrokerOption[] {
       rawStatus === "owner_verified_live" || rawStatus === "VERIFIED_LIVE"
         ? "live_verified"
         : rawStatus;
-    const connectionStatus: Mt5ConnectionStatus = isBrokerVerifiedStatus(normalized)
+    const connectionStatus: Mt5ConnectionStatus = isBrokerVerifiedStatus(normalized) || normalized === "open"
       ? (normalized as Mt5ConnectionStatus)
       : "not_verified";
     out.push({

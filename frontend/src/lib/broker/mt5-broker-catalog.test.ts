@@ -55,7 +55,7 @@ assert.equal(
 );
 assert.ok(MT5_BROKER_OPTIONS.slice(0, 8).every((b) => b.connectable === true));
 assert.ok(
-  MT5_BROKER_OPTIONS.slice(8).every((b) => b.connectionStatus === "not_verified"),
+  MT5_BROKER_OPTIONS.slice(8).every((b) => b.connectionStatus === "open" && b.connectable),
 );
 assert.equal(matchBrokerByServer("DerivSVG-Server-02")?.slug, "deriv");
 assert.equal(matchBrokerByServer("RoboForex-Pro")?.slug, "roboforex");
@@ -161,8 +161,19 @@ assert.equal(
 
 for (const broker of MT5_BROKER_OPTIONS) {
   assert.ok(broker.logoSrc.startsWith("/brand/brokers/"));
-  // Verified brokers are connectable; new ones until a worker login proves it.
+  // Verified brokers and the ones the owner opened are connectable.
   assert.equal(broker.connectable, broker.connectionStatus !== "not_verified");
 }
+
+// Opened by the owner, but "Verified" still needs a real MT5 login.
+assert.equal(brokerVerificationDisplayLabel("open"), "Open");
+assert.equal(brokerVerificationStatusCode("open"), "NOT_VERIFIED");
+assert.ok(serverRowsForBroker(brokerBySlug("deriv")).every((r) => r.confirmed !== true));
+assert.equal(
+  mapRegistryBrokers([
+    { slug: "deriv", connection_status: "demo_verified", connectable: true },
+  ]).find((b) => b.slug === "deriv")?.connectionStatus,
+  "demo_verified",
+);
 
 console.log("mt5-broker-catalog: ok");

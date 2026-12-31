@@ -1,7 +1,14 @@
-"""Non-Weltrade Demo/Live verification matrix — honest BLOCKED without credentials.
+"""Non-Weltrade Demo/Live verification matrix — PASS only from a real MT5 login.
 
 Canonical order (excluding Weltrade production singleton):
-XM → Exness → HFM → JustMarkets → IC Markets → Pepperstone → FP Markets
+XM → Exness → HFM → JustMarkets → IC Markets → Pepperstone → FP Markets →
+Deriv → Tickmill → Vantage → RoboForex
+
+PASS comes from this process's evidence file, from ``broker_verified_servers``
+(customer logins MT5 accepted) or from a recorded Windows login in the
+catalogue. The evidence file is empty after every deploy, so on its own it
+showed BLOCKED for brokers that were working. WAITING means the broker is open
+and nobody has logged into that account type yet; nothing is blocked.
 """
 
 from __future__ import annotations
@@ -25,14 +32,44 @@ TARGET_BROKERS: tuple[str, ...] = (
     "ic-markets",
     "pepperstone",
     "fp-markets",
+    "deriv",
+    "tickmill",
+    "vantage",
+    "roboforex",
 )
+
+
+# Catalogue rows that record a real login (owner approvals do not count).
+_LOGIN_SOURCES = frozenset(
+    {"customer_mt5_login", "windows_mt5_live_verify", "windows_mt5_verify"}
+)
+
+
+def _proven(servers: list[dict[str, Any]], environment: str) -> dict[str, Any] | None:
+    hits = [
+        s
+        for s in servers
+        if s.get("environment") == environment and s.get("source") in _LOGIN_SOURCES
+    ]
+    if not hits:
+        return None
+    latest = max(hits, key=lambda s: str(s.get("verified_at") or ""))
+    return {
+        "status": "PASS",
+        "reason": "",
+        "verified_at": latest.get("verified_at"),
+        "server": latest.get("name"),
+        "market_data": None,
+        "account_validation": True,
+        "worker_slot": None,
+    }
 
 
 def _env_status(entry: dict[str, Any] | None, environment: str) -> dict[str, Any]:
     if not entry:
         return {
-            "status": "BLOCKED",
-            "reason": "approved_credentials_not_provided",
+            "status": "WAITING",
+            "reason": "no_mt5_login_yet",
             "verified_at": None,
             "server": None,
             "market_data": None,
@@ -49,8 +86,8 @@ def _env_status(entry: dict[str, Any] | None, environment: str) -> dict[str, Any
     # Environment must match verified evidence explicitly.
     if not servers:
         return {
-            "status": "BLOCKED",
-            "reason": "no_verified_session_for_environment",
+            "status": "WAITING",
+            "reason": "no_mt5_login_yet",
             "verified_at": entry.get("last_success_at"),
             "server": None,
             "market_data": None,
@@ -80,9 +117,13 @@ def build_verification_matrix() -> dict[str, Any]:
     for slug in TARGET_BROKERS:
         meta = registry.get(slug) or {}
         entry = evidence_for_broker(slug)
-        demo = _env_status(entry, "demo")
-        live = _env_status(entry, "live")
         servers = verified_servers_for_broker(slug)
+        demo = _env_status(entry, "demo")
+        if demo["status"] != "PASS":
+            demo = _proven(servers, "demo") or demo
+        live = _env_status(entry, "live")
+        if live["status"] != "PASS":
+            live = _proven(servers, "live") or live
         rows.append(
             {
                 "broker": slug,
@@ -101,7 +142,7 @@ def build_verification_matrix() -> dict[str, Any]:
                     "status": (
                         "PASS"
                         if demo["status"] == "PASS" or live["status"] == "PASS"
-                        else "BLOCKED"
+                        else "WAITING"
                     ),
                     "reason": (
                         ""
@@ -118,7 +159,7 @@ def build_verification_matrix() -> dict[str, Any]:
         "live_orders_submitted": False,
         "note": (
             "PASS requires a real Windows MT5 authenticate+verify. "
-            "BLOCKED means approved credentials or verified session are missing — "
-            "not a simulated failure."
+            "WAITING means the broker is open and the first login of that account "
+            "type has not happened yet; it turns to PASS by itself."
         ),
     }

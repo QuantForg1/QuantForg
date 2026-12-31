@@ -107,13 +107,31 @@ def _owned_account(
     return dict(rows[0])
 
 
-def current_state(dp: Any, *, broker_account_id: UUID) -> str:
+def default_state(metadata: Any) -> str:
+    """State of an account without a control row.
+
+    A customer account MT5 has verified but whose robot was never started is
+    STOPPED, so "Start" works and nothing claims to trade. Anything else
+    (operator account, still verifying) keeps the RUNNING default.
+    """
+    if isinstance(metadata, str):
+        import json
+
+        try:
+            metadata = json.loads(metadata)
+        except ValueError:
+            metadata = {}
+    verified = str((metadata or {}).get("verification") or "") == "connected"
+    return STOPPED if verified else RUNNING
+
+
+def current_state(dp: Any, *, broker_account_id: UUID, default: str = RUNNING) -> str:
     rows = dp.fetch(
         "SELECT state FROM public.robot_account_controls"
         " WHERE broker_account_id = $1::uuid",
         str(broker_account_id),
     )
-    return str(rows[0]["state"]) if rows else RUNNING
+    return str(rows[0]["state"]) if rows else default
 
 
 def list_accounts(*, user_id: UUID) -> list[dict[str, Any]]:
@@ -125,7 +143,7 @@ def list_accounts(*, user_id: UUID) -> list[dict[str, Any]]:
         """
         SELECT a.id, a.external_account_id, a.server, a.environment, a.status,
                a.metadata, b.slug AS broker_slug, b.name AS broker_name,
-               coalesce(c.state, 'RUNNING') AS robot_state,
+               c.state AS robot_state,
                coalesce(c.reason, '') AS robot_reason, c.updated_at AS robot_updated_at
           FROM public.broker_accounts a
           LEFT JOIN public.brokers b ON b.id = a.broker_id
@@ -158,7 +176,7 @@ def list_accounts(*, user_id: UUID) -> list[dict[str, Any]]:
                 "account_status": str(r.get("status") or ""),
                 "trade_allowed_reported": str(meta.get("trade_allowed") or "unknown"),
                 "verification": str(meta.get("verification") or ""),
-                "robot_state": str(r.get("robot_state") or RUNNING),
+                "robot_state": str(r.get("robot_state") or default_state(meta)),
                 "robot_reason": str(r.get("robot_reason") or ""),
                 "robot_updated_at": (
                     r["robot_updated_at"].isoformat()
@@ -361,7 +379,11 @@ def apply_action(
             "control_store_unavailable", "Robot control storage is unavailable", 503
         )
     account = _owned_account(dp, user_id=user_id, broker_account_id=broker_account_id)
-    before = current_state(dp, broker_account_id=broker_account_id)
+    before = current_state(
+        dp,
+        broker_account_id=broker_account_id,
+        default=default_state(account.get("metadata")),
+    )
     allowed_from, after, needs_ready = TRANSITIONS[action]
     if before not in allowed_from:
         raise RobotControlError(

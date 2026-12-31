@@ -8,7 +8,8 @@ worker is never assigned twice. When every slot is busy the account waits
 
 Verification of a new login (read-only) gets a slot for any account type.
 Keeping a slot for TRADING needs an environment in QF_AUTO_ASSIGN_ENVIRONMENTS
-(default "demo"; live trading is owner-gated) and a paid plan, or an active
+(default demo and live; live orders also
+need the platform live switch) and a paid plan, or an active
 free demo trial on a demo account.
 """
 
@@ -24,7 +25,7 @@ logger = get_logger(__name__)
 
 
 def allowed_environments() -> tuple[str, ...]:
-    raw = os.environ.get("QF_AUTO_ASSIGN_ENVIRONMENTS", "demo")
+    raw = os.environ.get("QF_AUTO_ASSIGN_ENVIRONMENTS", "demo,live")
     envs = tuple(e.strip().lower() for e in raw.split(",") if e.strip())
     return tuple(e for e in envs if e in {"demo", "live"})
 

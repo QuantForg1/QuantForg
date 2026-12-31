@@ -1222,6 +1222,7 @@ class WeltradeIntegrationService:
         server: str,
         account_type: str,
         broker_slug: str,
+        auto_start: bool | None = None,
     ) -> dict[str, Any]:
         """Save a customer's MT5 account for a dedicated worker terminal.
 
@@ -1280,6 +1281,7 @@ class WeltradeIntegrationService:
             broker_slug=matched.slug,
             broker_name=matched.name,
             pending_terminal=True,
+            auto_start="" if auto_start is None else env if auto_start else "off",
         )
         if not ok:
             raise RuntimeError("Could not save the broker account")

@@ -16,21 +16,43 @@ from app.domain.broker_connectivity.verification_matrix import (
 )
 
 
-def test_matrix_targets_seven_non_weltrade_brokers(monkeypatch, tmp_path: Path) -> None:
+def test_matrix_covers_every_other_broker_and_blocks_none(
+    monkeypatch, tmp_path: Path
+) -> None:
     path = tmp_path / "empty.json"
     monkeypatch.setenv("QF_BROKER_VERIFICATION_EVIDENCE_PATH", str(path))
-    matrix = build_verification_matrix()
-    ordered = [r["broker"] for r in matrix["brokers"]]
-    assert ordered == list(TARGET_BROKERS)
-    assert "justmarkets" in ordered
-    assert "weltrade" not in ordered
-    for row in matrix["brokers"]:
-        # Owner-authorized LIVE brokers are connectable in Production catalogue.
-        assert row["connectable"] is True
-        assert row["display_label"] == "Verified"
-        # Session PASS still requires authenticated evidence rows.
-        assert row["demo"]["status"] == "BLOCKED"
-        assert row["live"]["status"] == "BLOCKED"
+    rows = {r["broker"]: r for r in build_verification_matrix()["brokers"]}
+    assert list(rows) == list(TARGET_BROKERS)
+    assert "weltrade" not in rows
+    assert all(r["connectable"] for r in rows.values())
+    # Recorded Windows logins survive a deploy; an owner approval is not a login.
+    assert rows["xm"]["live"]["status"] == "PASS"
+    assert rows["xm"]["live"]["server"] == "XMGlobal-MT5 20"
+    assert rows["exness"]["live"]["status"] == "WAITING"
+    for slug in ("deriv", "tickmill", "vantage", "roboforex"):
+        assert rows[slug]["display_label"] == "Open"
+        assert rows[slug]["trade_allowed"] is True
+        assert rows[slug]["demo"]["status"] == "WAITING"
+        assert rows[slug]["live"]["status"] == "WAITING"
+
+
+def test_customer_login_proves_the_opened_broker(monkeypatch, tmp_path: Path) -> None:
+    from app.application.services import verified_broker_servers as vbs
+
+    monkeypatch.setenv("QF_BROKER_VERIFICATION_EVIDENCE_PATH", str(tmp_path / "e.json"))
+    row = {
+        "name": "Deriv-Demo",
+        "environment": "demo",
+        "logins": 1,
+        "verified_at": "2026-12-31T08:00:00+00:00",
+    }
+    monkeypatch.setattr(vbs, "_all", lambda: {"deriv": [row]})
+    deriv = next(
+        r for r in build_verification_matrix()["brokers"] if r["broker"] == "deriv"
+    )
+    assert deriv["display_label"] == "Verified"
+    assert deriv["demo"]["status"] == "PASS"
+    assert deriv["live"]["status"] == "WAITING"
 
 
 def test_matrix_pass_after_evidence(monkeypatch, tmp_path: Path) -> None:
@@ -51,7 +73,6 @@ def test_matrix_pass_after_evidence(monkeypatch, tmp_path: Path) -> None:
     assert xm["connectable"] is True
     assert xm["demo"]["status"] == "PASS"
     assert xm["demo"]["server"] == "XMGlobal-MT5"
-    assert xm["live"]["status"] == "BLOCKED"
 
 
 def test_symbol_validation_fail_closed_without_session() -> None:

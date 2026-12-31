@@ -1653,6 +1653,7 @@ export const weltradeApi = {
     path?: string;
     remember_on_gateway?: boolean;
     confirm_leave_exposure?: boolean;
+    auto_start?: boolean;
   }) =>
     apiFetch<Record<string, unknown>>("/weltrade/connect", {
       method: "POST",

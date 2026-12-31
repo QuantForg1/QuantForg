@@ -27,6 +27,13 @@ class WeltradeConnectRequest(BaseModel):
             "It is never returned to the browser."
         ),
     )
+    auto_start: bool | None = Field(
+        default=None,
+        description=(
+            "Customer agrees that the robot starts on this account as soon as "
+            "MT5 accepts it. Not sent = demo starts, live waits for Start."
+        ),
+    )
     confirm_leave_exposure: bool = Field(
         default=False,
         description=(

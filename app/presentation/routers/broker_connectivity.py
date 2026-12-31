@@ -160,9 +160,47 @@ async def mt5_servers(
     }
 
 
+def _worker_accounts(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Broker account each worker holds: broker, server, masked login, state."""
+    ids = [str(r["broker_account_id"]) for r in rows if r.get("broker_account_id")]
+    if not ids:
+        return {}
+    from app.infrastructure.persistence.direct_postgres import fetch
+
+    found = fetch(
+        """
+        SELECT a.id::text AS id, b.name AS broker, a.server, a.environment,
+               a.external_account_id AS login,
+               a.metadata->>'verification' AS verification,
+               c.state AS robot_state
+          FROM public.broker_accounts a
+          LEFT JOIN public.brokers b ON b.id = a.broker_id
+          LEFT JOIN public.robot_account_controls c ON c.broker_account_id = a.id
+         WHERE a.id = ANY($1::uuid[])
+        """,
+        ids,
+    )
+    return {
+        str(r["id"]): {
+            "customer_broker": str(r.get("broker") or ""),
+            "customer_server": str(r.get("server") or ""),
+            "customer_environment": str(r.get("environment") or "").lower(),
+            "customer_login": f"***{str(r.get('login') or '')[-4:]}",
+            "verification": str(r.get("verification") or ""),
+            "robot_state": str(r.get("robot_state") or ""),
+        }
+        for r in found
+    }
+
+
 @router.get("/mt5-worker-ops")
-async def mt5_worker_ops(_user: CurrentUser) -> dict[str, Any]:
-    """Admin visibility for Windows workers + verification evidence (no passwords)."""
+async def mt5_worker_ops(user: CurrentUser) -> dict[str, Any]:
+    """Admin visibility for Windows workers + verification evidence (no passwords).
+
+    Worker rows name other customers' accounts, so only owner/admin get them.
+    """
+    role = getattr(user, "role", "")
+    operator = str(getattr(role, "value", role) or "").lower() in {"owner", "admin"}
     from app.domain.broker_connectivity.broker_verification_evidence import (
         ops_snapshot,
     )
@@ -181,7 +219,10 @@ async def mt5_worker_ops(_user: CurrentUser) -> dict[str, Any]:
             postgres_mt5_worker_control_plane as cp_store,
         )
 
-        rows = cp_store.load_all_workers() if cp_store.table_ready() else []
+        rows = (
+            cp_store.load_all_workers() if operator and cp_store.table_ready() else []
+        )
+        accounts = _worker_accounts(rows)
         for row in rows:
             workers.append(
                 {
@@ -196,6 +237,7 @@ async def mt5_worker_ops(_user: CurrentUser) -> dict[str, Any]:
                     "server_verified": row.get("server_verified") or "",
                     "revoked": bool(row.get("revoked")),
                     "credentials_exposed": False,
+                    **accounts.get(str(row.get("broker_account_id") or ""), {}),
                 }
             )
     except Exception as exc:
@@ -215,8 +257,9 @@ async def mt5_worker_ops(_user: CurrentUser) -> dict[str, Any]:
         "registry": registry,
         "gateway": registry.get("gateway"),
         "note": (
-            "Passwords are never returned. Brokers remain connectable=false until "
-            "a Windows MT5 demo verify writes evidence."
+            "A customer account is sent to a free terminal by itself, MT5 checks "
+            "the login, and the robot starts when the customer agreed to it. "
+            "Passwords are never returned."
         ),
     }
 

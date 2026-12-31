@@ -23,6 +23,7 @@ import {
   canAccessIteOps,
   iteOpsAccessDeniedMessage,
 } from "@/lib/auth/ite-ops-access";
+import { workerSlotStatus } from "@/lib/broker/worker-slot-status";
 import {
   brokerTradingReadinessDisplayLabel,
   brokerVerificationDisplayLabel,
@@ -147,9 +148,12 @@ export default function AdminBrokersPage() {
   const registryServers = asRecord(registry.servers);
   const gatewayMeta = asRecord(registry.gateway);
   const workerOps = asRecord(workerOpsQ.data);
-  const workerRows = asList(workerOps.workers);
-  const verification = asRecord(workerOps.verification);
-  const connectableSlugs = asList(verification.connectable_slugs);
+  const workerRows = asList(workerOps.workers).filter(
+    (row) => asRecord(row).revoked !== true,
+  );
+  const busySlots = workerRows.filter(
+    (row) => workerSlotStatus(asRecord(row)).assigned,
+  ).length;
   const matrix = asRecord(workerOps.verification_matrix);
   const matrixRows = asList(matrix.brokers);
 
@@ -205,13 +209,7 @@ export default function AdminBrokersPage() {
           {fmt(
             workerOps.note,
             "Outbound Windows workers report health to Railway. Passwords are never shown.",
-          )}{" "}
-          Live submit · {fmt(workerOps.live_submit_enabled, "false")}. Evidence
-          connectable ·{" "}
-          {connectableSlugs.length
-            ? connectableSlugs.map((s) => String(s)).join(", ")
-            : "none yet"}
-          .
+          )}
         </p>
         {workerOpsQ.isError ? (
           <p className="text-[12px] text-[var(--danger)]">
@@ -219,55 +217,53 @@ export default function AdminBrokersPage() {
           </p>
         ) : workerRows.length === 0 ? (
           <p className="text-[12px] text-[var(--fg-muted)]">
-            No durable worker heartbeats yet. Local/VPS agents must register
-            with WORKER_SERVICE_TOKEN before slots appear here.
+            No terminal has reported yet. Terminals on the VPS appear here by themselves.
           </p>
         ) : (
-          <DeskTable
-            columns={[
-              "Host",
-              "Slot",
-              "Lifecycle",
-              "Server verified",
-              "Login",
-              "Heartbeat",
-              "Error",
-            ]}
-            rows={workerRows.map((row) => {
-              const r = asRecord(row);
-              return [
-                fmt(r.host_code),
-                fmt(r.slot_id),
-                <Badge
-                  key={`${fmt(r.worker_id)}-life`}
-                  tone={
-                    str(r.lifecycle, "") === "ready"
-                      ? "success"
-                      : str(r.lifecycle, "").includes("error")
-                        ? "danger"
-                        : "neutral"
-                  }
-                >
-                  {fmt(r.lifecycle, "pending")}
-                </Badge>,
-                fmt(r.server_verified),
-                <span key={`${fmt(r.worker_id)}-login`} className="font-mono text-[12px]">
-                  {fmt(r.account_login_verified)}
-                </span>,
-                fmt(r.last_heartbeat_at).slice(0, 19),
-                fmt(r.last_error, "—"),
-              ];
-            })}
-          />
+          <>
+            <p className="mb-3 text-[12px] text-[var(--fg)]">
+              {busySlots} of {workerRows.length} terminals in use. Customers wait in line
+              when all are busy.
+            </p>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {workerRows.map((row) => {
+                const r = asRecord(row);
+                const s = workerSlotStatus(r);
+                return (
+                  <li
+                    key={fmt(r.worker_id)}
+                    className="min-w-0 rounded-[var(--radius-os)] border border-[var(--border)] px-3 py-2.5 text-[13px]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-[var(--fg)]">
+                        Terminal {fmt(r.slot_id)}
+                      </span>
+                      <Badge tone={s.tone}>{s.label}</Badge>
+                    </div>
+                    <p className="mt-1 break-words text-[var(--fg-muted)]">
+                      {s.assigned
+                        ? `${fmt(r.customer_broker)} · ${fmt(r.customer_server)} · ${fmt(r.customer_login)} · ${fmt(r.customer_environment)}`
+                        : "No customer. Ready for the next account."}
+                    </p>
+                    {s.detail ? (
+                      <p className="mt-1 text-[12px] text-[var(--warning)]">{s.detail}</p>
+                    ) : null}
+                    <p className="mt-1 text-[11px] text-[var(--fg-subtle)]">
+                      Last signal {fmt(r.last_heartbeat_at).slice(0, 19).replace("T", " ")} UTC
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </NocPanel>
 
-      <NocPanel title="Eight-broker Demo / Live verification matrix">
+      <NocPanel title="Demo / Live login proof per broker">
         <p className="mb-3 text-[12px] text-[var(--fg-muted)]">
-          {fmt(
-            matrix.note,
-            "PASS only after a real Windows MT5 verify. Passwords are never shown.",
-          )}
+          Passwords are never shown.
+          Proven = MT5 accepted a real login. Open = customers can connect; it turns to
+          Proven with the first login.
         </p>
         {matrixRows.length === 0 ? (
           <p className="text-[12px] text-[var(--fg-muted)]">
@@ -275,40 +271,27 @@ export default function AdminBrokersPage() {
           </p>
         ) : (
           <DeskTable
-            columns={[
-              "Broker",
-              "Connectable",
-              "Demo",
-              "Live",
-              "Verified servers",
-              "Recovery",
-            ]}
+            columns={["Broker", "Connectable", "Demo", "Live", "Verified servers"]}
             rows={matrixRows.map((row) => {
               const r = asRecord(row);
-              const demo = asRecord(r.demo);
-              const live = asRecord(r.live);
-              const recovery = asRecord(r.recovery);
               const servers = asList(r.verified_servers)
                 .map((s) => str(asRecord(s).name, ""))
                 .filter(Boolean)
                 .join(", ");
+              const proof = (env: "demo" | "live") => {
+                const pass = str(asRecord(r[env]).status) === "PASS";
+                return (
+                  <Badge key={`${str(r.broker)}-${env}`} tone={pass ? "success" : "neutral"}>
+                    {pass ? "Proven" : "Open"}
+                  </Badge>
+                );
+              };
               return [
                 fmt(r.name, str(r.broker, "—")),
                 r.connectable === true ? "Yes" : "No",
-                <Badge
-                  key={`${str(r.broker)}-demo`}
-                  tone={str(demo.status) === "PASS" ? "success" : "neutral"}
-                >
-                  {fmt(demo.status, "BLOCKED")}
-                </Badge>,
-                <Badge
-                  key={`${str(r.broker)}-live`}
-                  tone={str(live.status) === "PASS" ? "success" : "neutral"}
-                >
-                  {fmt(live.status, "BLOCKED")}
-                </Badge>,
+                proof("demo"),
+                proof("live"),
                 servers || "—",
-                fmt(recovery.status, "BLOCKED"),
               ];
             })}
           />
@@ -366,7 +349,11 @@ export default function AdminBrokersPage() {
                 </Badge>,
                 <Badge
                   key={`${slug}-ready`}
-                  tone={readinessLabel === "Verified" ? "success" : "neutral"}
+                  tone={
+                    readinessLabel === "Verified" || readinessLabel === "Ready"
+                      ? "success"
+                      : "neutral"
+                  }
                 >
                   {readinessLabel}
                 </Badge>,

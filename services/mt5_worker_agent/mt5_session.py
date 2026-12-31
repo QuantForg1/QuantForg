@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from services.mt5_worker_agent import server_list
 from services.mt5_worker_agent.paths import assert_worker_terminal_path
 
 logger = logging.getLogger("quantforg.mt5_worker_agent.session")
@@ -643,6 +644,8 @@ def initialize_with_ladder(
     """
     kill_slot_terminals(path)
     disable_internal_mcp(path)
+    # A terminal that does not know the broker's server never connects.
+    server_list.seed(path, server)
     ok, err = _initialize_with_ipc_retry(
         mt5,
         path,
@@ -706,6 +709,12 @@ def authenticate_and_verify(
         password=password,
         server=server.strip(),
     )
+    if init_ok:
+        server_list.record_result(path, server, reached=True)
+    else:
+        answered = _error_code(init_err) != _IPC_TIMEOUT_CODE
+        state = journal_auth_state(path, int(login), journal_start)
+        server_list.record_result(path, server, reached=answered or state != "unknown")
     if not init_ok:
         if _error_code(init_err) == _IPC_TIMEOUT_CODE:
             # The Python API never answered. The terminal's own journal still

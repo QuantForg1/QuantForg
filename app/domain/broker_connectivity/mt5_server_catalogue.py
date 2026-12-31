@@ -154,6 +154,11 @@ _OWNER_AUTHORIZED_LIVE_TRADE: frozenset[str] = frozenset(
     }
 )
 
+# Opened by the owner on 2026-12-31 for demo and live. Trading is allowed; the
+# "Verified" label still comes only from a real MT5 login (CUSTOMER_MT5_LOGIN),
+# which happens by itself with the first customer account of the broker.
+_OWNER_OPENED: frozenset[str] = frozenset({"deriv", "tickmill", "vantage", "roboforex"})
+
 
 def _now_iso() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat()
@@ -307,6 +312,23 @@ def broker_registry_rows() -> list[dict[str, Any]]:
                 "notes": (
                     "MT5 accepted a customer login for this broker on a "
                     "QuantForg worker. LIVE submit remains gated separately."
+                ),
+            }
+        elif profile.slug in _OWNER_OPENED:
+            public = {
+                "connection_status": "open",
+                "verification_status": "OPEN",
+                "display_label": "Open",
+                "connectable": True,
+                "account_verified": False,
+                "trading_readiness": "READY",
+                "trading_readiness_display": "Ready",
+                "verification_method": "OWNER_OPENED",
+                "trade_allowed": True,
+                "trading_enabled": True,
+                "notes": (
+                    "Opened by the owner for demo and live accounts. Turns to "
+                    "Verified by itself when MT5 accepts the first login."
                 ),
             }
         else:
