@@ -16,6 +16,7 @@ from app.domain.entities.execution_safety import (
     RiskPreCheckResult,
 )
 from app.domain.entities.mt5_order import OrderConstraints, OrderIntent
+from app.domain.entities.mt5_portfolio import MT5Position
 from app.domain.enums.execution import ExecutionDecision
 from app.domain.events.base import DomainEvent
 from app.domain.events.execution import (
@@ -24,6 +25,17 @@ from app.domain.events.execution import (
     ExecutionRetryRequested,
 )
 from app.infrastructure.brokers.mt5.adapter import MT5Adapter
+
+
+def _stop_is_no_riskier(position: MT5Position, new_stop: Decimal) -> bool:
+    """True when the new stop is at/past entry or no looser than the current one."""
+    if new_stop <= 0:
+        return False
+    sign = Decimal("1") if position.side == "buy" else Decimal("-1")
+    if (new_stop - position.open_price) * sign >= 0:
+        return True
+    current = position.stop_loss
+    return current > 0 and (new_stop - current) * sign >= 0
 
 
 @dataclass
@@ -297,6 +309,15 @@ class ExecutionSafetyService:
         """
         if calculated.stop_distance_points <= 0 or intent.stop_loss is None:
             return None
+        # A stop move has no entry price (the request carries price 0), so it
+        # is measured from the open trade's own entry, not from zero.
+        moved: MT5Position | None = None
+        if intent.oms_kind in {"sltp", "modify_sltp"}:
+            moved = self._open_position(int(intent.position or 0))
+            if moved is None:
+                return "OWNER_SL_RISK: the open trade for this stop was not found"
+            if _stop_is_no_riskier(moved, intent.stop_loss.value):
+                return ""
         try:
             account = self.adapter.account_info()
             equity = Decimal(str(account.equity))
@@ -312,6 +333,10 @@ class ExecutionSafetyService:
         if point <= 0 or cons.contract_size <= 0:
             return None
         stop_distance = calculated.stop_distance_points * point
+        volume = intent.volume.value
+        if moved is not None:
+            stop_distance = abs(moved.open_price - intent.stop_loss.value)
+            volume = moved.volume
         slip_points = Decimal(int(intent.slippage.value or 0))
         slippage = slip_points * point if slip_points > 0 else Decimal("0")
         from app.domain.institutional_trading.owner_live_limits import (
@@ -339,7 +364,7 @@ class ExecutionSafetyService:
             stop_distance=stop_distance,
             spread=Decimal("0"),
             contract_size=cons.contract_size,
-            volume=intent.volume.value,
+            volume=volume,
             slippage=slippage,
             commission=fee,
         )
@@ -352,11 +377,20 @@ class ExecutionSafetyService:
             equity=equity,
             stop_distance=stop_distance,
             spread=Decimal("0"),
-            volume=intent.volume.value,
+            volume=volume,
             contract_size=cons.contract_size,
             slippage=slippage,
             tick_size=point,
         )
+
+    def _open_position(self, ticket: int) -> MT5Position | None:
+        if ticket <= 0:
+            return None
+        try:
+            positions = list(self.adapter.list_positions())
+        except (OSError, RuntimeError, ValueError, TypeError, AttributeError):
+            return None
+        return next((p for p in positions if p.ticket == ticket), None)
 
     def decide(
         self,

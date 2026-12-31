@@ -239,6 +239,28 @@ def _explicit_risk_reducing(intent: OrderIntent) -> bool:
     return intent.oms_kind in {"sltp", "modify_sltp", "close", "partial_close"}
 
 
+def _verified_protective(intent: OrderIntent, positions: list[Any]) -> bool:
+    """True when the intent can only act on, never add to, an open trade.
+
+    Entry limits (open positions, sizing, aggregate risk) are for new trades.
+    A close must match the ticket, take the opposite side and not exceed its
+    volume. A stop move was already measured against the owner cap by the
+    safety gate.
+    """
+    if not _explicit_risk_reducing(intent):
+        return False
+    ticket = int(intent.position or 0)
+    trade = next((p for p in positions if int(p.ticket) == ticket), None)
+    if ticket <= 0 or trade is None:
+        return False
+    if intent.oms_kind in {"sltp", "modify_sltp"}:
+        return bool(str(trade.side).lower() == intent.side.value)
+    return bool(
+        str(trade.side).lower() != intent.side.value
+        and intent.volume.value <= trade.volume
+    )
+
+
 def broker_submit_block_reason(
     intent: OrderIntent,
     user_id: UUID | str | None = None,
@@ -1106,7 +1128,10 @@ class InstitutionalExecutionEngine:
                         )
                 except Exception:  # noqa: S110  # best-effort optional path
                     pass
-                if assessment.decision is RiskDecision.REJECT:
+                if _verified_protective(intent, positions):
+                    # Entry limits must not trap an open trade.
+                    pass
+                elif assessment.decision is RiskDecision.REJECT:
                     risk_reject = list(assessment.reasons) or ["Risk Engine REJECT"]
                     # Belt-and-suspenders: strip daily-loss if still present.
                     from app.domain.institutional_trading.risk_lock_override import (
