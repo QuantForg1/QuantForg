@@ -58,3 +58,30 @@ def test_no_list_changes_nothing(
     monkeypatch.setattr(sl, "_host_lists", list)
     assert sl.seed(exe, "X-Demo") == ""
     assert not (exe.parent / "Config" / "servers.dat").exists()
+
+
+def test_prepared_list_comes_before_larger_ones(
+    host: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _exe, small, big = host
+    monkeypatch.setattr(sl, "_prepared_list", lambda: small)
+    assert sl.candidates("Exness-MT5Trial2") == [small, big]
+
+
+def test_password_not_blamed_when_the_broker_never_answered(
+    host: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.application.services.broker_connect_verification import classify_failure
+    from services.mt5_worker_agent import mt5_session as ms
+
+    exe, _s, _b = host
+    refused = (-6, "Terminal: Authorization failed")
+    monkeypatch.setattr(ms, "journal_auth_state", lambda *_a: "unknown")
+    first = ms._not_reached(exe, 1, "X-Demo", ("", 0), refused)
+    assert "broker not reached" in first
+    # Two lists on this host: after the last one MT5's own answer stands.
+    assert ms._not_reached(exe, 1, "X-Demo", ("", 0), refused) == ""
+    # The broker answered: a real rejection is passed on at once.
+    monkeypatch.setattr(ms, "journal_auth_state", lambda *_a: "rejected")
+    assert ms._not_reached(exe, 1, "Y-Demo", ("", 0), refused) == ""
+    assert classify_failure(first) is None

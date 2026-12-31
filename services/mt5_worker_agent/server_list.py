@@ -6,7 +6,8 @@ opens a connection: no journal line, no rejection, and the Python API times out
 (``-10005``). That is how a customer's Exness login waited for hours.
 
 Order tried for a server: the list that last logged into it on this host, then
-the other lists found on this host, largest (most brokers) first. A failed login
+the list prepared for QuantForg (every broker searched once in MT5), then the
+other lists found on this host, largest (most brokers) first. A failed login
 moves on to the next list. The file holds server names and addresses only, never
 accounts or passwords; ``accounts.dat`` is not touched, and other terminals'
 files are only read.
@@ -37,13 +38,17 @@ def _known_good(server: str) -> Path:
     return slot_root() / "_server_lists" / f"{digest}.dat"
 
 
+def _prepared_list() -> Path:
+    root = Path.home() / "QuantForg-ServerList" / "MetaTrader 5"
+    return root / "Config" / _NAME
+
+
 def _host_lists() -> list[Path]:
     out: list[Path] = []
     explicit = (os.environ.get("QF_MT5_SERVER_LIST") or "").strip()
     if explicit:
         out.append(Path(explicit))
-    home = Path.home() / "QuantForg-ServerList" / "MetaTrader 5" / "Config" / _NAME
-    out.append(home)
+    out.append(_prepared_list())
     roaming = (os.environ.get("APPDATA") or "").strip()
     if roaming:
         base = Path(roaming) / "MetaQuotes" / "Terminal"
@@ -67,6 +72,10 @@ def candidates(server: str) -> list[Path]:
         if size > 0:
             sized.append((size, path))
     ordered = [p for _s, p in sorted(sized, key=lambda t: -t[0])]
+    prepared = _prepared_list()
+    if prepared in ordered:
+        ordered.remove(prepared)
+        ordered.insert(0, prepared)
     good = _known_good(server)
     if good.is_file():
         ordered.insert(0, good)
@@ -116,6 +125,11 @@ def seed(terminal_exe: Path | str, server: str) -> str:
     except Exception:
         logger.exception("slot_server_list_seed_failed")
         return ""
+
+
+def more_to_try(server: str) -> bool:
+    """True while a list on this host has not been tried for ``server``."""
+    return _attempts.get(_key(server), 0) + 1 < len(candidates(server))
 
 
 def record_result(terminal_exe: Path | str, server: str, *, reached: bool) -> None:
