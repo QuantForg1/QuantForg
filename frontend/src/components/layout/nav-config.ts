@@ -225,7 +225,8 @@ export const TRADER_DESK_ORDER = [
 export const OPERATOR_RAIL_ORDER = TRADER_DESK_ORDER;
 
 /**
- * Secondary customer pages under a "More" section of the rail / mobile menu.
+ * Secondary customer pages, listed right after the main desks (no separate
+ * section) and before Settings, which is always last.
  * They exist and are allowed (CUSTOMER_ROUTES) but used to be reachable only
  * through search.
  */
@@ -289,10 +290,14 @@ export function visiblePrimaryRail(isOperator = false): PrimaryNavItem[] {
       (item): PrimaryNavItem => ({
         ...item,
         ...(MORE_LABELS[item.href] ?? {}),
-        section: "More",
+        section: undefined,
       }),
     );
-  return [...desks, ...more];
+  // One flat list on a single page: main desks, then the tools, and
+  // Settings always last.
+  const settings = desks.filter((item) => item.href === "/settings");
+  const main = desks.filter((item) => item.href !== "/settings");
+  return [...main, ...more, ...settings];
 }
 
 /**

@@ -44,7 +44,9 @@ async def test_each_person_has_a_once_only_key() -> None:
         patch("app.application.services.email.sender.send", send),
     ):
         out = await ci.send_now(expected=2)
-    assert out["sent"] == 2
+        assert out["queued"] == 2
+        for task in list(ci._TASKS):
+            await task
     keys = [c.kwargs["idempotency_key"] for c in send.await_args_list]
     assert keys == ["connect_invite:1", "connect_invite:3"]
     assert send.await_args_list[0].args[2] == {"name": "Amina"}

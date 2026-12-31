@@ -448,7 +448,7 @@ def grant_plan(
     )
     stmts: list[tuple[str, tuple[Any, ...]]] = [
         (
-            "UPDATE public.licenses SET status = 'superseded', updated_at = now() "
+            "UPDATE public.licenses SET status = 'expired', updated_at = now() "
             "WHERE user_id = $1::uuid AND lower(status) = 'active' "
             "AND lower(tier) <> 'trial'",
             (str(user_id),),

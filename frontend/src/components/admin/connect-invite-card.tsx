@@ -18,6 +18,12 @@ export function ConnectInviteCard() {
     onSuccess: (r) => {
       setAsking(false);
       if (r.changed) toast.message(`The list changed: ${r.ready} people now. Check and press Send again.`);
+      else if (typeof r.queued === "number")
+        toast.success(
+          r.queued
+            ? `Sending to ${r.queued} people now. It finishes in about ${Math.max(1, Math.ceil((r.queued * 3) / 60))} min.`
+            : "Nobody is waiting for an invite right now.",
+        );
       else toast.success(`Sent to ${r.sent}${r.skipped ? `, skipped ${r.skipped}` : ""}.`);
       void qc.invalidateQueries({ queryKey: ["connect-invite"] });
     },

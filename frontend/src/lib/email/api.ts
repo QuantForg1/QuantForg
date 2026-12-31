@@ -44,7 +44,7 @@ export const emailApi = {
   invitePreview: () =>
     apiFetch<{ ready: number; waiting: number; quiet_days: number }>("/email/admin/connect-invite"),
   inviteSend: (expected: number) =>
-    apiFetch<{ sent: number; skipped: number; changed: boolean; ready: number }>("/email/admin/connect-invite", {
+    apiFetch<{ sent: number; queued?: number; skipped: number; changed: boolean; ready: number }>("/email/admin/connect-invite", {
       method: "POST",
       body: { expected },
     }),

@@ -71,28 +71,52 @@ async def preview() -> dict[str, Any]:
     return {"ready": len(ready), "waiting": len(waiting), "quiet_days": QUIET_DAYS}
 
 
-async def send_now(*, expected: int) -> dict[str, Any]:
-    """Send to everyone who is ready. ``expected`` is the number the owner saw;
-    if more people qualify by now, nothing is sent and he is asked again."""
+async def _deliver(ready: list[dict[str, Any]]) -> None:
     from app.application.services.email import sender
 
-    ready, _ = split(await asyncio.to_thread(_audience))
-    if len(ready) > expected:
-        return {"sent": 0, "skipped": 0, "changed": True, "ready": len(ready)}
     sent = skipped = 0
     for i, person in enumerate(ready):
         if i:
             await asyncio.sleep(PAUSE_SECONDS)
-        result = await sender.send(
-            TEMPLATE,
-            str(person["email"]),
-            {"name": str(person["name"]).split(" ")[0]},
-            user_id=str(person["id"]),
-            idempotency_key=f"{TEMPLATE}:{person['id']}",
-        )
-        if result.status == "sent":
+        try:
+            result = await sender.send(
+                TEMPLATE,
+                str(person["email"]),
+                {"name": str(person["name"]).split(" ")[0]},
+                user_id=str(person["id"]),
+                idempotency_key=f"{TEMPLATE}:{person['id']}",
+            )
+            ok = result.status == "sent"
+        except Exception:
+            ok = False
+        if ok:
             sent += 1
         else:
             skipped += 1
     logger.info("connect_invite_sent", sent=sent, skipped=skipped)
-    return {"sent": sent, "skipped": skipped, "changed": False, "ready": len(ready)}
+
+
+_TASKS: set[asyncio.Task[None]] = set()
+
+
+async def send_now(*, expected: int) -> dict[str, Any]:
+    """Send to everyone who is ready. ``expected`` is the number the owner saw;
+    if more people qualify by now, nothing is sent and he is asked again.
+
+    Emails go out in the background (paced for the provider), so the request
+    returns at once instead of timing out on a long list.
+    """
+    ready, _ = split(await asyncio.to_thread(_audience))
+    if len(ready) > expected:
+        return {"sent": 0, "skipped": 0, "changed": True, "ready": len(ready)}
+    if ready:
+        task = asyncio.create_task(_deliver(ready), name="connect-invite")
+        _TASKS.add(task)
+        task.add_done_callback(_TASKS.discard)
+    return {
+        "sent": 0,
+        "queued": len(ready),
+        "skipped": 0,
+        "changed": False,
+        "ready": len(ready),
+    }
