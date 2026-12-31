@@ -44,6 +44,7 @@ def test_list_that_reached_the_broker_is_used_first(
     host: tuple[Path, Path, Path],
 ) -> None:
     exe, small, _big = host
+    sl.seed(exe, "X-Demo")
     sl.record_result(exe, "X-Demo", reached=False)
     sl.seed(exe, "X-Demo")
     sl.record_result(exe, "X-Demo", reached=True)
@@ -76,9 +77,11 @@ def test_password_not_blamed_when_the_broker_never_answered(
     exe, _s, _b = host
     refused = (-6, "Terminal: Authorization failed")
     monkeypatch.setattr(ms, "journal_auth_state", lambda *_a: "unknown")
+    sl.seed(exe, "X-Demo")
     first = ms._not_reached(exe, 1, "X-Demo", ("", 0), refused)
     assert "broker not reached" in first
     # Two lists on this host: after the last one MT5's own answer stands.
+    sl.seed(exe, "X-Demo")
     assert ms._not_reached(exe, 1, "X-Demo", ("", 0), refused) == ""
     # The broker answered: a real rejection is passed on at once.
     monkeypatch.setattr(ms, "journal_auth_state", lambda *_a: "rejected")
