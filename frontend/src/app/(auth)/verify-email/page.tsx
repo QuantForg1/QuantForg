@@ -27,7 +27,9 @@ import {
 import { useAuth } from "@/providers/auth-provider";
 import { cn } from "@/lib/utils";
 
+/** Email codes are 6 digits; up to 10 are accepted if Supabase sends longer ones. */
 const OTP_LEN = 6;
+const OTP_MAX = 10;
 const RESEND_COOLDOWN_S = 60;
 
 function maskEmail(email: string): string {
@@ -83,7 +85,7 @@ function OtpInputs({
     const next = [...value];
     next[index] = digit;
     onChange(next);
-    if (digit && index < OTP_LEN - 1) focusAt(index + 1);
+    if (digit && index < value.length - 1) focusAt(index + 1);
   };
 
   const onKeyDown = (index: number, e: KeyboardEvent<HTMLInputElement>) => {
@@ -103,7 +105,7 @@ function OtpInputs({
       e.preventDefault();
       focusAt(index - 1);
     }
-    if (e.key === "ArrowRight" && index < OTP_LEN - 1) {
+    if (e.key === "ArrowRight" && index < value.length - 1) {
       e.preventDefault();
       focusAt(index + 1);
     }
@@ -111,15 +113,16 @@ function OtpInputs({
 
   const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
-    const text = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, OTP_LEN);
+    const text = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, OTP_MAX);
     if (!text) return;
-    const next = Array.from({ length: OTP_LEN }, (_, i) => text[i] || "");
+    const len = Math.max(OTP_LEN, text.length);
+    const next = Array.from({ length: len }, (_, i) => text[i] || "");
     onChange(next);
-    focusAt(Math.min(text.length, OTP_LEN - 1));
+    setTimeout(() => focusAt(Math.min(text.length, len - 1)), 0);
   };
 
   return (
-    <div className="flex justify-center gap-2 sm:gap-2.5" role="group" aria-label="Six-digit verification code">
+    <div className="flex justify-center gap-2 sm:gap-2.5" role="group" aria-label="Verification code">
       {value.map((digit, index) => (
         <input
           key={index}
@@ -147,13 +150,16 @@ function OtpInputs({
               return;
             }
             if (raw.length > 1) {
-              const chars = raw.slice(0, OTP_LEN - index).split("");
-              const next = [...value];
+              // Autofill / paste into one box: spread the digits, growing the
+              // row if the code is longer than six.
+              const chars = raw.slice(0, OTP_MAX - index).split("");
+              const len = Math.max(value.length, index + chars.length);
+              const next = Array.from({ length: len }, (_, i) => value[i] || "");
               chars.forEach((ch, offset) => {
                 next[index + offset] = ch;
               });
               onChange(next);
-              focusAt(Math.min(index + chars.length, OTP_LEN - 1));
+              setTimeout(() => focusAt(Math.min(index + chars.length, len - 1)), 0);
               return;
             }
             setDigit(index, raw);
@@ -196,7 +202,10 @@ function VerifyForm() {
   }, [cooldown]);
 
   const code = digits.join("");
-  const ready = Boolean(email.trim()) && code.length === OTP_LEN && /^\d{6}$/.test(code);
+  const ready =
+    Boolean(email.trim()) &&
+    digits.every((d) => d !== "") &&
+    /^\d{6,10}$/.test(code);
 
   const complete = useCallback(
     async (session: AuthSession) => {
@@ -284,7 +293,7 @@ function VerifyForm() {
         </div>
       ) : (
         <p className="text-center text-sm text-[var(--fg-muted)]">
-          We sent a six-digit code to{" "}
+          We sent a verification code to{" "}
           <span className="font-medium text-[var(--fg)]">{maskEmail(email)}</span>
         </p>
       )}
@@ -336,7 +345,7 @@ export default function VerifyEmailPage() {
   return (
     <AuthShell
       title="Verify your email"
-      subtitle="Enter the six-digit code from your QuantForg verification email."
+      subtitle="Enter or paste the code from your QuantForg verification email."
     >
       <Suspense fallback={<p className="text-sm text-[var(--fg-muted)]">Loading…</p>}>
         <VerifyForm />
