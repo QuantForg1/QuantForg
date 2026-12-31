@@ -1193,8 +1193,11 @@ export function BrokerConfigWorkspace() {
       liveAuthorization: tradingSnap.live_authorization,
     },
   );
-  const isLiveAccount =
-    classifyServerEnvironment(
+  // MT5's own answer first: the server picker may still show another server.
+  const reportedMode = str(tradingSnap.account_mode, "").toLowerCase();
+  const isLiveAccount = !isOperator && reportedMode
+    ? reportedMode === "live"
+    : classifyServerEnvironment(
       str(connectionView.server || server, "Weltrade-Real"),
       selectedServerRow,
     ) === "live";
@@ -1251,11 +1254,11 @@ export function BrokerConfigWorkspace() {
   const balanceDisplay =
     session.balance && session.balance !== "—"
       ? String(session.balance).replace(/^\$/, "")
-      : str(tradingSnap.balance, "—");
+      : moneyText(tradingSnap.balance);
   const equityDisplay =
     session.equity && session.equity !== "—"
       ? String(session.equity).replace(/^\$/, "")
-      : str(tradingSnap.equity, "—");
+      : moneyText(tradingSnap.equity);
   const currencyDisplay = str(tradingSnap.currency, "USD");
   const loginDisplay = connectionView.maskedLogin || login || "—";
   const layers = resolveBrokerConnectionLayers(tradingSnap);
@@ -1993,6 +1996,12 @@ export function BrokerConfigWorkspace() {
       </article>
     </div>
   );
+}
+
+function moneyText(value: unknown): string {
+  const n = Number(value);
+  if (value == null || value === "" || !Number.isFinite(n)) return "—";
+  return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 /**
