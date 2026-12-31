@@ -111,6 +111,10 @@ const BROKERS: ReadonlyArray<{
   { name: "IC Markets", logoSrc: "/brand/brokers/icmarkets-mark.png" },
   { name: "Pepperstone", logoSrc: "/brand/brokers/pepperstone-mark.png" },
   { name: "FP Markets", logoSrc: "/brand/brokers/fpmarkets-mark.svg" },
+  { name: "Deriv", logoSrc: "/brand/brokers/deriv-mark.png" },
+  { name: "Tickmill", logoSrc: "/brand/brokers/tickmill-mark.png" },
+  { name: "Vantage", logoSrc: "/brand/brokers/vantage-mark.png" },
+  { name: "RoboForex", logoSrc: "/brand/brokers/roboforex-mark.png" },
 ];
 
 const WORKFLOW: ReadonlyArray<{ title: string; body: string }> = [
