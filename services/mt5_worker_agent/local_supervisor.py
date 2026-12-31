@@ -42,6 +42,9 @@ _MAX_PARALLEL_LOGINS = 2
 _CHANGE_POLL_SECONDS = 5.0
 # No list on this host knows the broker: others must not wait behind retries.
 _UNREACHED_RETRY_SECONDS = 60.0
+# An empty slot asks the server for work this often. A new customer does not wait
+# for it: slot_map (every 5 s) reports a waiting account and clears the pause.
+_EMPTY_SLOT_RETRY_SECONDS = 300.0
 _PREWARM_SECONDS = 240.0
 _PREWARM_MARK = "qf_prewarmed"
 _EMPTY_SLOT_ERRORS = frozenset({"no_assignment", "credential_material_unavailable"})
@@ -269,7 +272,7 @@ class LocalWorkerSupervisor:
         return payload
 
     def refresh_registrations(
-        self, *, changed: frozenset[str] = frozenset()
+        self, *, changed: frozenset[str] = frozenset(), skip_idle: bool = False
     ) -> dict[str, Any]:
         """Re-register slots that are not ready (idempotent on the backend).
 
@@ -283,6 +286,8 @@ class LocalWorkerSupervisor:
         out: dict[str, Any] = {}
         for slot_id, st in self.states.items():
             if st.ready and slot_id not in changed:
+                continue
+            if skip_idle and st.worker_id and self._idle(st):
                 continue
             resp = self.railway.register_worker(
                 host_code=self.host_code, slot_id=slot_id
@@ -298,6 +303,11 @@ class LocalWorkerSupervisor:
                 st.railway_ok = True
             out[slot_id] = {"ok": bool(resp.get("ok")), "worker_id": new_id or None}
         return {"ok": True, "slots": out}
+
+    @staticmethod
+    def _idle(st: SlotRuntimeState) -> bool:
+        """Empty, and asked for work not long ago."""
+        return st.last_error in _EMPTY_SLOT_ERRORS and time.monotonic() < st.retry_at
 
     def _release_session(self, slot_id: str, st: SlotRuntimeState) -> None:
         """Log the previous customer out: stop a login, close MT5, forget it.
@@ -355,6 +365,9 @@ class LocalWorkerSupervisor:
             time.sleep(max(0.0, min(_CHANGE_POLL_SECONDS, deadline - time.monotonic())))
             changed = self.changed_slots()
             if changed is not None:
+                for st in self.states.values():
+                    if st.last_error in _EMPTY_SLOT_ERRORS:
+                        st.retry_at = 0.0
                 try:
                     self.refresh_registrations(changed=changed)
                 except Exception:
@@ -483,12 +496,15 @@ class LocalWorkerSupervisor:
             assignment = (assign or {}).get("assignment") or {}
             if not assignment.get("broker_account_id"):
                 st.last_error = "no_assignment"
+                st.retry_at = time.monotonic() + _EMPTY_SLOT_RETRY_SECONDS
                 out[slot_id] = {"ok": False, "error": "no_assignment"}
                 continue
             claim = self.railway.claim_sealed_credentials(worker_id=worker_id)
             envelope = str((claim or {}).get("sealed_envelope") or "")
             if not envelope:
                 st.last_error = str((claim or {}).get("error") or "no_envelope")
+                if st.last_error in _EMPTY_SLOT_ERRORS:
+                    st.retry_at = time.monotonic() + _EMPTY_SLOT_RETRY_SECONDS
                 out[slot_id] = {"ok": False, "error": st.last_error}
                 continue
             try:
@@ -605,7 +621,7 @@ class LocalWorkerSupervisor:
                 continue
             self._pause_logged = False
             try:
-                self.refresh_registrations()
+                self.refresh_registrations(skip_idle=True)
             except Exception:
                 logger.exception("slot_refresh_cycle_failed")
             # Before new logins start: then the last round says which are empty.
@@ -617,7 +633,9 @@ class LocalWorkerSupervisor:
                 logger.exception("heartbeat_cycle_failed")
                 time.sleep(min(interval_seconds, 10.0))
                 continue
-            if self.railway is not None and self._execute_enabled():
+            # Orders are only ever queued for an account that is logged in here.
+            serving = any(st.ready for st in self.states.values())
+            if self.railway is not None and serving and self._execute_enabled():
                 # Claim and place customers' robot orders. The server decides
                 # at order time (subscription/trial, live switches, robot
                 # state, risk sizing, signal age); this only carries it out.

@@ -223,3 +223,49 @@ def test_brokers_own_refusal_is_final_at_once(
     assert not bcv.is_auth_failure(out.error)
     # Without the broker's own line the first refusal is still tried again.
     assert bcv.is_auth_failure("initialize_failed:(-6, 'Authorization failed')")
+
+
+def test_empty_slots_ask_rarely_but_a_new_customer_is_taken_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.mt5_worker_agent import local_supervisor as ls
+
+    asked: list[str] = []
+
+    class Rail:
+        waiting = False
+
+        def register_worker(self, *, host_code: str, slot_id: str) -> dict[str, Any]:
+            asked.append(slot_id)
+            return {"ok": True, "worker_id": "w1"}
+
+        def slot_map(self, *, host_code: str) -> dict[str, Any]:
+            return {"ok": True, "slots": {"a": "w1"}, "waiting": self.waiting}
+
+        def get_assignment(self, *, worker_id: str) -> dict[str, Any]:
+            return {"assignment": {"broker_account_id": "x"}}
+
+        def claim_sealed_credentials(self, *, worker_id: str) -> dict[str, Any]:
+            return {"error": "credential_material_unavailable"}
+
+    monkeypatch.setenv("WORKER_SERVICE_TOKEN", "t" * 32)
+    rail = Rail()
+    sup = ls.LocalWorkerSupervisor(
+        host_code="h",
+        slot_ids=["a"],
+        railway=rail,  # type: ignore[arg-type]
+    )
+    sup.refresh_registrations(skip_idle=True)
+    sup.provision_assigned_accounts(authenticate=lambda **_k: None, only="a")
+    for _ in range(5):
+        sup.refresh_registrations(skip_idle=True)
+    assert asked == ["a"]
+    assert sup.states["a"].retry_at > 0
+    started: list[int] = []
+    monkeypatch.setattr(sup, "start_logins", lambda: started.append(1))
+    monkeypatch.setattr(ls, "_CHANGE_POLL_SECONDS", 0.01)
+    sup.wait_for_change(0.03)
+    assert not started and asked == ["a"]
+    rail.waiting = True
+    sup.wait_for_change(0.015)
+    assert started and len(asked) >= 2 and sup.states["a"].retry_at == 0.0
