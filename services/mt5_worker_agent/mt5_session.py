@@ -25,6 +25,7 @@ logger = logging.getLogger("quantforg.mt5_worker_agent.session")
 
 # MetaTrader5 IPC timeout — documented retry-once, then fail closed.
 _IPC_TIMEOUT_CODE = -10005
+_AUTH_FAILED_CODE = -6
 _IPC_RETRY_SLEEP_SEC = 1.5
 _DEFAULT_INIT_TIMEOUT_MS = 120_000
 
@@ -680,6 +681,26 @@ def initialize_with_ladder(
     return ok, err
 
 
+def _not_reached(
+    path: Path, login: int, server: str, since: tuple[str, int], err: Any
+) -> str:
+    """Error text when the broker never answered, else "".
+
+    MT5 answers ``-6 Authorization failed`` or ``-10005`` when it does not know
+    the server at all. The terminal journal names the account only when the
+    broker really answered, so without such a line the customer's password is
+    not blamed while another server list is left to try.
+    """
+    if journal_auth_state(path, login, since) != "unknown":
+        server_list.record_result(path, server, reached=True)
+        return ""
+    more = server_list.more_to_try(server)
+    server_list.record_result(path, server, reached=False)
+    if _error_code(err) == _AUTH_FAILED_CODE and more:
+        return "initialize_failed:(-10005, 'broker not reached')"
+    return ""
+
+
 def authenticate_and_verify(
     *,
     terminal_exe: Path | str,
@@ -709,12 +730,10 @@ def authenticate_and_verify(
         password=password,
         server=server.strip(),
     )
-    if init_ok:
-        server_list.record_result(path, server, reached=True)
-    else:
-        answered = _error_code(init_err) != _IPC_TIMEOUT_CODE
-        state = journal_auth_state(path, int(login), journal_start)
-        server_list.record_result(path, server, reached=answered or state != "unknown")
+    if not init_ok:
+        blamed = _not_reached(path, int(login), server, journal_start, init_err)
+        if blamed:
+            return Mt5VerifyResult(ok=False, trade_allowed=False, error=blamed)
     if not init_ok:
         if _error_code(init_err) == _IPC_TIMEOUT_CODE:
             # The Python API never answered. The terminal's own journal still
@@ -782,6 +801,11 @@ def authenticate_and_verify(
                 # session to switch instead of calling it a failure.
                 logged_in = _wait_for_login(mt5, int(login))
             if not logged_in:
+                blamed = _not_reached(
+                    path, int(login), server, journal_start, mt5.last_error()
+                )
+                if blamed:
+                    return Mt5VerifyResult(ok=False, trade_allowed=False, error=blamed)
                 return Mt5VerifyResult(
                     ok=False,
                     trade_allowed=False,
@@ -809,6 +833,8 @@ def authenticate_and_verify(
                         f"actual_login_suffix=***{str(actual_login)[-4:]}"
                     ),
                 )
+        # The expected account is logged in: this list knows the broker.
+        server_list.record_result(path, server, reached=True)
         term = mt5.terminal_info()
         trade_mode_raw = getattr(info, "trade_mode", None)
         trade_mode: int | None
