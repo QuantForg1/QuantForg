@@ -194,6 +194,15 @@ def cmd_railway_heartbeat() -> int:
     return 0
 
 
+def _terminal_has_account(expected: str) -> bool:
+    """True when the attached terminal is logged into the verified account."""
+    import MetaTrader5 as mt5  # type: ignore[import-not-found]
+
+    info = mt5.account_info()
+    login = str(getattr(info, "login", "") or "")
+    return bool(expected) and login == expected
+
+
 def cmd_railway_dispatch_poll(
     *,
     once: bool = True,
@@ -283,6 +292,15 @@ def cmd_railway_dispatch_poll(
             except Exception as exc:
                 attached = False
                 entry["mt5_attach_error"] = type(exc).__name__
+            if attached and not _terminal_has_account(
+                str(assignment.get("account_login_verified") or "")
+            ):
+                # Never send one customer's order on another account.
+                attached = False
+                entry["mt5_attach_error"] = "account_mismatch"
+                logger.error("order_refused_account_mismatch slot=%s", slot_id)
+                with contextlib.suppress(Exception):
+                    mt5_shutdown()
             if attached:
                 try:
                     import MetaTrader5 as mt5  # type: ignore[import-not-found]

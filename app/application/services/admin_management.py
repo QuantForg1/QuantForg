@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -528,6 +529,20 @@ def _clear_entitlement_cache() -> None:
         logger.debug("admin_profile_part_unavailable", exc_info=True)
 
 
+def _waiting_positions(rows: list[dict[str, Any]]) -> dict[str, int]:
+    """Place in line (1 = next) of accounts waiting for a free terminal."""
+    line = [
+        r
+        for r in rows
+        if str(r.get("status") or "").lower() == "active"
+        and not r.get("slot_id")
+        and str(r.get("role") or "") not in PRIVILEGED_ROLES
+        and str(r.get("assignment") or "") == "pending_terminal"
+    ]
+    line.sort(key=lambda r: str(r.get("submitted_at") or r.get("created_at") or ""))
+    return {str(r["id"]): n for n, r in enumerate(line, start=1)}
+
+
 def list_brokers(
     *,
     user_id: UUID | None = None,
@@ -543,6 +558,11 @@ def list_brokers(
                a.metadata->>'verification' AS verification,
                a.metadata->>'assignment' AS assignment,
                a.metadata->>'admin_note' AS admin_note,
+               a.metadata->>'submitted_at' AS submitted_at,
+               lower(u.role::text) AS role,
+               (SELECT w.slot_id FROM public.mt5_worker_control_plane w
+                 WHERE w.broker_account_id = a.id AND NOT w.revoked LIMIT 1)
+                 AS slot_id,
                c.state AS robot_state
           FROM public.broker_accounts a
           JOIN public.users u ON u.id = a.user_id
@@ -555,6 +575,7 @@ def list_brokers(
         str(user_id) if user_id else None,
         bool(include_removed),
     )
+    waiting = _waiting_positions(rows)
     return {
         "brokers": [
             {
@@ -565,7 +586,9 @@ def list_brokers(
                 "account": _mask(r.get("external_account_id")),
                 "server": r.get("server") or "",
                 "environment": str(r.get("environment") or "").lower(),
-                "status": str(r.get("status") or "").lower(),
+                "status": _shown_status(r.get("status")),
+                "slot": str(r.get("slot_id") or ""),
+                "waiting_position": waiting.get(str(r["id"]), 0),
                 "verification": r.get("verification") or "",
                 "assignment": r.get("assignment") or "",
                 "robot_state": r.get("robot_state") or "STOPPED",
@@ -833,6 +856,11 @@ def set_access(
     }
 
 
+def _shown_status(raw: Any) -> str:
+    status = str(raw or "").lower()
+    return "disabled" if status == "inactive" else status
+
+
 def broker_action(
     broker_account_id: UUID,
     action: str,
@@ -862,7 +890,9 @@ def broker_action(
             "The owner's live broker cannot be changed from the admin portal.",
             403,
         )
-    before = str(acc.get("status") or "").lower()
+    # Stored as "inactive": the table only allows pending/active/inactive/revoked,
+    # and "disabled" made every Disconnect fail.
+    before = _shown_status(acc.get("status"))
     if before == "revoked":
         raise AdminActionError(
             "already_removed", "This broker account was already removed.", 409
@@ -880,7 +910,17 @@ def broker_action(
         raise AdminActionError(
             "not_disabled", "Only a disabled broker can be enabled.", 409
         )
-    meta = {"admin_note": note[:200], "selected": "false"} if action != "enable" else {}
+    now = datetime.now(UTC).isoformat()
+    meta = (
+        {"admin_note": note[:200], "selected": "false", "assignment": "disconnected"}
+        if action != "enable"
+        else {
+            "admin_note": "",
+            "selected": "true",
+            "assignment": "pending_terminal",
+            "submitted_at": now,  # joins the end of the waiting line
+        }
+    )
     stmts: list[tuple[str, tuple[Any, ...]]] = [
         (
             """
@@ -890,7 +930,11 @@ def broker_action(
                    updated_at = now()
              WHERE id = $1::uuid
             """,
-            (str(broker_account_id), target_status, json.dumps(meta)),
+            (
+                str(broker_account_id),
+                "inactive" if target_status == "disabled" else target_status,
+                json.dumps(meta),
+            ),
         )
     ]
     if action == "remove":

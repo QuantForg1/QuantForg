@@ -18,6 +18,7 @@ from app.application.dto.auth import AuthUserDTO
 from app.application.services import admin_management as am
 from app.domain.enums.user import UserRole
 from app.presentation.dependencies.auth import require_roles
+from app.presentation.dependencies.mt5_workers import WorkerApi
 
 router = APIRouter(prefix="/admin/manage", tags=["admin-management"])
 
@@ -171,7 +172,11 @@ async def admin_brokers(
 
 @router.post("/brokers/{broker_account_id}")
 async def admin_broker_action(
-    broker_account_id: UUID, body: BrokerBody, user: AdminUser, request: Request
+    broker_account_id: UUID,
+    body: BrokerBody,
+    user: AdminUser,
+    request: Request,
+    workers: WorkerApi,
 ) -> dict[str, Any]:
     result: dict[str, Any] = await _run(
         am.broker_action,
@@ -180,6 +185,11 @@ async def admin_broker_action(
         reason=body.reason,
         actor=_actor(user, request),
     )
+    if body.action in {"disable", "remove"}:
+        # Off the VPS terminal at once; the next waiting customer takes the slot.
+        result["terminal_released"] = await asyncio.to_thread(
+            workers.release_account, broker_account_id
+        )
     return result
 
 

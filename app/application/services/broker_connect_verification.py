@@ -28,6 +28,7 @@ logger = get_logger(__name__)
 VERIFYING = "verifying"
 CONNECTED = "connected"
 REJECTED = "rejected"
+DISCONNECTED = "disconnected"
 
 # (needle in the worker error, reason code, trader-facing message)
 _REJECTIONS: tuple[tuple[str, str, str], ...] = (
@@ -314,7 +315,10 @@ def status_for_user(user_id: UUID | str, *, fetch: Any | None = None) -> dict[st
             SELECT a.id, a.status, a.environment, a.external_account_id,
                    a.server, a.metadata, a.updated_at, b.slug, b.name,
                    (SELECT c.state FROM public.robot_account_controls c
-                     WHERE c.broker_account_id = a.id) AS robot_state
+                     WHERE c.broker_account_id = a.id) AS robot_state,
+                   EXISTS (SELECT 1 FROM public.mt5_worker_control_plane w
+                            WHERE w.broker_account_id = a.id AND NOT w.revoked)
+                     AS on_terminal
               FROM public.broker_accounts a
               JOIN public.brokers b ON b.id = a.broker_id
              WHERE a.user_id = $1::uuid
@@ -337,6 +341,8 @@ def status_for_user(user_id: UUID | str, *, fetch: Any | None = None) -> dict[st
     state = str(meta.get("verification") or "")
     if not state:
         state = CONNECTED if meta.get("last_verified") else VERIFYING
+    if str(row.get("status") or "").lower() == "inactive":
+        state = DISCONNECTED
     login = str(row.get("external_account_id") or "")
     from app.application.services.entitlements import check_trading_entitlement
 
@@ -357,6 +363,8 @@ def status_for_user(user_id: UUID | str, *, fetch: Any | None = None) -> dict[st
         "subscription_active": subscribed,
         "robot_ready": state == CONNECTED and subscribed,
         "robot_state": str(row.get("robot_state") or ""),
+        # In line for a terminal. The page says "waiting", nothing about why.
+        "waiting": state == VERIFYING and row.get("on_terminal") is False,
         "state": state,
         "code": str(meta.get("verification_code") or ""),
         "message": str(meta.get("verification_message") or ""),

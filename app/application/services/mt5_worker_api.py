@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import time
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from threading import Lock
@@ -27,6 +28,9 @@ logger = logging.getLogger(__name__)
 
 # Stable lab namespace for demo slot synthetic owners (not SaaS users).
 _LAB_NS = UUID("a7c4e2f1-9b30-4d5e-8f12-6c1d0a9b8e77")
+
+
+_SWEEP_SECONDS = 15.0
 
 
 def lab_ids_for_slot(*, host_code: str, slot_id: str) -> tuple[UUID, UUID]:
@@ -53,6 +57,7 @@ class Mt5WorkerApiFacade:
     _worker_to_slot: dict[UUID, str] = field(default_factory=dict)
     _revoked_workers: set[UUID] = field(default_factory=set)
     _hydrated: bool = False
+    _swept_at: float = 0.0
 
     def __post_init__(self) -> None:
         assert self.plane.supervisor is not None
@@ -270,6 +275,66 @@ class Mt5WorkerApiFacade:
             logger.warning("mt5_worker_retire_failed worker_id=%s", worker.worker_id)
             return
         self._persist(retired)
+
+    def release_account(self, broker_account_id: UUID | str) -> bool:
+        """Take this account off its terminal now (disconnect or removal).
+
+        The VPS sees the change within seconds: it logs the account out, closes
+        that MT5 and takes the next waiting customer. Never raises.
+        """
+        wanted = str(broker_account_id)
+        try:
+            assert self.plane.provisioner is not None
+            with self._lock:
+                for key, wid in list(self._slot_to_worker.items()):
+                    worker = self.plane.provisioner.get(wid)
+                    if worker is not None and str(worker.broker_account_id) == wanted:
+                        self._retire_for_reuse(worker, key)
+                        logger.info("mt5_slot_released slot=%s", key)
+                        return True
+        except Exception:
+            logger.exception("mt5_slot_release_failed")
+        return False
+
+    def sweep_soon(self) -> None:
+        """A customer changed something: check bound accounts on the next poll."""
+        self._swept_at = 0.0
+
+    def _release_finished_accounts(self) -> None:
+        """Free terminals of accounts that were removed or have no plan left."""
+        now = time.monotonic()
+        if self._swept_at and now - self._swept_at < _SWEEP_SECONDS:
+            return
+        self._swept_at = now
+        from app.application.services.customer_account_assignment import (
+            finished_accounts,
+        )
+
+        for account_id, verified in finished_accounts(self._bound_account_ids()):
+            if self.release_account(account_id) and verified:
+                from app.application.services import broker_connect_verification as bcv
+
+                bcv.mark_idle(account_id)
+
+    def slot_map(self, *, host_code: str) -> dict[str, Any]:
+        """Which worker each slot has now. Polled every few seconds by the VPS."""
+        self._release_finished_accounts()
+        prefix = _slot_key(host_code, "")
+        assert self.plane.provisioner is not None
+        slots: dict[str, str] = {}
+        free = False
+        with self._lock:
+            for key, wid in self._slot_to_worker.items():
+                if not key.startswith(prefix) or wid in self._revoked_workers:
+                    continue
+                slots[key[len(prefix) :]] = str(wid)
+                worker = self.plane.provisioner.get(wid)
+                free = free or bool(worker and worker.metadata.get("lab_binding"))
+        return {
+            "ok": True,
+            "slots": slots,
+            "waiting": free and self._has_waiting_customer(),
+        }
 
     def _bound_account_ids(self) -> set[str]:
         """Broker accounts already bound to a live (non-revoked) worker."""
@@ -577,6 +642,25 @@ class Mt5WorkerApiFacade:
             ingest_worker_report,
             ops_snapshot,
         )
+
+        reporter = str(payload.get("worker_id") or "").strip()
+        if reporter:
+            key = _slot_key(
+                str(payload.get("host_code") or ""), str(payload.get("slot_id") or "")
+            )
+            with self._lock:
+                current = self._slot_to_worker.get(key)
+            if current is not None and str(current) != reporter:
+                # A late answer about an account that was disconnected: the slot
+                # belongs to another customer now and must not inherit it.
+                logger.info("verification_report_outdated slot=%s", key)
+                return {
+                    "ok": True,
+                    "outdated": True,
+                    "credentials_exposed": False,
+                    "worker_ready_applied": False,
+                    "worker": None,
+                }
 
         entry = ingest_worker_report(payload)
         try:

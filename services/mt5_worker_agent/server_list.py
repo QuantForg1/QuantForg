@@ -6,7 +6,8 @@ opens a connection: no journal line, no rejection, and the Python API times out
 (``-10005``). That is how a customer's Exness login waited for hours.
 
 Order tried for a server: the list that last logged into it on this host, then
-the list prepared for QuantForg (every broker searched once in MT5), then the
+the broker's own list (``QuantForg-ServerList/lists/<broker>.dat``, taken from its
+official MT5 installer), then the list prepared for QuantForg (every broker searched once in MT5), then the
 other lists found on this host, largest (most brokers) first. A failed login
 moves on to the next list. The file holds server names and addresses only, never
 accounts or passwords; ``accounts.dat`` is not touched, and other terminals'
@@ -26,7 +27,6 @@ from services.mt5_worker_agent.paths import slot_root
 logger = logging.getLogger("quantforg.mt5_worker_agent.server_list")
 
 _NAME = "servers.dat"
-_attempts: dict[str, int] = {}
 
 
 def _key(server: str) -> str:
@@ -38,9 +38,31 @@ def _known_good(server: str) -> Path:
     return slot_root() / "_server_lists" / f"{digest}.dat"
 
 
+def _tried_file(server: str) -> Path:
+    return _known_good(server).with_suffix(".tried")
+
+
+def _tried(server: str) -> int:
+    """How many lists failed so far. On disk: each login is its own process."""
+    try:
+        return int(_tried_file(server).read_text(encoding="ascii"))
+    except (OSError, ValueError):
+        return 0
+
+
 def _prepared_list() -> Path:
     root = Path.home() / "QuantForg-ServerList" / "MetaTrader 5"
     return root / "Config" / _NAME
+
+
+def _broker_lists() -> list[Path]:
+    return sorted((Path.home() / "QuantForg-ServerList" / "lists").glob("*.dat"))
+
+
+def _is_brokers_own(path: Path, server: str) -> bool:
+    """``ic-markets.dat`` is IC Markets' own list for ``ICMarketsSC-MT5-3``."""
+    broker = path.stem.lower().replace("-", "")
+    return path.parent.name == "lists" and _key(server).startswith(broker)
 
 
 def _host_lists() -> list[Path]:
@@ -48,6 +70,7 @@ def _host_lists() -> list[Path]:
     explicit = (os.environ.get("QF_MT5_SERVER_LIST") or "").strip()
     if explicit:
         out.append(Path(explicit))
+    out += _broker_lists()
     out.append(_prepared_list())
     roaming = (os.environ.get("APPDATA") or "").strip()
     if roaming:
@@ -76,6 +99,7 @@ def candidates(server: str) -> list[Path]:
     if prepared in ordered:
         ordered.remove(prepared)
         ordered.insert(0, prepared)
+    ordered.sort(key=lambda p: not _is_brokers_own(p, server))
     good = _known_good(server)
     if good.is_file():
         ordered.insert(0, good)
@@ -109,7 +133,7 @@ def seed(terminal_exe: Path | str, server: str) -> str:
         lists = candidates(server)
         if not lists:
             return ""
-        source = lists[_attempts.get(_key(server), 0) % len(lists)]
+        source = lists[_tried(server) % len(lists)]
         dest = _slot_list(Path(terminal_exe))
         dest.parent.mkdir(parents=True, exist_ok=True)
         if not (dest.is_file() and _digest(dest) == _digest(source)):
@@ -129,21 +153,20 @@ def seed(terminal_exe: Path | str, server: str) -> str:
 
 def more_to_try(server: str) -> bool:
     """True while a list on this host has not been tried for ``server``."""
-    return _attempts.get(_key(server), 0) + 1 < len(candidates(server))
+    return _tried(server) + 1 < len(candidates(server))
 
 
 def record_result(terminal_exe: Path | str, server: str, *, reached: bool) -> None:
     """Remember the list that reached the broker, or move on to the next one."""
-    key = _key(server)
-    if not reached:
-        _attempts[key] = _attempts.get(key, 0) + 1
-        return
-    _attempts.pop(key, None)
     try:
-        source = _slot_list(Path(terminal_exe))
         good = _known_good(server)
+        good.parent.mkdir(parents=True, exist_ok=True)
+        if not reached:
+            _tried_file(server).write_text(str(_tried(server) + 1), encoding="ascii")
+            return
+        _tried_file(server).unlink(missing_ok=True)
+        source = _slot_list(Path(terminal_exe))
         if source.is_file():
-            good.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, good)
     except Exception:
         logger.exception("slot_server_list_save_failed")
