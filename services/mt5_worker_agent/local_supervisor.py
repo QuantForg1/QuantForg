@@ -71,6 +71,9 @@ class SlotRuntimeState:
     retry_at: float = 0.0
     job: threading.Thread | None = None
     cancel: threading.Event = field(default_factory=threading.Event)
+    account: dict[str, str] = field(default_factory=dict)
+    account_at: float = 0.0
+    reader: threading.Thread | None = None
 
 
 @dataclass
@@ -249,6 +252,7 @@ class LocalWorkerSupervisor:
                     slot_id=slot_id,
                     lifecycle=st.lifecycle,
                     ready=st.ready,
+                    account=self._take_account(st),
                 )
             except Exception as exc:  # connection reset / DNS / TLS during API redeploy
                 hb = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
@@ -274,6 +278,40 @@ class LocalWorkerSupervisor:
                     hb.get("error"),
                 )
         return payload
+
+    @staticmethod
+    def _take_account(st: SlotRuntimeState) -> dict[str, str]:
+        """The newest balance, once, and only of the account verified here."""
+        account, st.account = st.account, {}
+        if not st.ready or account.get("login") != st.verified_login:
+            return {}
+        return account
+
+    def read_accounts(self) -> None:
+        """Refresh the balance of logged-in slots in the background."""
+        from services.mt5_worker_agent import account_watch
+
+        def job(exe: Path, st: SlotRuntimeState, cancel: threading.Event) -> None:
+            try:
+                account = account_watch.read_account(exe, cancel=cancel)
+            except Exception:
+                logger.exception("account_read_failed slot=%s", st.slot_id)
+                return
+            if account and not cancel.is_set():
+                st.account = account
+
+        for slot_id, st in self.states.items():
+            if not st.ready or (st.reader is not None and st.reader.is_alive()):
+                continue
+            now = time.monotonic()
+            if st.account_at and now - st.account_at < account_watch.READ_EVERY_SECONDS:
+                continue
+            st.account_at = now
+            exe = Path(self.terminal_exe_for(slot_id))
+            st.reader = threading.Thread(
+                target=job, args=(exe, st, st.cancel), daemon=True
+            )
+            st.reader.start()
 
     def refresh_registrations(
         self, *, changed: frozenset[str] = frozenset(), skip_idle: bool = False
@@ -328,10 +366,14 @@ class LocalWorkerSupervisor:
         )
 
         st.cancel.set()
-        if st.job is not None:
-            st.job.join(15)
+        for thread in (st.job, st.reader):
+            if thread is not None:
+                thread.join(15)
         st.cancel = threading.Event()
         st.job = None
+        st.reader = None
+        st.account = {}
+        st.account_at = 0.0
         st.ready = False
         st.verified_login = ""
         st.verified_server = ""
@@ -661,6 +703,7 @@ class LocalWorkerSupervisor:
             # Before new logins start: then the last round says which are empty.
             self.prewarm_free_slots()
             self.start_logins()
+            self.read_accounts()
             try:
                 report = self.heartbeat_once()
             except Exception:

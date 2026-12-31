@@ -91,6 +91,10 @@ async def get_trading_session(
     payload = await _session_uc().execute(user_id=user.id)
     if not payload.get("owned"):
         payload["ownership_block_reason"] = str(diag.get("reason") or "") or None
+        # A customer's account runs on its own terminal, not the shared one.
+        from app.application.services.customer_session_view import session_fields
+
+        payload.update(await asyncio.to_thread(session_fields, user.id))
     else:
         payload["ownership_block_reason"] = None
     return payload

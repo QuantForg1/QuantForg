@@ -1377,8 +1377,10 @@ _register(
                 ]
             ),
             Paragraph(
-                "Your funds stay at your broker. The robot trades only after you "
-                "press Start, and only within the risk limits you set."
+                "Your funds stay at your broker. The robot is on for a demo account, "
+                "and for a real account if you agreed to it when you connected. If "
+                "not, press Start in Robot control. It trades only within your risk "
+                "limits, when the market gives a setup."
             ),
             Button("Open Robot control", _url(c, "robot_url", "/robot-control-center")),
         ],

@@ -28,6 +28,8 @@ class WorkerHeartbeatRequest(BaseModel):
     slot_id: str | None = Field(default=None, max_length=64)
     lifecycle: str | None = Field(default=None, max_length=32)
     ready: bool | None = None
+    # Balance of the account logged in on this slot, for its owner's page.
+    account: dict[str, str] | None = Field(default=None, max_length=12)
 
 
 class WorkerHealthRequest(BaseModel):

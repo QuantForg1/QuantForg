@@ -1139,11 +1139,21 @@ export function BrokerConfigWorkspace() {
   const verifying =
     verifyState === "verifying" ||
     (queuedForTerminal && verifyState !== "connected" && verifyState !== "rejected");
+  // MT5 just accepted the account; the account card follows in a moment.
+  const justConnected =
+    !isOperator && verifyState === "connected" && !(connected || accountLinked);
   const showConnectForm =
     !sessionUnknown &&
+    (!justConnected || changingAccount) &&
     (!(connected || accountLinked) ||
       uxState === "SESSION_MISMATCH" ||
       changingAccount);
+  const showAccountCard =
+    !hideInternals &&
+    !sessionUnknown &&
+    !verifying &&
+    (connected || accountLinked) &&
+    !showConnectForm;
   const prevVerifyState = useRef(verifyState);
   useEffect(() => {
     const prev = prevVerifyState.current;
@@ -1183,8 +1193,11 @@ export function BrokerConfigWorkspace() {
       liveAuthorization: tradingSnap.live_authorization,
     },
   );
-  const isLiveAccount =
-    classifyServerEnvironment(
+  // MT5's own answer first: the server picker may still show another server.
+  const reportedMode = str(tradingSnap.account_mode, "").toLowerCase();
+  const isLiveAccount = !isOperator && reportedMode
+    ? reportedMode === "live"
+    : classifyServerEnvironment(
       str(connectionView.server || server, "Weltrade-Real"),
       selectedServerRow,
     ) === "live";
@@ -1241,11 +1254,11 @@ export function BrokerConfigWorkspace() {
   const balanceDisplay =
     session.balance && session.balance !== "—"
       ? String(session.balance).replace(/^\$/, "")
-      : "—";
+      : moneyText(tradingSnap.balance);
   const equityDisplay =
     session.equity && session.equity !== "—"
       ? String(session.equity).replace(/^\$/, "")
-      : "—";
+      : moneyText(tradingSnap.equity);
   const currencyDisplay = str(tradingSnap.currency, "USD");
   const loginDisplay = connectionView.maskedLogin || login || "—";
   const layers = resolveBrokerConnectionLayers(tradingSnap);
@@ -1253,7 +1266,11 @@ export function BrokerConfigWorkspace() {
   const connectionActive =
     layers.authenticated &&
     layers.synced &&
-    (gatewayOnline || gatewayMt5Attached);
+    // The shared gateway only matters for the platform's own account.
+    (!isOperator || gatewayOnline || gatewayMt5Attached);
+  const robotState = str(tradingSnap.robot, "Stopped");
+  const robotLabel =
+    robotState === "Running" ? "On" : robotState === "Paused" ? "Paused" : "Off";
   const dataSyncLabel = layers.synced
     ? "Synchronized"
     : layers.authenticated
@@ -1273,7 +1290,11 @@ export function BrokerConfigWorkspace() {
       ? "MT5 Account Linked"
       : "MT5 Account Not Connected";
   const statusSubline = layers.authenticated
-    ? layers.tradingPermitted
+    ? !isOperator
+      ? layers.tradingPermitted
+        ? "The robot is on. It opens trades by itself when the market gives a setup."
+        : "Your account is ready. Press Start in Robot control to let the robot trade it."
+      : layers.tradingPermitted
       ? "Authenticated and trading permitted."
       : "Authenticated. Trading permission is separate from connection."
     : accountLinked
@@ -1327,10 +1348,12 @@ export function BrokerConfigWorkspace() {
             Broker Accounts
           </p>
           <h1 className="text-[1.65rem] font-semibold tracking-tight text-[var(--fg)] sm:text-[1.85rem]">
-            Connect MT5 Account
+            {showAccountCard && !isOperator ? "Your MT5 Account" : "Connect MT5 Account"}
           </h1>
           <p className="mt-2 max-w-lg text-sm text-[var(--fg-muted)]">
-            {hideInternals
+            {showAccountCard && !isOperator
+              ? "Connected to your broker. The numbers below update by themselves."
+              : hideInternals
               ? "One active MetaTrader 5 account per user. Choose your broker and server, then subscribe to activate the robot."
               : "One active MetaTrader 5 account per user. Choose your broker and server, then sign in with your MT5 login."}
           </p>
@@ -1419,9 +1442,16 @@ export function BrokerConfigWorkspace() {
           </div>
         ) : null}
 
-        {!hideInternals && (sessionUnknown || verifying) ? null : !hideInternals &&
-          (connected || accountLinked) &&
-          !showConnectForm ? (
+        {justConnected && !changingAccount && !hideInternals ? (
+          <p
+            role="status"
+            aria-live="polite"
+            className="flex items-center justify-center gap-2 py-6 text-sm text-[var(--fg-muted)]"
+          >
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            Connected. Loading your balance…
+          </p>
+        ) : !hideInternals && (sessionUnknown || verifying) ? null : showAccountCard ? (
           <div className="space-y-4">
             <div className="relative overflow-hidden rounded-2xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_60%,transparent)] px-4 py-4 sm:px-5">
               <span
@@ -1563,8 +1593,10 @@ export function BrokerConfigWorkspace() {
                     ),
                   },
                   {
-                    label: "Ownership",
-                    value: layers.authenticated
+                    label: isOperator ? "Ownership" : "Open trades",
+                    value: !isOperator
+                      ? str(tradingSnap.open_positions, "0")
+                      : layers.authenticated
                       ? "Owned session"
                       : accountLinked
                         ? "Linked · verify auth"
@@ -1610,8 +1642,12 @@ export function BrokerConfigWorkspace() {
                     ok: connectionActive,
                   },
                   {
-                    label: "Trading Permission",
-                    value: tradingEnabled ? "Enabled" : LIVE_TRADING_TEXT[liveTradingHint.state],
+                    label: isOperator ? "Trading Permission" : "Robot",
+                    value: !isOperator
+                      ? robotLabel
+                      : tradingEnabled
+                        ? "Enabled"
+                        : LIVE_TRADING_TEXT[liveTradingHint.state],
                     ok: tradingEnabled,
                   },
                   {
@@ -1653,12 +1689,18 @@ export function BrokerConfigWorkspace() {
             </div>
             </div>
 
-            <p className="text-xs text-[var(--fg-subtle)]">
-              Live trading: {LIVE_TRADING_TEXT[liveTradingHint.state]}
-              {ownershipBlockMessage(tradingSnap.ownership_block_reason)
-                ? ` · ${ownershipBlockMessage(tradingSnap.ownership_block_reason)}`
-                : ""}
-            </p>
+            {isOperator ? (
+              <p className="text-xs text-[var(--fg-subtle)]">
+                Live trading: {LIVE_TRADING_TEXT[liveTradingHint.state]}
+                {ownershipBlockMessage(tradingSnap.ownership_block_reason)
+                  ? ` · ${ownershipBlockMessage(tradingSnap.ownership_block_reason)}`
+                  : ""}
+              </p>
+            ) : (
+              <Button asChild className="h-11 w-full">
+                <Link href="/robot-control-center">Open Robot control</Link>
+              </Button>
+            )}
 
             <div className="grid gap-2.5 sm:grid-cols-3">
               <Button
@@ -1938,7 +1980,7 @@ export function BrokerConfigWorkspace() {
           </div>
         )}
 
-        {!hideInternals && (connected || accountLinked) && !showConnectForm ? (
+        {showAccountCard ? (
           <p className="mt-4 text-center text-[11px] text-[var(--fg-subtle)]">
             <button
               type="button"
@@ -1954,6 +1996,12 @@ export function BrokerConfigWorkspace() {
       </article>
     </div>
   );
+}
+
+function moneyText(value: unknown): string {
+  const n = Number(value);
+  if (value == null || value === "" || !Number.isFinite(n)) return "—";
+  return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 /**

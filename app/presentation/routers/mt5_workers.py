@@ -125,12 +125,17 @@ async def worker_heartbeat(
     _: WorkerAuth,
     api: WorkerApi,
 ) -> dict[str, Any]:
-    return api.heartbeat(
+    out = api.heartbeat(
         worker_id=body.worker_id,
         slot_id=body.slot_id,
         lifecycle=body.lifecycle,
         ready=body.ready,
     )
+    if body.account:
+        await asyncio.to_thread(
+            api.record_account_balance, body.worker_id, body.account
+        )
+    return out
 
 
 @router.post("/health")

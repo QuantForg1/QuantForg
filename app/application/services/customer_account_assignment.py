@@ -199,6 +199,29 @@ def finished_accounts(
     return out
 
 
+def accounts_awaiting_answer(
+    account_ids: set[str], *, fetch: Any | None = None
+) -> list[str]:
+    """Of these accounts, the ones whose owner still sees "verifying"."""
+    if not account_ids:
+        return []
+    if fetch is None:
+        from app.infrastructure.persistence.direct_postgres import fetch as _fetch
+
+        fetch = _fetch
+    try:
+        rows = fetch(
+            "SELECT id FROM public.broker_accounts WHERE id = ANY($1::uuid[]) "
+            "AND lower(status) = 'active' "
+            "AND metadata->>'verification' = 'verifying'",
+            sorted(account_ids),
+        )
+    except Exception:
+        logger.exception("awaiting_answer_check_failed")
+        return []
+    return [str(r["id"]) for r in rows]
+
+
 def queue_depth(*, taken_account_ids: set[str], fetch: Any | None = None) -> int:
     """Eligible accounts still waiting for a slot (for capacity monitoring)."""
     count = 0
