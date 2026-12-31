@@ -44,6 +44,12 @@ function when(value?: string): string {
   return value ? new Date(value).toLocaleString() : "—";
 }
 
+function money(value: string): string {
+  const n = Number(value);
+  if (!value || Number.isNaN(n)) return "—";
+  return `${n < 0 ? "-" : "+"}$${Math.abs(n).toFixed(2)}`;
+}
+
 function tone(state: string): "neutral" | "success" | "warning" | "danger" {
   if (state === "MANAGEMENT_ERROR") return "danger";
   if (state === "BREAK_EVEN_ACTIVE" || state === "TRAILING_ACTIVE") return "success";
@@ -98,7 +104,7 @@ export function TradeManagementPanel() {
                 <ul className="space-y-1 text-xs">
                   {closed.map((p) => (
                     <li key={p.signal_key}>
-                      #{p.ticket} {p.side.toUpperCase()} · result ${p.profit_usd || "—"} · best{" "}
+                      #{p.ticket} {p.side.toUpperCase()} · result {money(p.profit_usd)} · best{" "}
                       {p.mfe_r}R · worst {p.mae_r}R
                     </li>
                   ))}

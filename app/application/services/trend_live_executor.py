@@ -1183,7 +1183,8 @@ class TrendLiveExecutor:
             rejected.append({"key": signal.get("key"), "reason": reason})
         order = diag.get("order")
         if isinstance(signal, dict) and diag.get("action") == "rejected":
-            why = str((order or {}).get("message") or "BROKER_REJECTED")[:80]
+            text = str((order or {}).get("message") or "BROKER_REJECTED")
+            why = text.split(":")[0][:80]  # the code, without changing numbers
             rejected.append({"key": signal.get("key"), "reason": why})
         for item in rejected:
             key, why = str(item.get("key")), str(item.get("reason"))
