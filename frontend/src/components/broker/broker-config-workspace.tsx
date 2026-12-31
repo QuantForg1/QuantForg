@@ -662,6 +662,8 @@ export function BrokerConfigWorkspace() {
   const [terminalPath, setTerminalPath] = useState("");
   const [progress, setProgress] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  /** Customer agrees that the robot also starts by itself on real money. */
+  const [autoStartLive, setAutoStartLive] = useState(false);
   const [changingAccount, setChangingAccount] = useState(false);
   const [brokerSwitchEpoch, setBrokerSwitchEpoch] = useState(0);
 
@@ -746,6 +748,9 @@ export function BrokerConfigWorkspace() {
     serverEnvironment === "demo" || serverEnvironment === "live"
       ? serverEnvironment
       : accountType;
+  // Not ticked = nothing sent: a demo starts by itself, real money waits for Start.
+  const autoStartAnswer =
+    accountTypeResolved === "live" && autoStartLive ? true : undefined;
 
   useEffect(() => {
     if (serversQ.isFetching) return;
@@ -940,6 +945,7 @@ export function BrokerConfigWorkspace() {
         path: terminalPath || undefined,
         remember_on_gateway: true,
         confirm_leave_exposure: confirmLeave,
+        auto_start: autoStartAnswer,
       });
     },
     onMutate: () => {
@@ -1076,6 +1082,7 @@ export function BrokerConfigWorkspace() {
       path: terminalPath || undefined,
       remember_on_gateway: true,
       confirm_leave_exposure: confirmLeave,
+      auto_start: autoStartAnswer,
     });
   };
 
@@ -1362,8 +1369,8 @@ export function BrokerConfigWorkspace() {
             ) : (
               <>
                 <span className="font-semibold">Free for {trialQ.data?.days ?? 3} days.</span> Connect an MT5{" "}
-                <span className="font-semibold">demo</span> account and press Start; the trial begins
-                then. Live accounts need a plan.
+                <span className="font-semibold">demo</span> account; when MT5 accepts it, the trial
+                begins and the robot starts. Live accounts need a plan.
               </>
             )}
           </div>
@@ -1868,6 +1875,35 @@ export function BrokerConfigWorkspace() {
               </label>
             ) : null}
 
+            {!isOperator ? (
+              <div
+                className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-3 text-sm text-[var(--fg-muted)]"
+                data-testid="broker-auto-start"
+              >
+                <p>
+                  On a <span className="font-semibold text-[var(--fg)]">demo</span> account
+                  the robot starts by itself as soon as MT5 accepts the login. You can pause
+                  it any time in Robot control.
+                </p>
+                {accountTypeResolved === "live" ? (
+                  <label className="flex items-start gap-2 text-[var(--fg)]">
+                    <input
+                      type="checkbox"
+                      className="mt-1 h-4 w-4 shrink-0"
+                      checked={autoStartLive}
+                      disabled={busy}
+                      onChange={(e) => setAutoStartLive(e.target.checked)}
+                    />
+                    <span>
+                      Start it by itself on my{" "}
+                      <span className="font-semibold">real-money</span> account too. It will
+                      place real trades under my risk settings, and I can lose money.
+                    </span>
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
+
             <div className="flex flex-col gap-2 pt-1">
               <Button
                 className="qf-btn-hot h-12 w-full border-0 text-[15px] font-semibold text-[var(--brand-navy)]"
@@ -1954,8 +1990,8 @@ function BrokerSubscribeNotice({ trialOpen = false }: { trialOpen?: boolean }) {
       >
         <p className="text-base font-semibold text-[var(--fg)]">Your demo account is received</p>
         <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-[var(--fg-muted)]">
-          Start the free trial now. When the account shows Connected, open Robot control and press
-          Start.
+          When MT5 accepts the login, the free trial and the robot start by themselves. Follow it
+          in Robot control.
         </p>
         <DemoTrialCard className="mt-4 text-left" />
         <Button asChild variant="secondary" className="mt-3">
@@ -2036,8 +2072,9 @@ function BrokerVerificationPanel({
           Connected to {broker} {account}
         </p>
         <p className="mt-1 text-sm text-[var(--fg-muted)]">
-          MT5 accepted the login and trading is allowed. The robot now trades
-          this account under your own risk profile.
+          {str(data.robot_state, "") === "RUNNING"
+            ? "MT5 accepted the login and the robot is on. It trades this account under your own risk profile."
+            : "MT5 accepted the login. Open Robot control and press Start when you want the robot to trade this account."}
         </p>
       </div>
     );

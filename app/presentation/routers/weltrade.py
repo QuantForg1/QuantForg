@@ -101,6 +101,7 @@ async def weltrade_connect(
                 server=body.server,
                 account_type=body.account_type,
                 broker_slug=body.broker_slug,
+                auto_start=body.auto_start,
             )
         except ValueError as exc:
             raise HTTPException(

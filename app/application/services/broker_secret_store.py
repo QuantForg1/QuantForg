@@ -80,6 +80,7 @@ class BrokerSecretStore:
         broker_slug: str = WELTRADE_SLUG,
         broker_name: str = "",
         pending_terminal: bool = False,
+        auto_start: str = "",
     ) -> bool:
         """Upsert the verified account. Encrypt ``password`` only when present.
 
@@ -112,6 +113,8 @@ class BrokerSecretStore:
         }
         if pending_terminal:
             meta["assignment"] = "pending_terminal"
+            # demo | live | off: the customer's answer on the connect form.
+            meta["auto_start"] = auto_start
             meta["submitted_at"] = verified
             # Real MT5 login on the account's worker decides connected/rejected.
             meta["verification"] = "verifying"

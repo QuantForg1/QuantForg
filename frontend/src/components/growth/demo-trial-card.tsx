@@ -78,7 +78,7 @@ export function DemoTrialCard({ className }: { className?: string }) {
               ? `The robot can trade your connected MT5 demo account until ${endsAt}. Live accounts need a plan.`
               : ended
                 ? "Choose a plan to keep the robot running, on demo or live."
-                : `No payment and no real money. Connect an MT5 demo account, press Start, and watch the robot trade it for ${t.days} days.`}
+                : `No payment and no real money. Connect an MT5 demo account and watch the robot trade it for ${t.days} days.`}
           </p>
         </div>
       </div>

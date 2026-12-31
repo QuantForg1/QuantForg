@@ -77,11 +77,12 @@ def test_lab_slot_is_rebound_when_a_customer_arrives(accounts: _Accounts) -> Non
     assert again["worker_id"] == second["worker_id"]
 
 
-def test_live_accounts_not_assigned_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_demo_and_live_assigned_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Owner order 31 Dec 2026. Live orders still need the platform live switch.
     monkeypatch.delenv("QF_AUTO_ASSIGN_ENVIRONMENTS", raising=False)
-    assert caa.allowed_environments() == ("demo",)
-    monkeypatch.setenv("QF_AUTO_ASSIGN_ENVIRONMENTS", "demo,live,bogus")
     assert caa.allowed_environments() == ("demo", "live")
+    monkeypatch.setenv("QF_AUTO_ASSIGN_ENVIRONMENTS", "demo,bogus")
+    assert caa.allowed_environments() == ("demo",)
 
 
 def test_a_user_with_two_accounts_never_aliases_a_slot(accounts: _Accounts) -> None:

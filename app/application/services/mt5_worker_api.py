@@ -626,6 +626,18 @@ class Mt5WorkerApiFacade:
             bcv.mark(account_id, state=bcv.CONNECTED)
             _persist_verified_environment(account_id, payload)
             _record_verified_server(account_id)
+            env = _verified_or_stored_environment(account_id, payload)
+            # The customer agreed on the connect form: no second "Start" press.
+            # Only with the account type MT5 itself reported, never a guess.
+            from app.application.services.customer_auto_start import (
+                auto_start_after_verification,
+            )
+
+            auto_start_after_verification(
+                broker_account_id=account_id,
+                user_id=worker.user_id,
+                environment=_reported_environment(payload),
+            )
             # Verified. Without an active subscription the robot does not
             # trade, so the terminal is handed back for other customers; the
             # account stays verified/connected in the user's UI.
@@ -633,7 +645,6 @@ class Mt5WorkerApiFacade:
                 check_trading_entitlement,
             )
 
-            env = _verified_or_stored_environment(account_id, payload)
             if not check_trading_entitlement(
                 user_id=worker.user_id, environment=env or None
             ).allowed:
@@ -645,7 +656,9 @@ class Mt5WorkerApiFacade:
             return
         verdict = bcv.classify_failure(str(payload.get("error") or ""))
         if verdict is None:
-            return  # our side (terminal/IPC): retry, still verifying
+            # Our side (terminal/IPC): retry, still verifying. Admins see why.
+            self._note_worker_error(worker, str(payload.get("error") or ""))
+            return
         state, code, message = verdict
         if (
             code == "INVALID_CREDENTIALS"
@@ -659,6 +672,15 @@ class Mt5WorkerApiFacade:
             self.revoke(worker_id=worker_id)
         except Exception:
             logger.warning("rejected_account_worker_revoke_failed")
+
+    def _note_worker_error(self, worker: WorkerRuntime, error: str) -> None:
+        """Keep the last terminal problem on the worker row (no secrets)."""
+        note = "terminal_no_answer" if "(-10005" in error else error[:80]
+        assert self.plane.provisioner is not None
+        try:
+            self._persist(self.plane.provisioner.save(replace(worker, last_error=note)))
+        except Exception:
+            logger.warning("mt5_worker_error_note_failed")
 
     def _apply_slot_verification_to_worker(
         self, payload: dict[str, Any]
@@ -1039,6 +1061,20 @@ def _record_verified_server(account_id: Any) -> None:
         logger.warning("verified_server_hook_failed")
 
 
+def _reported_environment(payload: dict[str, Any]) -> str:
+    """demo/live as MT5 reported it ("" when the terminal could not say).
+
+    Workers send the mapped ``environment``; older ones ``trade_mode``.
+    """
+    mode = str(payload.get("trade_mode") or "").strip().lower()
+    if mode in {"demo", "contest"}:
+        return "demo"
+    if mode in {"real", "live"}:
+        return "live"
+    env = str(payload.get("environment") or "").strip().lower()
+    return env if env in {"demo", "live"} else ""
+
+
 def _persist_verified_environment(account_id: Any, payload: dict[str, Any]) -> None:
     """Store the account type MT5 reported (demo/live) on the account.
 
@@ -1046,12 +1082,7 @@ def _persist_verified_environment(account_id: Any, payload: dict[str, Any]) -> N
     so the type guessed from the server name at sign-up can be wrong. Robot
     start and the free trial read this column. Never raises.
     """
-    mode = str(payload.get("trade_mode") or "").strip().lower()
-    env = (
-        "demo"
-        if mode in {"demo", "contest"}
-        else "live" if mode in {"real", "live"} else ""
-    )
+    env = _reported_environment(payload)
     if not env:
         return
     try:
@@ -1069,11 +1100,9 @@ def _persist_verified_environment(account_id: Any, payload: dict[str, Any]) -> N
 
 def _verified_or_stored_environment(account_id: Any, payload: dict[str, Any]) -> str:
     """demo/live for the entitlement check: MT5 trade_mode first, else stored."""
-    mode = str(payload.get("trade_mode") or "").strip().lower()
-    if mode in {"demo", "contest"}:
-        return "demo"
-    if mode in {"real", "live"}:
-        return "live"
+    env = _reported_environment(payload)
+    if env:
+        return env
     try:
         from app.infrastructure.persistence.direct_postgres import fetch
 

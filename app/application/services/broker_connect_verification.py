@@ -312,7 +312,9 @@ def status_for_user(user_id: UUID | str, *, fetch: Any | None = None) -> dict[st
         rows = fetch(
             """
             SELECT a.id, a.status, a.environment, a.external_account_id,
-                   a.server, a.metadata, a.updated_at, b.slug, b.name
+                   a.server, a.metadata, a.updated_at, b.slug, b.name,
+                   (SELECT c.state FROM public.robot_account_controls c
+                     WHERE c.broker_account_id = a.id) AS robot_state
               FROM public.broker_accounts a
               JOIN public.brokers b ON b.id = a.broker_id
              WHERE a.user_id = $1::uuid
@@ -354,6 +356,7 @@ def status_for_user(user_id: UUID | str, *, fetch: Any | None = None) -> dict[st
         "verifier_online": verifier_online,
         "subscription_active": subscribed,
         "robot_ready": state == CONNECTED and subscribed,
+        "robot_state": str(row.get("robot_state") or ""),
         "state": state,
         "code": str(meta.get("verification_code") or ""),
         "message": str(meta.get("verification_message") or ""),
