@@ -741,7 +741,15 @@ class Mt5WorkerApiFacade:
         verdict = bcv.classify_failure(str(payload.get("error") or ""))
         if verdict is None:
             # Our side (terminal/IPC): retry, still verifying. Admins see why.
-            self._note_worker_error(worker, str(payload.get("error") or ""))
+            error = str(payload.get("error") or "")
+            self._note_worker_error(worker, error)
+            if error.startswith("broker_not_reached"):
+                bcv.mark(
+                    account_id,
+                    state=bcv.VERIFYING,
+                    code="SERVER_NOT_REACHED",
+                    message=bcv.SERVER_NOT_REACHED_MESSAGE,
+                )
             return
         state, code, message = verdict
         if (
@@ -759,7 +767,10 @@ class Mt5WorkerApiFacade:
 
     def _note_worker_error(self, worker: WorkerRuntime, error: str) -> None:
         """Keep the last terminal problem on the worker row (no secrets)."""
-        note = "terminal_no_answer" if "(-10005" in error else error[:80]
+        if error.startswith("broker_not_reached"):
+            note = "broker_server_unknown_on_vps"
+        else:
+            note = "terminal_no_answer" if "(-10005" in error else error[:80]
         assert self.plane.provisioner is not None
         try:
             self._persist(self.plane.provisioner.save(replace(worker, last_error=note)))

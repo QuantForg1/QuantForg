@@ -114,7 +114,8 @@ def candidates(server: str) -> list[Path]:
     if prepared in ordered:
         ordered.remove(prepared)
         ordered.insert(0, prepared)
-    ordered.sort(key=lambda p: not _is_brokers_own(p, server))
+    # hfmarketsglobal.dat before hfm.dat for HFMarketsGlobal-Demo.
+    ordered.sort(key=lambda p: -len(p.stem) if _is_brokers_own(p, server) else 0)
     good = _known_good(server)
     if good.is_file():
         ordered.insert(0, good)
@@ -172,6 +173,11 @@ def seed(terminal_exe: Path | str, server: str) -> str:
 def more_to_try(server: str) -> bool:
     """True while a list on this host has not been tried for ``server``."""
     return len(_untried(server)) > 1
+
+
+def has_untried(server: str) -> bool:
+    """True while a list on this host has not failed for ``server``."""
+    return bool(_untried(server))
 
 
 def record_result(terminal_exe: Path | str, server: str, *, reached: bool) -> None:

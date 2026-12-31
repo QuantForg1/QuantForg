@@ -128,6 +128,9 @@ function connectionQuality(account: Record<string, unknown> | null): {
   if (!account) return { label: "Unknown", tone: "neutral" };
   const worker = asRecord(account.worker);
   if (worker.connected === true) return { label: "Online", tone: "success" };
+  if (str(asRecord(account.connection).state, "") === "CONNECTING") {
+    return { label: "Connecting", tone: "neutral" };
+  }
   if (worker.assigned === true) return { label: "Offline", tone: "warning" };
   const state = str(asRecord(account.connection).state, "");
   if (state === "ROBOT_READY" || state === "CONNECTED") return { label: "Online", tone: "success" };
@@ -422,7 +425,9 @@ export default function RobotControlCenterPage() {
                           : worker.assigned
                             ? worker.connected
                               ? "Your MT5 terminal online"
-                              : "Your MT5 terminal offline"
+                              : str(conn.state, "") === "CONNECTING"
+                                ? "Connecting to your broker"
+                                : "Your MT5 terminal offline"
                             : "Preparing your MT5 terminal",
                       },
                     ];
