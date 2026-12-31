@@ -14,7 +14,9 @@ Enabled with ``QF_LIVE_STRATEGY=trend``. Every cycle it:
    port. The OMS keeps every existing guard: live-trading switch, kill switch,
    account binding, gold-only, owner planned-risk and daily-loss limits.
 
-Nothing here changes stops after entry: the broker holds SL and TP.
+Open trades are managed every cycle (breakeven, profit lock, trailing, time
+stop). The broker always holds SL and TP; the stop only moves in the trade's
+favour and every move is checked against what the broker reports back.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
+import re
 import time
 from collections.abc import Sequence
 from dataclasses import replace
@@ -29,6 +32,12 @@ from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from app.application.services import trend_position_state as tps
+from app.application.services.trend_position_state import (
+    PositionState,
+    PositionStateStore,
+    get_position_state_store,
+)
 from app.application.services.trend_settings_store import trend_setting
 from app.application.services.trend_trade_store import (
     STATUS_CLOSED,
@@ -54,6 +63,17 @@ from app.domain.institutional_trading.trend_following.engine import (
     m15_quality_ok,
     strong_trend,
     timeframe_for_equity,
+)
+from app.domain.institutional_trading.trend_following.exits import (
+    CLASSIC,
+    STRUCTURE,
+    STRUCTURE_BREAKEVEN_R,
+    STRUCTURE_START_R,
+    STRUCTURE_TARGET_R,
+    broker_accepts,
+    structure_stop,
+    tighter,
+    true_breakeven,
 )
 from app.domain.institutional_trading.trend_following.health import (
     COOLDOWN_DAYS,
@@ -156,6 +176,37 @@ def target_touch_close_enabled() -> bool:
         "false",
         "0",
     }
+
+
+def exit_plan() -> str:
+    """Exit plan for NEW trades: classic unless the owner turned on structure."""
+    return STRUCTURE if _flag("QF_TREND_STRUCTURE_EXIT", False) else CLASSIC
+
+
+def plan_of_trade(trade: TrendTrade) -> str:
+    """The plan a trade was opened with, read from its own target (4R or 2R)."""
+    if trade.entry is None or trade.stop_loss is None or trade.take_profit is None:
+        return CLASSIC
+    risk = abs(trade.entry - trade.stop_loss)
+    if risk <= 0:
+        return CLASSIC
+    return STRUCTURE if abs(trade.take_profit - trade.entry) / risk > 3 else CLASSIC
+
+
+# A refused stop move is retried with growing pauses instead of every cycle.
+RETRY_SECONDS = (30, 60, 120, 300)
+ALERT_AFTER_FAILURES = 3
+# Structure moves smaller than this share of the initial risk are not sent.
+MIN_TRAIL_STEP_R = Decimal("0.05")
+_GUARD_ERROR = re.compile(r"'code': '([A-Z_]+)'.*?'comment': '([^']*)'")
+
+
+def submit_error_text(exc: BaseException) -> str:
+    """Why a submit failed, e.g. ``GUARD_MAX_RISK: planned loss ...``."""
+    found = _GUARD_ERROR.search(str(exc))
+    if found:
+        return f"{found.group(1)}: {found.group(2)}"[:280]
+    return f"submit_error:{type(exc).__name__}"
 
 
 def trail_atr_multiple() -> Decimal | None:
@@ -406,9 +457,19 @@ class TrendLiveExecutor:
         runtime: Any,
         *,
         store: TrendTradeStore | None = None,
+        states: PositionStateStore | None = None,
     ) -> None:
         self.runtime = runtime
         self.store = store or get_trend_trade_store()
+        if states is None:
+            states = (
+                PositionStateStore(memory_only=True)
+                if store is not None
+                else get_position_state_store()
+            )
+        self.states = states
+        self._open_cache: list[TrendTrade] = []
+        self._last_reason: str | None = None
         self.last_diag: dict[str, Any] = {}
         self._symbol: str | None = None
         self.news_calendar: Any | None = None
@@ -495,6 +556,8 @@ class TrendLiveExecutor:
     def reconcile(self, positions: Sequence[Any]) -> list[dict[str, Any]]:
         """Close journal rows whose broker position is gone."""
         open_rows = self.store.open_trades()
+        if self._adopt_orphans(positions, open_rows):
+            open_rows = self.store.open_trades()
         if not open_rows:
             return []
         live_tickets = {int(getattr(p, "ticket", 0) or 0) for p in positions}
@@ -547,6 +610,7 @@ class TrendLiveExecutor:
                 profit_usd=profit.quantize(Decimal("0.01")),
                 r_multiple=r_mult,
             )
+            self._mark_closed(trade, profit, r_mult)
             closed.append(
                 {
                     "signal_key": trade.signal_key,
@@ -562,6 +626,73 @@ class TrendLiveExecutor:
             )
         return closed
 
+    def _adopt_orphans(
+        self, positions: Sequence[Any], open_rows: Sequence[TrendTrade]
+    ) -> int:
+        """Take back robot positions whose journal row never became OPEN.
+
+        A restart or a lost reply between "sent" and "filled" leaves a PENDING
+        or REJECTED row while the broker holds the trade. Without this such a
+        trade would never get a breakeven or a time stop.
+        """
+        from app.domain.institutional_trading.operations.quantforg_position_cap import (
+            QUANTFORG_MAGIC,
+        )
+
+        known = {int(t.order_ticket or 0) for t in open_rows}
+        orphans = [
+            p
+            for p in positions
+            if int(getattr(p, "ticket", 0) or 0) not in known
+            and int(getattr(p, "magic", 0) or 0) == int(QUANTFORG_MAGIC)
+            and str(getattr(p, "comment", "") or "").startswith(TREND_COMMENT_PREFIX)
+        ]
+        if not orphans:
+            return 0
+        cutoff = datetime.now(UTC) - timedelta(days=2)
+        rows = [
+            t
+            for t in self.store.recent(50)
+            if t.status in {STATUS_PENDING, STATUS_REJECTED}
+            and t.stop_loss is not None
+            and t.opened_at >= cutoff
+        ]
+        adopted = 0
+        for pos in orphans:
+            stop = _dec(getattr(pos, "stop_loss", 0) or 0)
+            match = next(
+                (
+                    t
+                    for t in rows
+                    if t.side == str(pos.side)
+                    and abs((t.stop_loss or _D0) - stop) <= Decimal("0.02")
+                ),
+                None,
+            )
+            if match is None:
+                continue
+            rows.remove(match)
+            self.store.update(
+                match.signal_key,
+                status=STATUS_OPEN,
+                order_ticket=int(pos.ticket),
+                message="recovered from the broker",
+            )
+            self.states.event(match.signal_key, "RECOVERED", f"ticket {pos.ticket}")
+            adopted += 1
+        return adopted
+
+    def _mark_closed(
+        self, trade: TrendTrade, profit: Decimal, r_mult: Decimal | None
+    ) -> None:
+        state = self.states.get(trade.signal_key)
+        if state is not None:
+            state.state = tps.CLOSED
+            state.profit_usd = str(profit.quantize(Decimal("0.01")))
+            state.error = ""
+            self.states.save(state, now=datetime.now(UTC))
+        self.states.event(trade.signal_key, tps.CLOSED, f"${profit:.2f}, {r_mult}R")
+
     # -- open-position management --------------------------------------
     def manage(
         self,
@@ -574,11 +705,14 @@ class TrendLiveExecutor:
         user_id: Any,
         login: int | None,
         now: datetime | None = None,
+        money: Decimal = Decimal("100"),
+        min_distance: Decimal = _D0,
     ) -> list[dict[str, Any]]:
         """Manage open trend positions every cycle.
 
-        Target touch -> close at market; 24h time stop (M5/M15); breakeven at
-        +1R; profit lock (+0.5R at +1.5R); optional H1 ATR trailing stop.
+        Classic plan: target touch -> close at market; 24h time stop (M5/M15);
+        breakeven at +1R; profit lock (+0.5R at +1.5R); optional H1 ATR trail.
+        Structure plan: see ``trend_following.exits``.
         The stop only ever moves in the trade's favour.
         """
         port = getattr(self.runtime, "guarded_manage", None)
@@ -586,94 +720,324 @@ class TrendLiveExecutor:
             return []
         now = now or datetime.now(UTC)
         by_ticket = {int(getattr(p, "ticket", 0) or 0): p for p in positions}
+        try:
+            self._open_cache = self.store.open_trades()
+        except Exception as exc:
+            # A database outage must not leave open trades unattended.
+            logger.warning("trend_open_trades_cached", error=type(exc).__name__)
         actions: list[dict[str, Any]] = []
-        spread = ask - bid
-        for trade in self.store.open_trades():
+        for trade in self._open_cache:
             pos = by_ticket.get(int(trade.order_ticket or 0))
             if pos is None or trade.entry is None or trade.stop_loss is None:
                 continue
-            side = str(getattr(pos, "side", trade.side))
-            sign = Decimal(1) if side == "buy" else Decimal(-1)
-            entry = _dec(getattr(pos, "open_price", 0) or 0) or trade.entry
-            current_sl = _dec(getattr(pos, "stop_loss", 0) or 0)
-            current_tp = _dec(getattr(pos, "take_profit", 0) or 0)
-            volume = _dec(getattr(pos, "volume", 0) or 0)
-            hours = TIME_STOP_HOURS.get(trade.timeframe)
-            if hours is not None and now - trade.opened_at >= timedelta(hours=hours):
-                result = port.close_position(
-                    user_id=user_id,
-                    request_id=_request_id(trade.signal_key + "|time"),
+            try:
+                action = self._manage_one(
+                    port,
+                    trade,
+                    pos,
                     symbol=symbol,
-                    side="sell" if side == "buy" else "buy",
-                    position=int(trade.order_ticket or 0),
-                    volume=volume,
-                    comment=f"{TREND_COMMENT_PREFIX} time",
-                    connected=True,
+                    bid=bid,
+                    ask=ask,
+                    digits=digits,
+                    user_id=user_id,
                     login=login,
+                    now=now,
+                    money=money,
+                    min_distance=min_distance,
                 )
-                actions.append(
-                    {
-                        "signal_key": trade.signal_key,
-                        "action": "time_stop",
-                        "outcome": str(getattr(result, "outcome", "")),
-                    }
+            except Exception as exc:
+                # One trade's error never stops the others or the cycle.
+                logger.exception("trend_manage_failed", signal_key=trade.signal_key)
+                self.states.event(
+                    trade.signal_key, tps.ERROR, f"{type(exc).__name__}: {exc}"
                 )
-                continue
+                action = {
+                    "signal_key": trade.signal_key,
+                    "action": "error",
+                    "outcome": type(exc).__name__,
+                }
+            if action is not None:
+                actions.append(action)
+        return actions
+
+    def _observe_position(
+        self,
+        trade: TrendTrade,
+        pos: Any,
+        *,
+        side: str,
+        entry: Decimal,
+        risk: Decimal,
+        bid: Decimal,
+        ask: Decimal,
+        money: Decimal,
+        now: datetime,
+    ) -> PositionState:
+        """Refresh the trade's state from the broker's own position record."""
+        state = self.states.get(trade.signal_key)
+        if state is None:
+            state = PositionState(
+                signal_key=trade.signal_key,
+                exit_plan=plan_of_trade(trade),
+            )
+            self.states.event(trade.signal_key, tps.OPENED, f"{side} at {entry}")
+        sign = Decimal(1) if side == "buy" else Decimal(-1)
+        price = bid if side == "buy" else ask
+        stop = _dec(getattr(pos, "stop_loss", 0) or 0)
+        swap = _dec(getattr(pos, "swap", 0) or 0)
+        state.ticket = int(trade.order_ticket or 0)
+        state.side = side
+        state.entry = str(entry)
+        state.initial_stop = str(trade.stop_loss)
+        state.current_stop = str(stop)
+        state.take_profit = str(getattr(pos, "take_profit", "") or "")
+        state.price = str(price)
+        state.spread = str(ask - bid)
+        state.profit_usd = str(getattr(pos, "profit", "") or "")
+        state.swap_usd = str(swap)
+        r = float((price - entry) * sign / risk)
+        state.current_r = round(r, 3)
+        if r >= state.mfe_r:
+            state.mfe_r = round(r, 3)
+            state.best_price = str(price)
+        state.mae_r = round(min(state.mae_r, r), 3)
+        level = true_breakeven(
+            side=side,
+            entry=entry,
+            volume=_dec(getattr(pos, "volume", 0) or 0),
+            money_per_unit_per_lot=money,
+            swap_usd=swap,
+        )
+        state.breakeven_price = str(level.quantize(Decimal("0.01")))
+
+        # The stop the broker reports is the only proof that a move worked.
+        wanted = tps.dec(state.requested_stop)
+        if wanted is not None:
+            if abs(stop - wanted) <= Decimal("0.02") or not tighter(side, wanted, stop):
+                state.confirmed_stop = str(stop)
+                state.confirmed_at = now.isoformat()
+                state.requested_stop = ""
+                state.failures = 0
+                state.retry_at = ""
+                state.error = ""
+                self.states.event(trade.signal_key, "SL_CONFIRMED", f"stop {stop}")
+            else:
+                asked = datetime.fromisoformat(state.requested_at)
+                if now - asked >= timedelta(seconds=60) and not state.error:
+                    state.error = f"broker still shows {stop}, wanted {wanted}"
+        state.breakeven_active = stop > 0 and (stop - level) * sign >= 0
+        if stop <= 0:
+            state.state = tps.ERROR
+            state.error = "no stop loss at the broker"
+        elif state.trailing_active and state.breakeven_active:
+            state.state = tps.TRAILING
+        elif state.breakeven_active:
+            state.state = tps.BE_ACTIVE
+        elif state.error:
+            state.state = tps.ERROR
+        elif state.state in {tps.OPENED, ""}:
+            state.state = tps.PROTECTED
+            self.states.event(trade.signal_key, tps.PROTECTED, f"stop {stop}")
+        elif state.state != tps.BE_ELIGIBLE:
+            state.state = tps.MONITORING
+        return state
+
+    def _failed(
+        self, state: PositionState, why: str, now: datetime, *, closing: bool = False
+    ) -> None:
+        state.failures += 1
+        pause = RETRY_SECONDS[min(state.failures, len(RETRY_SECONDS)) - 1]
+        if closing:  # leaving a trade is retried every cycle
+            state.close_retry_at = (now + timedelta(seconds=25)).isoformat()
+        else:
+            state.retry_at = (now + timedelta(seconds=pause)).isoformat()
+        state.error = why[:200]
+        state.state = tps.ERROR
+        self.states.event(
+            state.signal_key, tps.ERROR, f"attempt {state.failures}: {why}"
+        )
+        if state.failures != ALERT_AFTER_FAILURES:
+            return
+        try:
+            from app.application.services.operator_alerts import get_operator_watch
+
+            watch = get_operator_watch()
+            if watch is not None:
+                watch.alerter.alert(
+                    "TRADE MANAGEMENT ERROR",
+                    f"#{state.ticket}: {state.failures} tries failed. {why[:200]}\n"
+                    f"The broker still holds SL {state.current_stop} and "
+                    f"TP {state.take_profit}.",
+                    key=f"manage:{state.signal_key}",
+                )
+        except Exception as exc:
+            logger.warning("trend_manage_alert_failed", error=type(exc).__name__)
+
+    def _close(
+        self,
+        port: Any,
+        trade: TrendTrade,
+        state: PositionState,
+        *,
+        tag: str,
+        action: str,
+        comment: str,
+        symbol: str,
+        side: str,
+        volume: Decimal,
+        user_id: Any,
+        login: int | None,
+        now: datetime,
+    ) -> dict[str, Any]:
+        result = port.close_position(
+            user_id=user_id,
+            request_id=_request_id(f"{trade.signal_key}|{tag}"),
+            symbol=symbol,
+            side="sell" if side == "buy" else "buy",
+            position=int(trade.order_ticket or 0),
+            volume=volume,
+            comment=f"{TREND_COMMENT_PREFIX} {comment}",
+            connected=True,
+            login=login,
+        )
+        outcome = str(getattr(result, "outcome", ""))
+        if outcome == "success":
+            state.state = tps.EXIT_PENDING
+            self.states.event(trade.signal_key, tps.EXIT_PENDING, action)
+        else:
+            # Often the broker's own TP filled in the same second; the next
+            # cycle reads the positions again before anything is retried.
+            why = str(getattr(result, "message", "") or outcome)
+            self._failed(state, f"{action}: {why}", now, closing=True)
+        logger.warning(
+            "trend_" + ("target_touch_close" if tag == "tp" else action),
+            signal_key=trade.signal_key,
+            outcome=outcome,
+        )
+        return {"signal_key": trade.signal_key, "action": action, "outcome": outcome}
+
+    def _manage_one(
+        self,
+        port: Any,
+        trade: TrendTrade,
+        pos: Any,
+        *,
+        symbol: str,
+        bid: Decimal,
+        ask: Decimal,
+        digits: int,
+        user_id: Any,
+        login: int | None,
+        now: datetime,
+        money: Decimal,
+        min_distance: Decimal,
+    ) -> dict[str, Any] | None:
+        assert trade.entry is not None and trade.stop_loss is not None
+        side = str(getattr(pos, "side", trade.side))
+        entry = _dec(getattr(pos, "open_price", 0) or 0) or trade.entry
+        current_sl = _dec(getattr(pos, "stop_loss", 0) or 0)
+        current_tp = _dec(getattr(pos, "take_profit", 0) or 0)
+        volume = _dec(getattr(pos, "volume", 0) or 0)
+        spread = ask - bid
+        risk = abs(trade.entry - trade.stop_loss)
+        if risk <= 0:
+            return None
+        state = self._observe_position(
+            trade,
+            pos,
+            side=side,
+            entry=entry,
+            risk=risk,
+            bid=bid,
+            ask=ask,
+            money=money,
+            now=now,
+        )
+        try:
+            waiting = bool(state.retry_at) and now < datetime.fromisoformat(
+                state.retry_at
+            )
+            # A refused stop move must never delay a close, and vice versa.
+            close_waiting = bool(state.close_retry_at) and now < (
+                datetime.fromisoformat(state.close_retry_at)
+            )
+            hours = TIME_STOP_HOURS.get(trade.timeframe)
             target = current_tp if current_tp > 0 else (trade.take_profit or _D0)
             touched = target > 0 and (
                 (side == "sell" and bid <= target) or (side == "buy" and bid >= target)
             )
-            if touched and target_touch_close_enabled():
-                result = port.close_position(
-                    user_id=user_id,
-                    request_id=_request_id(trade.signal_key + "|tp"),
+            exit_as: tuple[str, str, str] | None = None
+            if hours is not None and now - trade.opened_at >= timedelta(hours=hours):
+                exit_as = ("time", "time_stop", "time")
+            elif touched and target_touch_close_enabled():
+                exit_as = ("tp", "target_close", "target")
+            if exit_as is not None:
+                if close_waiting:
+                    return None
+                return self._close(
+                    port,
+                    trade,
+                    state,
+                    tag=exit_as[0],
+                    action=exit_as[1],
+                    comment=exit_as[2],
                     symbol=symbol,
-                    side="sell" if side == "buy" else "buy",
-                    position=int(trade.order_ticket or 0),
+                    side=side,
                     volume=volume,
-                    comment=f"{TREND_COMMENT_PREFIX} target",
-                    connected=True,
+                    user_id=user_id,
                     login=login,
+                    now=now,
                 )
-                actions.append(
-                    {
-                        "signal_key": trade.signal_key,
-                        "action": "target_close",
-                        "outcome": str(getattr(result, "outcome", "")),
-                    }
-                )
-                logger.warning(
-                    "trend_target_touch_close",
-                    signal_key=trade.signal_key,
-                    outcome=str(getattr(result, "outcome", "")),
-                )
-                continue
-            trigger = breakeven_trigger_r(trade.timeframe)
-            if trigger is None:
-                continue
-            risk = abs(trade.entry - trade.stop_loss)
-            if risk <= 0:
-                continue
+
             favourable = (bid - entry) if side == "buy" else (entry - ask)
-            if favourable < risk * trigger:
-                continue
-            new_sl = _round_price(entry + sign * (spread + BREAKEVEN_BUFFER), digits)
-            lock = profit_lock()
-            if lock is not None and favourable >= risk * lock[0]:
-                locked = _round_price(entry + sign * risk * lock[1], digits)
-                if (locked - new_sl) * sign > 0:
-                    new_sl = locked
-            trail = trail_atr_multiple()
-            if trail is not None and trade.timeframe == "H1":
-                h1_atr = self._h1_atr(symbol)
-                if h1_atr > 0:
-                    px = bid if side == "buy" else ask
-                    trailed = _round_price(px - sign * trail * h1_atr, digits)
-                    if (trailed - new_sl) * sign > 0:
-                        new_sl = trailed
-            already = current_sl > 0 and (current_sl - new_sl) * sign >= 0
-            if already:
-                continue
+            if current_sl <= 0:
+                # The broker lost the stop: put the original one back.
+                new_sl, action = trade.stop_loss, "restore_stop"
+            elif state.exit_plan == STRUCTURE:
+                planned = self._structure_target(
+                    trade,
+                    state,
+                    side=side,
+                    risk=risk,
+                    favourable=favourable,
+                    spread=spread,
+                    symbol=symbol,
+                )
+                if planned is None:
+                    return None
+                new_sl, action = planned
+                step = abs(new_sl - current_sl)
+                if action == "trail" and step < MIN_TRAIL_STEP_R * risk:
+                    return None
+            else:
+                trigger = breakeven_trigger_r(trade.timeframe)
+                if trigger is None or favourable < risk * trigger:
+                    return None
+                new_sl, action = self._classic_target(
+                    trade,
+                    state,
+                    side=side,
+                    entry=entry,
+                    risk=risk,
+                    favourable=favourable,
+                    spread=spread,
+                    bid=bid,
+                    ask=ask,
+                    symbol=symbol,
+                )
+            new_sl = _round_price(new_sl, digits)
+            if not tighter(side, new_sl, current_sl):
+                return None
+            if state.state in {tps.PROTECTED, tps.MONITORING}:
+                state.state = tps.BE_ELIGIBLE
+            if waiting:
+                return None
+            if not broker_accepts(
+                side, new_sl, bid=bid, ask=ask, min_distance=min_distance
+            ):
+                return None  # price came back too close: the next cycle decides
+            state.requested_stop = str(new_sl)
+            state.requested_at = now.isoformat()
             result = port.modify_sltp(
                 user_id=user_id,
                 request_id=_request_id(trade.signal_key + "|be"),
@@ -688,21 +1052,146 @@ class TrendLiveExecutor:
                 current_stop_loss=current_sl if current_sl > 0 else None,
                 take_profit_changed=False,
             )
-            actions.append(
-                {
-                    "signal_key": trade.signal_key,
-                    "action": "breakeven",
-                    "new_sl": str(new_sl),
-                    "outcome": str(getattr(result, "outcome", "")),
-                }
+            outcome = str(getattr(result, "outcome", ""))
+            self.states.event(
+                trade.signal_key, "SL_REQUESTED", f"{action} to {new_sl}: {outcome}"
             )
+            if outcome != "success":
+                state.requested_stop = ""
+                why = str(getattr(result, "message", "") or outcome)
+                self._failed(state, f"{action} to {new_sl}: {why}", now)
             logger.warning(
                 "trend_breakeven",
                 signal_key=trade.signal_key,
+                kind=action,
                 new_sl=str(new_sl),
-                outcome=str(getattr(result, "outcome", "")),
+                outcome=outcome,
             )
-        return actions
+            return {
+                "signal_key": trade.signal_key,
+                "action": action,
+                "new_sl": str(new_sl),
+                "outcome": outcome,
+            }
+        finally:
+            self.states.save(state, now=now)
+
+    def _classic_target(
+        self,
+        trade: TrendTrade,
+        state: PositionState,
+        *,
+        side: str,
+        entry: Decimal,
+        risk: Decimal,
+        favourable: Decimal,
+        spread: Decimal,
+        bid: Decimal,
+        ask: Decimal,
+        symbol: str,
+    ) -> tuple[Decimal, str]:
+        """Breakeven, profit lock and the optional H1 ATR trail."""
+        sign = Decimal(1) if side == "buy" else Decimal(-1)
+        new_sl = entry + sign * (spread + BREAKEVEN_BUFFER)
+        # A charged swap can cost more than that: never call a loss breakeven.
+        level = tps.dec(state.breakeven_price)
+        if level is not None and tighter(side, level, new_sl):
+            new_sl = level
+        lock = profit_lock()
+        if lock is not None and favourable >= risk * lock[0]:
+            locked = entry + sign * risk * lock[1]
+            if tighter(side, locked, new_sl):
+                new_sl = locked
+        trail = trail_atr_multiple()
+        if trail is not None and trade.timeframe == "H1":
+            h1_atr = self._h1_atr(symbol)
+            if h1_atr > 0:
+                px = bid if side == "buy" else ask
+                trailed = px - sign * trail * h1_atr
+                if tighter(side, trailed, new_sl):
+                    new_sl = trailed
+                    state.trailing_active = True
+                    state.trailing_method = f"H1 ATR x {trail}"
+                    state.atr = str(h1_atr.quantize(Decimal("0.01")))
+        return new_sl, "breakeven"
+
+    def _structure_target(
+        self,
+        trade: TrendTrade,
+        state: PositionState,
+        *,
+        side: str,
+        risk: Decimal,
+        favourable: Decimal,
+        spread: Decimal,
+        symbol: str,
+    ) -> tuple[Decimal, str] | None:
+        """Stop behind the last confirmed swing; true breakeven from +2R."""
+        best: tuple[Decimal, str] | None = None
+        if favourable >= risk * STRUCTURE_BREAKEVEN_R:
+            level = tps.dec(state.breakeven_price)
+            if level is not None:
+                best = (level, "breakeven")
+        # Compared with the best price so far, so a pullback keeps the trail on.
+        if Decimal(str(state.mfe_r)) >= STRUCTURE_START_R:
+            bars = self._timeframe_bars(symbol, trade.timeframe)
+            found = structure_stop(bars, side, spread=spread) if bars else None
+            if found is not None:
+                stop, swing, a = found
+                state.trailing_method = f"{trade.timeframe} swing + 0.25 ATR"
+                state.atr = str(a.quantize(Decimal("0.01")))
+                state.structure_level = str(swing)
+                state.trailing_active = True
+                if best is None or tighter(side, stop, best[0]):
+                    best = (stop, "trail")
+        return best
+
+    def _timeframe_bars(self, symbol: str, timeframe: str) -> list[Bar]:
+        from app.domain.market_data.timeframe import Timeframe
+
+        tf = {"H1": Timeframe.H1, "M15": Timeframe.M15, "M5": Timeframe.M5}.get(
+            timeframe
+        )
+        if tf is None:
+            return []
+        try:
+            return _to_bars(
+                _closed(self.adapter.copy_rates_from_pos(symbol, tf, 0, BARS_TO_LOAD))
+            )
+        except Exception as exc:
+            logger.warning("trend_trail_bars_failed", error=type(exc).__name__)
+            return []
+
+    # -- why no trade ----------------------------------------------------
+    def observe(self, diag: dict[str, Any]) -> None:
+        """Record why this cycle opened nothing, and every rejected breakout."""
+        now = datetime.now(UTC)
+        reason = str(diag.get("reason") or diag.get("action") or "UNKNOWN")
+        self.states.count("cycle", reason, now=now)
+        if reason != self._last_reason:
+            self._last_reason = reason
+            logger.info(
+                "trend_no_trade_reason" if diag.get("reason") else "trend_action",
+                reason=reason,
+                timeframes=str(diag.get("timeframes")),
+                spread=str(diag.get("spread")),
+                open_positions=diag.get("open_positions"),
+            )
+        rejected = list(diag.get("rejected_signals") or [])
+        signal = diag.get("signal")
+        if isinstance(signal, dict) and diag.get("reason"):
+            rejected.append({"key": signal.get("key"), "reason": reason})
+        order = diag.get("order")
+        if isinstance(signal, dict) and diag.get("action") == "rejected":
+            text = str((order or {}).get("message") or "BROKER_REJECTED")
+            why = text.split(":")[0][:80]  # the code, without changing numbers
+            rejected.append({"key": signal.get("key"), "reason": why})
+        for item in rejected:
+            key, why = str(item.get("key")), str(item.get("reason"))
+            if why == "SIGNAL_ALREADY_HANDLED":
+                continue
+            if self.states.rejected_signal(key, why, now=now):
+                logger.info("trend_signal_rejected", signal_key=key, reason=why)
 
     def _h1_atr(self, symbol: str) -> Decimal:
         from app.domain.market_data.timeframe import Timeframe
@@ -762,7 +1251,12 @@ class TrendLiveExecutor:
             diag["reason"] = "EQUITY_UNAVAILABLE"
             return diag
         positions = list(adapter.list_positions() or [])
-        diag["closed_now"] = self.reconcile(positions)
+        try:
+            diag["closed_now"] = self.reconcile(positions)
+        except Exception as exc:
+            # Journal unreachable: open trades below are still managed.
+            logger.warning("trend_reconcile_failed", error=type(exc).__name__)
+            diag["closed_now"] = []
 
         symbol = self._resolve_symbol()
         diag["symbol"] = symbol
@@ -783,6 +1277,16 @@ class TrendLiveExecutor:
             digits=digits,
             user_id=user_id,
             login=login,
+            money=price_unit_value(
+                contract_size=_dec(getattr(info, "contract_size", 0) or 0),
+                tick_size=getattr(info, "tick_size", None),
+                tick_value=getattr(info, "tick_value", None),
+            ),
+            min_distance=_dec(getattr(info, "point", 0) or 0)
+            * max(
+                int(getattr(info, "stops_level", 0) or 0),
+                int(getattr(info, "freeze_level", 0) or 0),
+            ),
         )
 
         # Open trades are managed above even when no new entry may open.
@@ -969,6 +1473,15 @@ class TrendLiveExecutor:
         sig = None
         bars: list[Bar] = []
         reasons: list[str] = []
+        rejected: list[dict[str, str]] = []
+        diag["rejected_signals"] = rejected
+
+        def _reject(cand: Any, why: str) -> None:
+            reasons.append(why)
+            cand_side = "buy" if cand.side == 1 else "sell"
+            key = signal_key(cand.timeframe, cand.signal_bar_time, cand_side)
+            rejected.append({"key": key, "reason": why})
+
         for tf in candidates:
             tf_bars = _bars(tf)
             if len(tf_bars) < MIN_BARS:
@@ -983,8 +1496,8 @@ class TrendLiveExecutor:
                 h1_bars=h1,
                 m15_bars=_bars("M15") if tf == "M5" else None,
             ):
-                reasons.append(
-                    "H1_TREND_DISAGREES" if tf == "M15" else f"{tf}_NOT_CONFIRMED"
+                _reject(
+                    cand, "H1_TREND_DISAGREES" if tf == "M15" else f"{tf}_NOT_CONFIRMED"
                 )
                 continue
             if tf == "M15" and _flag("QF_TREND_M15_QUALITY", True):
@@ -1000,7 +1513,7 @@ class TrendLiveExecutor:
                     cand, m15_bars=tf_bars, h1_bars=bars_by_tf["H1_LONG"]
                 )
                 if not ok:
-                    reasons.append(why)
+                    _reject(cand, why)
                     continue
             cand_side = "buy" if cand.side == 1 else "sell"
             if self.store.exists(signal_key(tf, cand.signal_bar_time, cand_side)):
@@ -1144,7 +1657,11 @@ class TrendLiveExecutor:
 
         sign = Decimal(1) if side == "buy" else Decimal(-1)
         sl_px = _round_price(entry - sign * stop, digits)
-        tp_px = _round_price(entry + sign * stop * Decimal(str(TARGET_R)), digits)
+        plan_name = exit_plan()
+        target_r = (
+            STRUCTURE_TARGET_R if plan_name == STRUCTURE else Decimal(str(TARGET_R))
+        )
+        tp_px = _round_price(entry + sign * stop * target_r, digits)
         request_id = _request_id(key)
         trade = TrendTrade(
             signal_key=key,
@@ -1202,10 +1719,10 @@ class TrendLiveExecutor:
             self.store.update(
                 key,
                 status=STATUS_REJECTED,
-                message=f"submit_error:{type(exc).__name__}",
+                message=submit_error_text(exc),
             )
             logger.exception("trend_submit_failed", signal_key=key)
-            diag["reason"] = "SUBMIT_ERROR"
+            diag["reason"] = submit_error_text(exc).split(":")[0].upper()
             return diag
         outcome = str(getattr(result, "outcome", "") or "")
         ticket = getattr(result, "order_ticket", None) or getattr(
@@ -1316,6 +1833,10 @@ class TrendLiveExecutor:
                 or COOLDOWN_DAYS,
             ),
             "last_cycle": self.last_diag,
+            "management": {
+                "exit_plan_for_new_trades": exit_plan(),
+                **self.states.report(),
+            },
             "trades": [t.to_dict() for t in recent],
         }
 
@@ -1407,6 +1928,7 @@ async def trend_live_loop(runtime: Any) -> None:
         try:
             await asyncio.to_thread(resume_live_if_safe)
             diag = await asyncio.to_thread(executor.run_once)
+            await asyncio.to_thread(executor.observe, diag)
             if diag.get("action") != "none":
                 logger.warning("trend_cycle", **{k: str(v) for k, v in diag.items()})
         except asyncio.CancelledError:

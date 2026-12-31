@@ -166,6 +166,17 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "label": "Profit kept after lock (R, default 0.5)",
         "check": _num(0.1, 4),
     },
+    "QF_TREND_STRUCTURE_EXIT": {
+        "help": (
+            "On = NEW trades aim for 4R instead of 2R and, from +1R, the stop "
+            "follows the last confirmed swing (at +2R it is at least at "
+            "breakeven). Trades already open keep their plan. Tested on "
+            "2025-26: more total R than the current exits, fewer wins. "
+            "Default off."
+        ),
+        "label": "Structure trailing stop (new trades)",
+        "check": _onoff,
+    },
     "QF_TREND_TARGET_TOUCH_CLOSE": {
         "help": (
             "On = close at market when the chart price touches the target "
