@@ -42,12 +42,25 @@ def _tried_file(server: str) -> Path:
     return _known_good(server).with_suffix(".tried")
 
 
-def _tried(server: str) -> int:
-    """How many lists failed so far. On disk: each login is its own process."""
+def _tried(server: str) -> set[str]:
+    """Digests of lists that failed. On disk: each login is its own process."""
     try:
-        return int(_tried_file(server).read_text(encoding="ascii"))
-    except (OSError, ValueError):
-        return 0
+        return set(_tried_file(server).read_text(encoding="ascii").split())
+    except OSError:
+        return set()
+
+
+def _seeded_digest(slot_list: Path) -> str:
+    """The list we installed; MT5 may have rewritten the file since."""
+    try:
+        return slot_list.with_suffix(".seed").read_text(encoding="ascii").strip()
+    except OSError:
+        return _digest(slot_list)
+
+
+def _untried(server: str) -> list[Path]:
+    tried = _tried(server)
+    return [p for p in candidates(server) if _digest(p) not in tried]
 
 
 def _prepared_list() -> Path:
@@ -92,7 +105,9 @@ def candidates(server: str) -> list[Path]:
             size = path.stat().st_size
         except OSError:
             continue
-        if size > 0:
+        # Another broker's own list cannot know this server.
+        foreign = path.parent.name == "lists" and not _is_brokers_own(path, server)
+        if size > 0 and not foreign:
             sized.append((size, path))
     ordered = [p for _s, p in sorted(sized, key=lambda t: -t[0])]
     prepared = _prepared_list()
@@ -133,11 +148,14 @@ def seed(terminal_exe: Path | str, server: str) -> str:
         lists = candidates(server)
         if not lists:
             return ""
-        source = lists[_tried(server) % len(lists)]
+        # A list that just appeared is untried, so it is used right away. When
+        # all failed, start over with the best one.
+        source = (_untried(server) or lists)[0]
         dest = _slot_list(Path(terminal_exe))
         dest.parent.mkdir(parents=True, exist_ok=True)
         if not (dest.is_file() and _digest(dest) == _digest(source)):
             shutil.copyfile(source, dest)
+        dest.with_suffix(".seed").write_text(_digest(source), encoding="ascii")
         logger.info(
             "slot_server_list_seeded server=%s source=%s bytes=%s of=%s",
             server,
@@ -153,7 +171,7 @@ def seed(terminal_exe: Path | str, server: str) -> str:
 
 def more_to_try(server: str) -> bool:
     """True while a list on this host has not been tried for ``server``."""
-    return _tried(server) + 1 < len(candidates(server))
+    return len(_untried(server)) > 1
 
 
 def record_result(terminal_exe: Path | str, server: str, *, reached: bool) -> None:
@@ -162,7 +180,11 @@ def record_result(terminal_exe: Path | str, server: str, *, reached: bool) -> No
         good = _known_good(server)
         good.parent.mkdir(parents=True, exist_ok=True)
         if not reached:
-            _tried_file(server).write_text(str(_tried(server) + 1), encoding="ascii")
+            tried = _tried(server) if _untried(server) else set()
+            used = _slot_list(Path(terminal_exe))
+            if used.is_file():
+                tried.add(_seeded_digest(used))
+            _tried_file(server).write_text("\n".join(sorted(tried)), encoding="ascii")
             return
         _tried_file(server).unlink(missing_ok=True)
         source = _slot_list(Path(terminal_exe))
