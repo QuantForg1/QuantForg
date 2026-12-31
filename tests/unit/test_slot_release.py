@@ -250,3 +250,44 @@ def test_stuck_login_stops_when_the_account_is_disconnected() -> None:
     out = auth_process.run_login(cancel=cancel, target=_stuck_child, login=7)
     assert out.error == auth_process.CANCELLED and not out.ok
     assert time.monotonic() - start < 20
+
+
+def test_the_same_account_sent_again_is_logged_in_anew(
+    line: list[tuple[UUID, UUID]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    line += [(uuid4(), uuid4()), (uuid4(), uuid4())]
+    api = _api()
+    first = api.register(host_code="h", slot_id="demo-a")["worker_id"]
+    other = api.register(host_code="h", slot_id="demo-b")["worker_id"]
+    assert api.release_user(line[0][0]) is True
+    assert api.slot_map(host_code="h")["slots"] == {"demo-b": other}
+    again = api.register(host_code="h", slot_id="demo-a")
+    assert again["worker_id"] != first
+    assert again["broker_account_id"] == str(line[0][1])
+    assert api.release_user(uuid4()) is False
+
+    # Net: logged in here, yet the customer's page still says "verifying".
+    monkeypatch.setattr(caa, "accounts_awaiting_answer", lambda ids: sorted(ids))
+    api.sweep_soon()
+    assert set(api.slot_map(host_code="h")["slots"]) == {"demo-a", "demo-b"}
+    from dataclasses import replace
+
+    from app.domain.multi_account.worker_lifecycle import WorkerLifecycleState
+
+    prov = api.plane.provisioner
+    assert prov is not None
+    worker = prov.get(UUID(other))
+    assert worker is not None
+    prov.save(replace(worker, lifecycle=WorkerLifecycleState.READY))
+    api.sweep_soon()
+    assert set(api.slot_map(host_code="h")["slots"]) == {"demo-a"}
+
+
+def test_accounts_awaiting_answer() -> None:
+    assert caa.accounts_awaiting_answer(set()) == []
+    assert caa.accounts_awaiting_answer({"x"}, fetch=lambda *_a: [{"id": "x"}]) == ["x"]
+
+    def broken(*_a: Any) -> Any:
+        raise RuntimeError("db")
+
+    assert caa.accounts_awaiting_answer({"x"}, fetch=broken) == []

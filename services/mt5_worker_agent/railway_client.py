@@ -169,17 +169,17 @@ class RailwayWorkerClient:
         slot_id: str,
         lifecycle: str,
         ready: bool,
+        account: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        return self._request(
-            "POST",
-            "/api/v1/mt5-workers/heartbeat",
-            {
-                "worker_id": worker_id,
-                "slot_id": slot_id,
-                "lifecycle": lifecycle,
-                "ready": ready,
-            },
-        )
+        payload: dict[str, Any] = {
+            "worker_id": worker_id,
+            "slot_id": slot_id,
+            "lifecycle": lifecycle,
+            "ready": ready,
+        }
+        if account:
+            payload["account"] = account
+        return self._request("POST", "/api/v1/mt5-workers/heartbeat", payload)
 
     def report_health(
         self,

@@ -116,6 +116,8 @@ async def weltrade_connect(
             # After saving: the VPS logs in at once, and a replaced account
             # gives up its terminal.
             workers.sweep_soon()
+        # The same account again: log in anew, with the password just sent.
+        await asyncio.to_thread(workers.release_user, user.id)
         return out
     try:
         return await svc.connect(
@@ -203,11 +205,16 @@ async def weltrade_disconnect(
 
 
 @router.post("/reconnect")
-async def weltrade_reconnect(user: CurrentUser, svc: WeltradeSvc) -> dict[str, Any]:
+async def weltrade_reconnect(
+    user: CurrentUser, svc: WeltradeSvc, workers: WorkerApi
+) -> dict[str, Any]:
     """Owner: reconnect shared terminal. Customer: re-queue worker assignment."""
     if not _is_platform_operator(user):
         try:
-            return await svc.reconnect_customer_account(user_id=user.id)
+            queued = await svc.reconnect_customer_account(user_id=user.id)
+            await asyncio.to_thread(workers.release_user, user.id)
+            workers.sweep_soon()
+            return queued
         except ValueError as exc:
             raise HTTPException(
                 status_code=400,

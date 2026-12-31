@@ -286,6 +286,9 @@ class BrokerSecretStore:
                 meta = dict(selected.metadata)
                 meta["assignment"] = "pending_terminal"
                 meta["submitted_at"] = datetime.now(UTC).isoformat()
+                meta["verification"] = "verifying"  # MT5 logs in and answers anew
+                meta["verification_code"] = ""
+                meta["verification_message"] = ""
                 meta["selected"] = "true"
                 selected.update_fields(metadata=meta)
                 if selected.status != BrokerAccountStatus.ACTIVE:

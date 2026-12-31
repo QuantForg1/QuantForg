@@ -7,6 +7,7 @@ multi-account submit. Passwords are never stored or returned in plaintext.
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 import os
 import time
@@ -298,6 +299,49 @@ class Mt5WorkerApiFacade:
             logger.exception("mt5_slot_release_failed")
         return False
 
+    def release_user(self, user_id: UUID) -> bool:
+        """The customer sent their login again: log in anew, with that password.
+
+        A terminal that is already logged in never checks again by itself, so
+        the page would say "verifying" for good (31 Dec 2026). Never raises.
+        """
+        try:
+            assert self.plane.provisioner is not None
+            with self._lock:
+                bound = [
+                    str(w.broker_account_id)
+                    for wid in self._slot_to_worker.values()
+                    if (w := self.plane.provisioner.get(wid)) is not None
+                    and w.user_id == user_id
+                    and not w.metadata.get("lab_binding")
+                ]
+        except Exception:
+            logger.exception("mt5_user_release_failed")
+            return False
+        released = [self.release_account(account_id) for account_id in bound]
+        return any(released)
+
+    def _relogin_unanswered_accounts(self) -> None:
+        """Safety net: logged in here, but the customer still sees "verifying"."""
+        assert self.plane.provisioner is not None
+        with self._lock:
+            ready = {
+                str(w.broker_account_id)
+                for wid in self._slot_to_worker.values()
+                if (w := self.plane.provisioner.get(wid)) is not None
+                and w.lifecycle is WorkerLifecycleState.READY
+                and not w.metadata.get("lab_binding")
+            }
+        if not ready:
+            return
+        from app.application.services.customer_account_assignment import (
+            accounts_awaiting_answer,
+        )
+
+        for account_id in accounts_awaiting_answer(ready):
+            logger.warning("mt5_ready_account_still_verifying")
+            self.release_account(account_id)
+
     def sweep_soon(self) -> None:
         """A customer changed something: check bound accounts now."""
         self._swept_at = 0.0
@@ -318,6 +362,7 @@ class Mt5WorkerApiFacade:
                 from app.application.services import broker_connect_verification as bcv
 
                 bcv.mark_idle(account_id)
+        self._relogin_unanswered_accounts()
 
     def slot_map(self, *, host_code: str) -> dict[str, Any]:
         """Which worker each slot has now. Polled every few seconds by the VPS."""
@@ -538,6 +583,12 @@ class Mt5WorkerApiFacade:
         self._persist(updated)
         return {"ok": True, "idempotent": True, **self._public(updated)}
 
+    def record_account_balance(self, worker_id: UUID, account: dict[str, str]) -> None:
+        """Keep the owner's page current. Display only, never used for risk."""
+        worker = self.require_worker(worker_id)
+        if not worker.metadata.get("lab_binding"):
+            _persist_verified_balance(worker.broker_account_id, account)
+
     def report_health(
         self,
         *,
@@ -712,6 +763,7 @@ class Mt5WorkerApiFacade:
         if bool(payload.get("ok")) and bool(payload.get("trade_allowed")):
             bcv.mark(account_id, state=bcv.CONNECTED)
             _persist_verified_environment(account_id, payload)
+            _persist_verified_balance(account_id, payload)
             _record_verified_server(account_id)
             env = _verified_or_stored_environment(account_id, payload)
             # The customer agreed on the connect form: no second "Start" press.
@@ -1171,6 +1223,33 @@ def _reported_environment(payload: dict[str, Any]) -> str:
         return "live"
     env = str(payload.get("environment") or "").strip().lower()
     return env if env in {"demo", "live"} else ""
+
+
+def _persist_verified_balance(account_id: Any, payload: dict[str, Any]) -> None:
+    """Keep the balance MT5 showed at login for the customer's own page."""
+    values = {
+        key: str(payload[key])
+        for key in ("balance", "equity", "currency", "open_positions")
+        if payload.get(key) not in (None, "")
+    }
+    login = str(payload.get("login") or "")
+    if not values or not login:
+        return
+    values["synced_at"] = datetime.now(UTC).isoformat()
+    try:
+        from app.infrastructure.persistence.direct_postgres import execute
+
+        execute(
+            "UPDATE public.broker_accounts "
+            "SET metadata = coalesce(metadata, '{}'::jsonb) || $2::jsonb "
+            "WHERE id = $1::uuid AND status <> 'revoked' "
+            "AND external_account_id = $3",
+            str(account_id),
+            json.dumps(values),
+            login,
+        )
+    except Exception:
+        logger.warning("verified_balance_persist_failed")
 
 
 def _persist_verified_environment(account_id: Any, payload: dict[str, Any]) -> None:
