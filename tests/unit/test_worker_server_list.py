@@ -44,6 +44,7 @@ def test_list_that_reached_the_broker_is_used_first(
     host: tuple[Path, Path, Path],
 ) -> None:
     exe, small, _big = host
+    sl.seed(exe, "X-Demo")
     sl.record_result(exe, "X-Demo", reached=False)
     sl.seed(exe, "X-Demo")
     sl.record_result(exe, "X-Demo", reached=True)
@@ -76,9 +77,11 @@ def test_password_not_blamed_when_the_broker_never_answered(
     exe, _s, _b = host
     refused = (-6, "Terminal: Authorization failed")
     monkeypatch.setattr(ms, "journal_auth_state", lambda *_a: "unknown")
+    sl.seed(exe, "X-Demo")
     first = ms._not_reached(exe, 1, "X-Demo", ("", 0), refused)
     assert "broker not reached" in first
     # Two lists on this host: after the last one MT5's own answer stands.
+    sl.seed(exe, "X-Demo")
     assert ms._not_reached(exe, 1, "X-Demo", ("", 0), refused) == ""
     # The broker answered: a real rejection is passed on at once.
     monkeypatch.setattr(ms, "journal_auth_state", lambda *_a: "rejected")
@@ -97,4 +100,23 @@ def test_brokers_own_list_comes_first(
     monkeypatch.setattr(sl, "_host_lists", lambda: [big, *own.values()])
     assert sl.candidates("Exness-MT5Trial2")[0] == own["exness"]
     assert sl.candidates("ICMarketsSC-MT5-3")[0] == own["ic-markets"]
-    assert sl.candidates("Deriv-Demo")[0] == big
+    assert sl.candidates("Deriv-Demo") == [big]
+
+
+def test_new_brokers_list_is_used_at_once_after_failures(
+    host: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    exe, small, big = host
+    server = "Exness-MT5Trial2"
+    for used in (big, small):
+        assert sl.seed(exe, server) == str(used)
+        # MT5 rewrites its list while running; that must not hide the failure.
+        (exe.parent / "Config" / "servers.dat").write_bytes(b"rewritten")
+        sl.record_result(exe, server, reached=False)
+    (tmp_path / "lists").mkdir()
+    own = tmp_path / "lists" / "exness.dat"
+    own.write_bytes(b"own")
+    monkeypatch.setattr(sl, "_host_lists", lambda: [small, big, own])
+    assert sl.seed(exe, server) == str(own)
+    sl.record_result(exe, server, reached=False)
+    assert sl.seed(exe, server) == str(own)  # all failed: best one again
