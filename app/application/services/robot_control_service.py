@@ -211,7 +211,7 @@ def recent_events(*, user_id: UUID, limit: int = 50) -> list[dict[str, Any]]:
             "state_before": r["state_before"],
             "state_after": r["state_after"],
             "reason": r["reason"],
-            "readiness": r.get("readiness") or {},
+            "readiness": _as_dict(r.get("readiness")),
             "at": r["created_at"].isoformat(),
         }
         for r in rows
@@ -508,6 +508,18 @@ def _json(value: Any) -> str:
     import json
 
     return json.dumps(value, default=str)
+
+
+def _as_dict(value: Any) -> dict[str, Any]:
+    """A jsonb column as a dict: the driver returns it as text."""
+    import json
+
+    if isinstance(value, str | bytes):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    return value if isinstance(value, dict) else {}
 
 
 def account_readiness(
