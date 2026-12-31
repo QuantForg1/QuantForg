@@ -174,6 +174,41 @@ def test_open_and_close_are_journaled_with_pnl_and_r(setup: Any) -> None:
     assert "P/L +$5.93 (1.80R)" in closed[0]
 
 
+def test_short_trade_closes_when_open_time_is_server_clock(setup: Any) -> None:
+    """31 Dec 2026, #2422612323: opened_at was UTC+2, deal times real UTC."""
+    watch, adapter, clock = setup
+    opened = T0 - timedelta(minutes=10)
+    adapter.positions = [_pos(opened_at=opened + timedelta(hours=2))]
+    watch.tick()
+
+    def deal(kind: str, when: datetime, profit: str) -> Any:
+        return SimpleNamespace(
+            position_id=101,
+            deal_type=kind,
+            profit=D(profit),
+            commission=D("0"),
+            swap=D("0"),
+            price=D("4103.00"),
+            time=when,
+        )
+
+    deals = [
+        deal("entry_in", opened, "0"),
+        deal("entry_out", opened + timedelta(minutes=6), "-3.00"),
+    ]
+    adapter.history_deals = lambda *, date_from, date_to: [
+        d for d in deals if date_from <= d.time <= date_to
+    ]
+    adapter.positions = []
+    clock.t += 30
+    watch.tick()
+    entry = watch.journal.entries[101]
+    assert entry.status == "CLOSED"
+    assert entry.pnl == D("-3.00")
+    assert entry.opened_at == opened
+    assert entry.closed_at is not None and entry.closed_at > entry.opened_at
+
+
 def test_unknown_commission_does_not_publish_an_r_multiple(setup: Any) -> None:
     watch, adapter, clock = setup
     adapter.positions = [_pos()]
