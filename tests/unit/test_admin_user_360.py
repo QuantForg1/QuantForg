@@ -38,7 +38,7 @@ def test_grant_plan_writes_licence_and_audit():
     )
     assert out["granted"] and out["tier"] == "professional"
     sqls = " ".join(s for s, _ in calls)
-    assert "superseded" in sqls and "INSERT INTO public.licenses" in sqls
+    assert "expired" in sqls and "INSERT INTO public.licenses" in sqls
     assert "audit_logs" in sqls
     insert = next(p for s, p in calls if "INSERT INTO public.licenses" in s)
     assert insert[1] == "professional" and insert[2] == 30
