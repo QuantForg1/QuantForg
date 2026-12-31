@@ -59,6 +59,7 @@ from app.domain.institutional_trading.trend_following.engine import (
     Bar,
     atr,
     confirmations_ok,
+    h4_trend_ok,
     latest_signal,
     m15_quality_ok,
     strong_trend,
@@ -98,15 +99,21 @@ MAX_CHASE_STOP_FRACTION = Decimal("0.5")
 # M15 keeps the original stop and uses the tested 24h time stop instead.
 BREAKEVEN_TRIGGER_R: dict[str, Decimal | None] = {
     "H1": Decimal("1"),
+    "M30": None,
     "M15": None,
     "M5": None,
 }
 BREAKEVEN_BUFFER = Decimal("0.05")
-TIME_STOP_HOURS: dict[str, int | None] = {"M5": 24, "M15": 24, "H1": None}
+TIME_STOP_HOURS: dict[str, int | None] = {
+    "M5": 24,
+    "M15": 24,
+    "M30": 24,
+    "H1": None,
+}
 _D0 = Decimal("0")
 
 
-_TF_ORDER = ("H1", "M15", "M5")
+_TF_ORDER = ("H1", "M30", "M15", "M5")
 # 2026-12-22 study (H1, strength filter, BE at 1R, 2R target): stop 2.0 x ATR
 # PF 1.73 / 136R, 1.5 x PF 1.54 / 127R, 1.0 x PF 1.38 / 107R; all positive.
 # Smaller multiples let H1 trade from ~$2,700 and ~$1,800 at 1% risk.
@@ -124,6 +131,23 @@ def extra_timeframes() -> set[str]:
     """
     raw = (trend_setting("QF_TREND_EXTRA_TIMEFRAMES") or "").upper()
     return {tf for tf in (p.strip() for p in raw.split(",")) if tf in _TF_ORDER}
+
+
+def gateway_risk_caps_usd(equity: Decimal) -> tuple[Decimal, Decimal]:
+    """(per trade, whole book) the MT5 gateway on the VPS accepts, in dollars.
+
+    The gateway checks its own caps (15% / 20%) after ours. When the profile
+    allows more, the robot picked trades the gateway was certain to refuse and
+    the signal was lost (4 of them on 30 Dec 2026). Knowing the caps only ever
+    lowers a budget; it never raises one.
+    """
+    per_trade = _setting_decimal("QF_TREND_GATEWAY_TRADE_RISK_PCT", "15", "0.1", "20")
+    book = _setting_decimal("QF_TREND_GATEWAY_BOOK_RISK_PCT", "20", "0.1", "30")
+    hundred = Decimal(100)
+    return (
+        equity * (per_trade or Decimal(15)) / hundred,
+        equity * (book or Decimal(20)) / hundred,
+    )
 
 
 def _setting_decimal(name: str, default: str, lo: str, hi: str) -> Decimal | None:
@@ -1149,9 +1173,12 @@ class TrendLiveExecutor:
     def _timeframe_bars(self, symbol: str, timeframe: str) -> list[Bar]:
         from app.domain.market_data.timeframe import Timeframe
 
-        tf = {"H1": Timeframe.H1, "M15": Timeframe.M15, "M5": Timeframe.M5}.get(
-            timeframe
-        )
+        tf = {
+            "H1": Timeframe.H1,
+            "M30": Timeframe.M30,
+            "M15": Timeframe.M15,
+            "M5": Timeframe.M5,
+        }.get(timeframe)
         if tf is None:
             return []
         try:
@@ -1428,7 +1455,12 @@ class TrendLiveExecutor:
                 diag["reason"] = "SEGMENT_UNDERPERFORMING"
                 diag["segment"] = weak
                 return diag
-        risk_pct = active_max_planned_risk_pct()
+        gateway_trade_cap, gateway_book_cap = gateway_risk_caps_usd(equity)
+        trade_cap = min(max_planned_risk_usd(equity), gateway_trade_cap)
+        risk_pct = min(
+            active_max_planned_risk_pct(),
+            gateway_trade_cap * 100 / equity if equity > 0 else _D0,
+        )
         h1_atr = atr(h1, ATR_PERIOD)[-1] if len(h1) >= MIN_BARS else 0.0
         h1_min_lot_loss = (
             (Decimal(str(STOP_ATR * h1_atr)) + spread + Decimal(str(SLIPPAGE))) * money
@@ -1444,7 +1476,7 @@ class TrendLiveExecutor:
         # loss fits the per-trade budget (2.0 -> 1.5 -> 1.0 x ATR).
         h1_stop_mult = Decimal(str(STOP_ATR)) if timeframe == "H1" else None
         if "H1" in candidates and timeframe != "H1":
-            budget_now = max_planned_risk_usd(equity)
+            budget_now = trade_cap
             for mult in H1_ADAPTIVE_STOP_MULTIPLES:
                 loss = (
                     (mult * Decimal(str(h1_atr)) + spread + Decimal(str(SLIPPAGE)))
@@ -1462,7 +1494,11 @@ class TrendLiveExecutor:
 
         def _bars(tf: str) -> list[Bar]:
             if tf not in bars_by_tf:
-                tf_enum = {"M15": Timeframe.M15, "M5": Timeframe.M5}[tf]
+                tf_enum = {
+                    "M30": Timeframe.M30,
+                    "M15": Timeframe.M15,
+                    "M5": Timeframe.M5,
+                }[tf]
                 bars_by_tf[tf] = _to_bars(
                     _closed(
                         adapter.copy_rates_from_pos(symbol, tf_enum, 0, BARS_TO_LOAD)
@@ -1470,6 +1506,29 @@ class TrendLiveExecutor:
                 )
             return bars_by_tf[tf]
 
+        open_risk = _D0
+        for pos in ours:
+            sl = _dec(getattr(pos, "stop_loss", 0) or 0)
+            op = _dec(getattr(pos, "open_price", 0) or 0)
+            vol = _dec(getattr(pos, "volume", 0) or 0)
+            if sl > 0 and op > 0:
+                worst = (op - sl) if str(pos.side) == "buy" else (sl - op)
+                open_risk += max(worst, _D0) * money * vol
+            else:
+                open_risk += max_planned_risk_usd(equity)  # unknown stop: assume full
+        remaining = min(max_aggregate_risk_usd(equity), gateway_book_cap) - open_risk
+
+        def _affordable(cand: Any) -> bool:
+            """One minimum lot fits every cap, so the order can be accepted."""
+            loss = (
+                (Decimal(str(cand.stop_distance)) + spread + Decimal(str(SLIPPAGE)))
+                * money
+            ) * min_lot + commission
+            return loss <= min(trade_cap, remaining)
+
+        # A signal this account cannot afford must not hide a smaller one on the
+        # next timeframe. It is still kept: customers with a larger balance get it.
+        too_big: tuple[Any, list[Bar], str] | None = None
         sig = None
         bars: list[Bar] = []
         reasons: list[str] = []
@@ -1500,7 +1559,7 @@ class TrendLiveExecutor:
                     cand, "H1_TREND_DISAGREES" if tf == "M15" else f"{tf}_NOT_CONFIRMED"
                 )
                 continue
-            if tf == "M15" and _flag("QF_TREND_M15_QUALITY", True):
+            if tf == "M30" or (tf == "M15" and _flag("QF_TREND_M15_QUALITY", True)):
                 if "H1_LONG" not in bars_by_tf:
                     bars_by_tf["H1_LONG"] = _to_bars(
                         _closed(
@@ -1509,8 +1568,12 @@ class TrendLiveExecutor:
                             )
                         )
                     )
-                ok, why = m15_quality_ok(
-                    cand, m15_bars=tf_bars, h1_bars=bars_by_tf["H1_LONG"]
+                ok, why = (
+                    h4_trend_ok(cand, h1_bars=bars_by_tf["H1_LONG"])
+                    if tf == "M30"
+                    else m15_quality_ok(
+                        cand, m15_bars=tf_bars, h1_bars=bars_by_tf["H1_LONG"]
+                    )
                 )
                 if not ok:
                     _reject(cand, why)
@@ -1525,8 +1588,14 @@ class TrendLiveExecutor:
                 and h1_stop_mult != Decimal(str(STOP_ATR))
             ):
                 cand = replace(cand, stop_distance=float(h1_stop_mult) * cand.atr)
+            if not _affordable(cand):
+                _reject(cand, "MIN_LOT_ABOVE_RISK_BUDGET")
+                too_big = too_big or (cand, tf_bars, tf)
+                continue
             sig, bars, timeframe = cand, tf_bars, tf
             break
+        if sig is None and too_big is not None:
+            sig, bars, timeframe = too_big
         if sig is None:
             diag["reason"] = (
                 reasons[0]
@@ -1578,18 +1647,7 @@ class TrendLiveExecutor:
         except Exception as exc:
             logger.warning("customer_signal_fanout_failed", error=type(exc).__name__)
 
-        open_risk = _D0
-        for pos in ours:
-            sl = _dec(getattr(pos, "stop_loss", 0) or 0)
-            op = _dec(getattr(pos, "open_price", 0) or 0)
-            vol = _dec(getattr(pos, "volume", 0) or 0)
-            if sl > 0 and op > 0:
-                worst = (op - sl) if str(pos.side) == "buy" else (sl - op)
-                open_risk += max(worst, _D0) * money * vol
-            else:
-                open_risk += max_planned_risk_usd(equity)  # unknown stop: assume full
-        remaining = max_aggregate_risk_usd(equity) - open_risk
-        budget = min(max_planned_risk_usd(equity), remaining)
+        budget = min(trade_cap, remaining)
         diag["risk_budget_usd"] = str(budget)
         plan = size_lots(
             budget_usd=budget,
@@ -1615,7 +1673,9 @@ class TrendLiveExecutor:
             # full per-trade maximum and the open-book limit. It never goes
             # above the configured maximum risk per trade.
             full_pct = self._base_risk_pct
-            full_budget = min(equity * full_pct / Decimal(100), remaining)
+            full_budget = min(
+                equity * full_pct / Decimal(100), remaining, gateway_trade_cap
+            )
             floor = size_lots(
                 budget_usd=full_budget,
                 stop_distance=stop,
@@ -1637,7 +1697,7 @@ class TrendLiveExecutor:
             allow = min_lot_allowance_pct(min_lot, min_lot)
             if allow is not None:
                 small = size_lots(
-                    budget_usd=equity * allow / Decimal(100),
+                    budget_usd=min(equity * allow / Decimal(100), gateway_trade_cap),
                     stop_distance=stop,
                     spread=spread,
                     slippage=Decimal(str(SLIPPAGE)),

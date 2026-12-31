@@ -32,9 +32,14 @@ MIN_BARS = EMA_SLOW + 10
 # Trend-strength filter: |EMA50 - EMA200| must be at least this many ATRs.
 # 2026-12-18 follow-up study: on H1 it lifted PF 1.60 -> 1.77 and R/trade
 # +0.24 -> +0.30 with lower drawdown; on M15 it was mixed, so M15 keeps 0.
-MIN_TREND_SEPARATION_ATR: dict[str, float] = {"H1": 1.0, "M15": 0.0, "M5": 0.0}
+MIN_TREND_SEPARATION_ATR: dict[str, float] = {
+    "H1": 1.0,
+    "M30": 0.0,
+    "M15": 0.0,
+    "M5": 0.0,
+}
 # Time stop in bars per timeframe (None = no time stop).
-TIME_STOP_BARS: dict[str, int | None] = {"M5": 288, "M15": 96, "H1": None}
+TIME_STOP_BARS: dict[str, int | None] = {"M5": 288, "M15": 96, "M30": 48, "H1": None}
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,15 +273,28 @@ def h4_bars_from_h1(h1_bars: Sequence[Bar]) -> list[Bar]:
     return out
 
 
-def m15_quality_ok(
-    signal: TrendSignal, *, m15_bars: Sequence[Bar], h1_bars: Sequence[Bar]
-) -> tuple[bool, str]:
-    """(ok, reason). Fails closed when the H4 history is too short."""
+def h4_trend_ok(signal: TrendSignal, *, h1_bars: Sequence[Bar]) -> tuple[bool, str]:
+    """(ok, reason): the H4 EMA50/200 trend points the same way.
+
+    The M30 filter. 31 Dec 2026 study (M30_AND_SMALL_ACCOUNT_2026_12_31.md),
+    H1 + M15 with M30 added: 28 -> 31 trades a month, 2025 +110R -> +106R, 2026
+    +67R -> +98R, max drawdown 24R -> 21R. Fails closed on short history.
+    """
     h4 = h4_bars_from_h1(h1_bars)
     if len(h4) < H4_MIN_BARS:
         return False, "H4_HISTORY_SHORT"
     if regime(h4) != ("UP" if signal.side == 1 else "DOWN"):
         return False, "H4_TREND_DISAGREES"
+    return True, ""
+
+
+def m15_quality_ok(
+    signal: TrendSignal, *, m15_bars: Sequence[Bar], h1_bars: Sequence[Bar]
+) -> tuple[bool, str]:
+    """(ok, reason). Fails closed when the H4 history is too short."""
+    ok, why = h4_trend_ok(signal, h1_bars=h1_bars)
+    if not ok:
+        return False, why
     if not channel_vote(m15_bars, len(m15_bars) - 1, signal.side):
         return False, "CHANNEL_VOTE_FAILED"
     return True, ""
