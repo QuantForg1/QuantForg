@@ -61,7 +61,7 @@ function moneyOrDash(
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const { planRequired } = usePlanAccess();
+  const { planRequired, showSubscribe } = usePlanAccess();
   const isOperator = ["owner", "admin"].includes(String(user?.role ?? "").toLowerCase());
 
   const sessionQ = useQuery({
@@ -252,7 +252,7 @@ export default function DashboardPage() {
 
       {isOperator ? null : <ActivationCard />}
 
-      {planRequired ? <SubscribeRequiredCard /> : null}
+      {showSubscribe ? <SubscribeRequiredCard /> : null}
 
       <OverviewReferenceDesk
         equity={moneyOrDash(session.equity, showMetrics, accountCurrency)}

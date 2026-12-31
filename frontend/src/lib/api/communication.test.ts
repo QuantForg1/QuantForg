@@ -240,3 +240,16 @@ resetInflightForTests();
       process.exit(1);
     });
 }
+
+{
+  const p = await import("./request-policy.ts");
+  const base = { method: "GET", status: 502, retries: 0, timeoutMs: 25_000 };
+  assert.equal(p.shouldWaitForRestart(base), true);
+  assert.equal(p.shouldWaitForRestart({ ...base, retries: 3 }), false);
+  assert.equal(p.shouldWaitForRestart({ ...base, method: "POST" }), false);
+  assert.equal(p.shouldWaitForRestart({ ...base, status: 503 }), false);
+  assert.equal(p.shouldWaitForRestart({ ...base, timeoutMs: 4_000 }), false);
+  assert.equal(p.refreshRefused(401), true);
+  assert.equal(p.refreshRefused(502), false);
+  assert.equal(p.refreshRefused(500), false);
+}

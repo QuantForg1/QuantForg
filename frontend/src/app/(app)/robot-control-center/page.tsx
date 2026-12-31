@@ -27,7 +27,6 @@ import {
 } from "lucide-react";
 import { PageMotion } from "@/components/desk/motion";
 import { DemoTrialCard } from "@/components/growth/demo-trial-card";
-import { growthApi } from "@/lib/growth/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -154,8 +153,10 @@ export default function RobotControlCenterPage() {
     queryKey: ["robot-control-accounts"],
     queryFn: robotControlApi.accounts,
     refetchInterval: 15_000,
-    retry: 1,
+    retry: 3,
   });
+  // A failed refresh keeps the last confirmed status on screen.
+  const unavailable = accountsQ.isError && accountsQ.data === undefined;
 
   const data = asRecord(accountsQ.data);
   const accounts = asList(data.accounts).map(asRecord);
@@ -182,16 +183,12 @@ export default function RobotControlCenterPage() {
       toast.error(errorText(err));
     },
   });
-  const subscriptionInactive = data.subscription_active === false;
   const plan = usePlanAccess();
-  /** No plan: customers see one subscribe card, never broker or terminal status. */
-  const locked = plan.planRequired || subscriptionInactive;
-  // The free demo trial card already explains plans; do not stack a second
-  // "Subscription required" card while the trial is available or running.
-  const trialQ = useQuery({ queryKey: ["growth", "demo-trial"], queryFn: growthApi.trial, retry: false });
-  const trialOffered = trialQ.data?.state === "available" || trialQ.data?.state === "active";
-  /** Robot & Risk is open to every user; only the plan check hides it briefly. */
-  const concealed = plan.loading;
+  /** Only what the server confirmed; the free trial card covers an open trial. */
+  const locked = plan.planRequired;
+  const subscriptionInactive = plan.planRequired && data.subscription_active === false;
+  /** Robot & Risk is open to every user, also while the plan is being checked. */
+  const concealed = false;
 
   const primary = accounts[0] ?? null;
   const primaryStatus = asRecord(primary?.status);
@@ -207,13 +204,13 @@ export default function RobotControlCenterPage() {
       label: "Operating state",
       value: accountsQ.isLoading
         ? "Checking"
-        : accountsQ.isError
-          ? "Unavailable"
+        : unavailable
+          ? "Reconnecting…"
           : accounts.length === 0
             ? "No account"
             : str(primaryStatus.label, "Status not confirmed"),
-      tone: accountsQ.isError
-        ? "danger"
+      tone: unavailable
+        ? "neutral"
         : accountsQ.isLoading
           ? "neutral"
           : robotStatusTone(str(primaryStatus.code, "")),
@@ -223,13 +220,13 @@ export default function RobotControlCenterPage() {
       label: "Broker status",
       value: accountsQ.isLoading
         ? "Checking"
-        : accountsQ.isError
-          ? "Unavailable"
+        : unavailable
+          ? "Reconnecting…"
           : accounts.length === 0
             ? "Disconnected"
             : connectionStateLabel(str(primaryConn.state, "")),
-      tone: accountsQ.isError
-        ? "danger"
+      tone: unavailable
+        ? "neutral"
         : accountsQ.isLoading
           ? "neutral"
           : connectionStateTone(str(primaryConn.state, "")),
@@ -249,8 +246,8 @@ export default function RobotControlCenterPage() {
     },
     {
       label: "Connection",
-      value: accountsQ.isLoading ? "Checking" : accountsQ.isError ? "Unavailable" : quality.label,
-      tone: accountsQ.isLoading || accountsQ.isError ? "neutral" : quality.tone,
+      value: accountsQ.isLoading ? "Checking" : unavailable ? "Reconnecting…" : quality.label,
+      tone: accountsQ.isLoading || unavailable ? "neutral" : quality.tone,
       icon: Shield,
     },
   ];
@@ -279,7 +276,7 @@ export default function RobotControlCenterPage() {
 
       <DemoTrialCard />
 
-      {locked && !trialOffered ? (
+      {plan.showSubscribe ? (
         <SubscribeRequiredCard />
       ) : subscriptionInactive ? (
         <div
@@ -322,9 +319,11 @@ export default function RobotControlCenterPage() {
                   <p className="truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--fg-subtle)]">
                     {item.label}
                   </p>
-                  <p className="mt-1 flex items-center gap-1.5 truncate text-sm font-semibold text-[var(--fg)]">
-                    <StatusDot tone={item.tone} />
-                    {item.value}
+                  <p className="mt-1 flex items-start gap-1.5 text-sm font-semibold leading-snug text-[var(--fg)]">
+                    <span className="mt-1.5 flex shrink-0">
+                      <StatusDot tone={item.tone} />
+                    </span>
+                    <span className="min-w-0 break-words">{item.value}</span>
                   </p>
                 </div>
               </article>
@@ -367,11 +366,11 @@ export default function RobotControlCenterPage() {
                   <Skeleton className="h-20 w-full" />
                   <Skeleton className="h-28 w-full" />
                 </div>
-              ) : accountsQ.isError && concealed ? (
+              ) : unavailable && concealed ? (
                 <p className="text-sm text-[var(--fg-muted)]">
                   Subscribe to activate the robot on your account.
                 </p>
-              ) : accountsQ.isError ? (
+              ) : unavailable ? (
                 <div className="space-y-2 text-xs">
                   <p className="text-[var(--fg-muted)]">
                     Your robot status is refreshing. No new trades open until it is

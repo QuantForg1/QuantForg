@@ -67,7 +67,7 @@ export const ACTION_COPY: Record<string, { title: string; body: string; confirm:
   },
   reactivate: {
     title: "Reactivate this user?",
-    body: "They can sign in again. Their robot stays stopped until they start it.",
+    body: "They can sign in again. A robot that was running before continues by itself.",
     confirm: "Reactivate",
     danger: false,
   },
@@ -85,7 +85,7 @@ export const ACTION_COPY: Record<string, { title: string; body: string; confirm:
   },
   enable: {
     title: "Enable this broker again?",
-    body: "The account becomes available to the robot again. It joins the end of the waiting line. The robot itself stays stopped until the user starts it.",
+    body: "The account becomes available to the robot again. It joins the end of the waiting line, and once MT5 accepts the login the robot continues by itself. A robot the customer stopped stays stopped.",
     confirm: "Enable broker",
     danger: false,
   },

@@ -197,8 +197,8 @@ export default function AdminBrokersPage() {
           credentials exposed · {fmt(data.credentials_exposed, "false")}
         </Badge>
         <Badge tone="neutral">
-          {Number.isFinite(connected) ? `${connected} connected` : "—"} ·{" "}
-          {total} total
+          QuantForg gateway · {Number.isFinite(connected) ? `${connected} connected` : "—"} of{" "}
+          {total}
         </Badge>
         {data.fabricated === true ? (
           <Badge tone="warning">Synthetic payload</Badge>

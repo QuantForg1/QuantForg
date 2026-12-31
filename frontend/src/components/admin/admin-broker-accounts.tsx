@@ -65,7 +65,7 @@ export function AdminBrokerAccounts() {
           <h2 className="text-sm font-semibold">Broker accounts</h2>
           <p className="text-xs text-[var(--fg-muted)]">
             Disconnect stops the robot and takes the account off the VPS; the next waiting account connects by itself.
-            Remove also deletes the stored password.
+            Enable connects it again and the robot continues by itself. Remove also deletes the stored password.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -106,9 +106,9 @@ export function AdminBrokerAccounts() {
                     <Link className="hover:underline" href={`/admin/users/${encodeURIComponent(str(b.user_id))}`}>
                       {str(b.email)}
                     </Link>{" "}
-                    · {str(b.server)} · robot {str(b.robot_state).toLowerCase()} · updated {formatDate(str(b.updated_at, ""))}
+                    · {str(b.server)} · robot {str(b.robot_label, str(b.robot_state).toLowerCase())} · updated {formatDate(str(b.updated_at, ""))}
                   </p>
-                  {str(b.admin_note) ? (
+                  {str(b.admin_note, "") ? (
                     <p className="text-xs text-[var(--warning)]">Admin note: {str(b.admin_note)}</p>
                   ) : null}
                 </div>
@@ -116,10 +116,14 @@ export function AdminBrokerAccounts() {
                   <Badge tone={brokerStatusTone(status)}>{status}</Badge>
                   {num(b.waiting_position, 0) > 0 ? (
                     <Badge tone="warning">Waiting · #{num(b.waiting_position, 0)}</Badge>
-                  ) : str(b.verification, "") ? (
+                  ) : str(b.verification, "") && status !== "disabled" ? (
                     <Badge tone="neutral">{str(b.verification)}</Badge>
                   ) : null}
-                  {str(b.slot, "") ? <Badge tone="success">On VPS · {str(b.slot)}</Badge> : null}
+                  {str(b.slot, "") ? (
+                    <Badge tone={str(b.verification, "") === "verifying" ? "warning" : "success"}>
+                      {str(b.verification, "") === "verifying" ? "Logging in" : "On VPS"} · {str(b.slot)}
+                    </Badge>
+                  ) : null}
                   {brokerActions(status).map((a) => (
                     <Button
                       key={a}

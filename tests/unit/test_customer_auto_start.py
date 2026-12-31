@@ -20,12 +20,16 @@ pytestmark = [pytest.mark.unit]
 
 
 class Db:
-    def __init__(self, metadata: Any, has_control: bool = False) -> None:
+    def __init__(
+        self, metadata: Any, control: tuple[str, str] | None = None, choice: str = ""
+    ) -> None:
         self.row = {
             "server": "Exness-MT5Trial2",
             "external_account_id": "40000001",
             "metadata": metadata,
-            "has_control": has_control,
+            "control_state": control[0] if control else None,
+            "control_reason": control[1] if control else None,
+            "customer_choice": choice or None,
         }
         self.writes: list[Any] = []
 
@@ -88,7 +92,7 @@ def test_unknown_account_type_never_starts(monkeypatch: pytest.MonkeyPatch) -> N
 
 def test_existing_choice_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     _entitle(monkeypatch, True, "license")
-    db = Db({}, has_control=True)
+    db = Db({}, ("STOPPED", "I want a break"), "STOPPED")
     assert _run(db, "demo") == cas.ALREADY_SET
     assert db.writes == []
 
@@ -122,3 +126,51 @@ def test_environment_mt5_reported() -> None:
     assert _reported_environment({"environment": "live"}) == "live"
     assert _reported_environment({"trade_mode": "contest"}) == "demo"
     assert _reported_environment({"environment": "unknown"}) == ""
+
+
+@pytest.mark.parametrize(
+    ("control", "choice", "env", "expected"),
+    [
+        # Admin Disconnect, then Enable: it was running, so it runs again.
+        (("STOPPED", "Admin disable: Disconnected"), "RUNNING", "demo", cas.STARTED),
+        (("STOPPED", "Admin disable: Disconnected"), "RUNNING", "live", cas.STARTED),
+        # The customer's own Stop or Pause is never undone.
+        (("STOPPED", "Admin disable: x"), "STOPPED", "demo", cas.ALREADY_SET),
+        (("STOPPED", "Admin disable: x"), "PAUSED", "demo", cas.ALREADY_SET),
+        (("PAUSED", "holiday"), "PAUSED", "demo", cas.ALREADY_SET),
+        (("EMERGENCY_STOPPED", "Admin x"), "RUNNING", "demo", cas.ALREADY_SET),
+        # Never started before: real money still needs the customer's tick.
+        (("STOPPED", "Admin disable: x"), "", "live", cas.NEEDS_START),
+        (("STOPPED", "Admin disable: x"), "", "demo", cas.STARTED),
+    ],
+)
+def test_robot_continues_after_an_admin_enabled_the_broker(
+    monkeypatch: pytest.MonkeyPatch,
+    control: tuple[str, str],
+    choice: str,
+    env: str,
+    expected: str,
+) -> None:
+    _entitle(monkeypatch, True, "license")
+    db = Db({}, control, choice)
+    assert _run(db, env) == expected
+    assert bool(db.writes) is (expected == cas.STARTED)
+
+
+def test_status_says_why_a_robot_is_not_trading() -> None:
+    ready = {"state": rc.ROBOT_READY}
+    assert (
+        rc.robot_status(
+            control_state=rc.STOPPED, connection=ready, entitled=True, chosen=False
+        )["label"]
+        == "Ready · press Start"
+    )
+    assert (
+        rc.robot_status(
+            control_state=rc.STOPPED,
+            connection=ready,
+            entitled=True,
+            account_status="inactive",
+        )["label"]
+        == "Off · broker disconnected"
+    )

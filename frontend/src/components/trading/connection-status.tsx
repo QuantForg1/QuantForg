@@ -46,7 +46,7 @@ export function ConnectionStatus({
   });
   const plan = usePlanAccess();
 
-  if (plan.planRequired) {
+  if (plan.showSubscribe) {
     // No plan: never show broker or gateway health, only the way forward.
     return (
       <Link
