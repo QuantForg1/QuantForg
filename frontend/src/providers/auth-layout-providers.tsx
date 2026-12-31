@@ -5,6 +5,7 @@ import { ThemeProvider } from "next-themes";
 import { useState } from "react";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/providers/auth-provider";
+import { UpdateWatcher } from "@/components/system/update-watcher";
 import { isNetworkFailure } from "@/lib/api/connectivity";
 import { ApiError } from "@/lib/api/client";
 
@@ -48,6 +49,7 @@ export function AuthLayoutProviders({ children }: { children: React.ReactNode })
       <QueryClientProvider client={client}>
         <AuthProvider>
           {children}
+          <UpdateWatcher />
           <Toaster
             theme="dark"
             position="top-right"

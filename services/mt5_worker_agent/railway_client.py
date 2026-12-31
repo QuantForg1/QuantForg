@@ -55,6 +55,8 @@ class RailwayWorkerClient:
         method: str,
         path: str,
         payload: dict[str, Any] | None = None,
+        *,
+        extra_timeout: float = 0.0,
     ) -> dict[str, Any]:
         url = f"{self._config.api_base_url}{path}"
         body = None if payload is None else json.dumps(payload).encode("utf-8")
@@ -71,7 +73,7 @@ class RailwayWorkerClient:
         )
         try:
             with urllib.request.urlopen(  # noqa: S310
-                req, timeout=self._config.timeout_seconds
+                req, timeout=self._config.timeout_seconds + extra_timeout
             ) as resp:
                 raw = resp.read().decode("utf-8") if resp is not None else ""
                 if not raw:
@@ -145,9 +147,17 @@ class RailwayWorkerClient:
             },
         )
 
-    def slot_map(self, *, host_code: str) -> dict[str, Any]:
-        """Which worker each slot has now, and whether a customer is waiting."""
-        return self._request("GET", f"/api/v1/mt5-workers/slots/{quote(host_code)}")
+    def slot_map(
+        self, *, host_code: str, wait: float = 0.0, seen: str = ""
+    ) -> dict[str, Any]:
+        """Which worker each slot has now, and whether a customer is waiting.
+
+        With ``wait`` the server answers when something changed after ``seen``.
+        """
+        path = f"/api/v1/mt5-workers/slots/{quote(host_code)}"
+        if wait > 0 and seen:
+            path += f"?wait={wait:.0f}&seen={quote(seen)}"
+        return self._request("GET", path, extra_timeout=wait)
 
     def get_assignment(self, *, worker_id: str) -> dict[str, Any]:
         return self._request("GET", f"/api/v1/mt5-workers/assignments/{worker_id}")

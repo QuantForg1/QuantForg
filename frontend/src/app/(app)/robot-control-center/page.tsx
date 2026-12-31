@@ -133,7 +133,7 @@ function connectionQuality(account: Record<string, unknown> | null): {
   if (worker.assigned === true) return { label: "Offline", tone: "warning" };
   const state = str(asRecord(account.connection).state, "");
   if (state === "ROBOT_READY" || state === "CONNECTED") return { label: "Online", tone: "success" };
-  if (state === "DEGRADED") return { label: "Degraded", tone: "warning" };
+  if (state === "DEGRADED") return { label: "Reconnecting", tone: "warning" };
   if (state === "NOT_CONNECTED" || state === "UNAVAILABLE") return { label: "Offline", tone: "neutral" };
   return { label: "Unknown", tone: "neutral" };
 }
@@ -418,16 +418,16 @@ export default function RobotControlCenterPage() {
                       },
                       {
                         icon: Monitor,
-                        label: "Trading terminal",
+                        label: "MT5 connection",
                         value: viaGateway
                           ? "QuantForg MT5 (24/7)"
                           : worker.assigned
                             ? worker.connected
-                              ? "Your MT5 terminal online"
+                              ? "Online"
                               : str(conn.state, "") === "CONNECTING"
                                 ? "Connecting to your broker"
-                                : "Your MT5 terminal offline"
-                            : "Preparing your MT5 terminal",
+                                : "Reconnecting"
+                            : "Connecting to your broker",
                       },
                     ];
                     if (!viaGateway && heartbeat) {
@@ -644,7 +644,7 @@ function PositionsCard() {
         ) : q.isError ? (
           <p className="text-xs text-[var(--fg-muted)]">
             {status === 404
-              ? "Live position monitoring appears here once your account runs on a QuantForg trading terminal."
+              ? "Live position monitoring appears here once your broker account is connected."
               : status === 503
                 ? "Broker data is temporarily unavailable; positions cannot be read right now."
                 : "Positions could not be loaded."}

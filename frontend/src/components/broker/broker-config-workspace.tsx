@@ -1124,7 +1124,7 @@ export function BrokerConfigWorkspace() {
     queryFn: () => weltradeApi.connectStatus(),
     refetchInterval: (query) => {
       const st = str(asRecord(query.state.data).state, "");
-      return st === "verifying" || queuedRef.current ? 2000 : false;
+      return st === "verifying" || queuedRef.current ? 1500 : false;
     },
     staleTime: 0,
   });
@@ -1398,7 +1398,7 @@ export function BrokerConfigWorkspace() {
                   We can&apos;t check your broker connection right now
                 </p>
                 <p className="mt-1 text-sm text-[var(--fg-muted)]">
-                  The trading terminal is not responding. This does not mean
+                  Your broker connection is not answering. This does not mean
                   your account is disconnected. Try again in a moment.
                 </p>
                 <Button
@@ -2046,7 +2046,11 @@ function BrokerVerificationPanel({
     refetchInterval: (query) => {
       const state = str(asRecord(query.state.data).state, "");
       if (state !== "verifying") return false;
-      return asRecord(query.state.data).waiting === true ? 10_000 : 2000;
+      const row = asRecord(query.state.data);
+      // The first minute is when the answer comes: show it at once.
+      const age = Date.now() - Date.parse(str(row.submitted_at, ""));
+      if (age < 60_000) return 1000;
+      return row.waiting === true ? 10_000 : 2500;
     },
     staleTime: 0,
   });
@@ -2097,7 +2101,9 @@ function BrokerVerificationPanel({
     );
   }
   // In line, or our side is briefly away: the same calm message either way.
-  if (data.waiting === true || data.verifier_online === false) {
+  const sinceSubmit = Date.now() - Date.parse(str(data.submitted_at, ""));
+  const justSubmitted = sinceSubmit < 20_000;
+  if ((data.waiting === true && !justSubmitted) || data.verifier_online === false) {
     return (
       <div
         role="status"
@@ -2159,7 +2165,7 @@ function BrokerVerificationPanel({
       </ol>
         <p className="mt-3 text-center text-xs text-[var(--fg-subtle)]">
           {str(data.message, "") ||
-            "Your QuantForg trading terminal is logging in now. This usually takes under a minute."}{" "}
+            "Your broker is checking the login. This usually takes a few seconds."}{" "}
           This page updates by itself, and we also email you the result.
         </p>
       {onCancel ? (

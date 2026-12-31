@@ -16,6 +16,7 @@ files are only read.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
 import os
@@ -173,6 +174,12 @@ def seed(terminal_exe: Path | str, server: str) -> str:
 def more_to_try(server: str) -> bool:
     """True while a list on this host has not been tried for ``server``."""
     return len(_untried(server)) > 1
+
+
+def start_over(server: str) -> None:
+    """Forget earlier failures: every login begins with the best list."""
+    with contextlib.suppress(OSError):
+        _tried_file(server).unlink(missing_ok=True)
 
 
 def has_untried(server: str) -> bool:

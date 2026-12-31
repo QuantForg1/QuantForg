@@ -37,7 +37,7 @@ def test_window_title_tells_whether_the_broker_answered(
 
 def _watch(monkeypatch: pytest.MonkeyPatch, titles: list[str], journal: str) -> Any:
     now = [0.0]
-    monkeypatch.setattr(mt5_session, "describe_terminal_windows", lambda _p: titles)
+    monkeypatch.setattr(mt5_session, "terminal_titles", lambda _p: titles)
     monkeypatch.setattr(mt5_session, "journal_auth_state", lambda *_a: journal)
     monkeypatch.setattr(mt5_session, "journal_mark", lambda _p: ("", 0))
     watch = br.ReachWatch(
@@ -115,7 +115,18 @@ def test_unknown_broker_is_our_problem_not_the_password(
         used.clear()
         out = _login(exe, _run("none", used))
         assert out.error == br.NOT_REACHED and classify_failure(out.error) is None
-        assert used == ["hfmarketsglobal", "hfm", "general"]
+        # Every list once, then the best one again with more patience.
+        assert used == ["hfmarketsglobal", "hfm", "general", "hfmarketsglobal"]
+
+
+def test_an_old_failure_does_not_hide_the_best_list(
+    lists: tuple[Path, list[str]],
+) -> None:
+    exe, used = lists
+    sl.seed(exe, SERVER)
+    sl.record_result(exe, SERVER, reached=False)  # from an earlier login
+    assert _login(exe, _run("hfmarketsglobal", used)).ok
+    assert used == ["hfmarketsglobal"]
 
 
 def test_a_real_answer_ends_the_login(lists: tuple[Path, list[str]]) -> None:
@@ -231,16 +242,26 @@ def test_empty_slots_ask_rarely_but_a_new_customer_is_taken_at_once(
     from services.mt5_worker_agent import local_supervisor as ls
 
     asked: list[str] = []
+    waits: list[tuple[float, str]] = []
 
     class Rail:
-        waiting = False
+        worker = "lab"
+        version = "v1"
 
         def register_worker(self, *, host_code: str, slot_id: str) -> dict[str, Any]:
             asked.append(slot_id)
-            return {"ok": True, "worker_id": "w1"}
+            return {"ok": True, "worker_id": self.worker}
 
-        def slot_map(self, *, host_code: str) -> dict[str, Any]:
-            return {"ok": True, "slots": {"a": "w1"}, "waiting": self.waiting}
+        def slot_map(
+            self, *, host_code: str, wait: float = 0, seen: str = ""
+        ) -> dict[str, Any]:
+            waits.append((wait, seen))
+            return {
+                "ok": True,
+                "slots": {"a": "lab"},
+                "waiting": self.worker != "lab",
+                "version": self.version,
+            }
 
         def get_assignment(self, *, worker_id: str) -> dict[str, Any]:
             return {"assignment": {"broker_account_id": "x"}}
@@ -255,17 +276,45 @@ def test_empty_slots_ask_rarely_but_a_new_customer_is_taken_at_once(
         slot_ids=["a"],
         railway=rail,  # type: ignore[arg-type]
     )
+    started: list[float] = []
+    orders: list[int] = []
+    monkeypatch.setattr(
+        sup, "start_logins", lambda: started.append(sup.states["a"].retry_at)
+    )
+    monkeypatch.setattr(
+        sup, "_release_session", lambda _s, st: setattr(st, "retry_at", 0.0)
+    )
+    monkeypatch.setattr(sup, "deliver_orders", lambda: orders.append(1))
+    monkeypatch.setattr(ls, "_CHANGE_POLL_SECONDS", 0.001)
     sup.refresh_registrations(skip_idle=True)
     sup.provision_assigned_accounts(authenticate=lambda **_k: None, only="a")
     for _ in range(5):
         sup.refresh_registrations(skip_idle=True)
-    assert asked == ["a"]
-    assert sup.states["a"].retry_at > 0
-    started: list[int] = []
-    monkeypatch.setattr(sup, "start_logins", lambda: started.append(1))
-    monkeypatch.setattr(ls, "_CHANGE_POLL_SECONDS", 0.01)
-    sup.wait_for_change(0.03)
-    assert not started and asked == ["a"]
-    rail.waiting = True
-    sup.wait_for_change(0.015)
-    assert started and len(asked) >= 2 and sup.states["a"].retry_at == 0.0
+    assert asked == ["a"] and sup.states["a"].retry_at > 0
+    assert sup.changed_slots() is None and not orders
+    # A customer connects: the open request returns with a new version.
+    started.clear()
+    rail.worker, rail.version = "customer", "v2"
+    sup.wait_for_change(0.002)
+    assert waits[1][0] > 0 and waits[1][1] == "v1"
+    assert sup.states["a"].worker_id == "customer"
+    assert started and started[0] == 0.0  # logs in now, no pause left
+    assert orders  # the same signal also delivers a waiting order
+
+
+@pytest.mark.asyncio
+async def test_the_server_answers_the_worker_as_soon_as_something_changes() -> None:
+    import asyncio
+    import time
+
+    from app.application.services import worker_wakeup as ww
+
+    seen = ww.version()
+    start = time.monotonic()
+    asyncio.get_running_loop().call_later(0.2, ww.wake)
+    await ww.wait_for_change(seen, 10)
+    assert time.monotonic() - start < 2 and ww.version() != seen
+    # An old version is answered at once, no news only after the wait.
+    await ww.wait_for_change(seen, 10)
+    await ww.wait_for_change(ww.version(), 0.1)
+    assert time.monotonic() - start < 3

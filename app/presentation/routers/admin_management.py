@@ -190,6 +190,8 @@ async def admin_broker_action(
         result["terminal_released"] = await asyncio.to_thread(
             workers.release_account, broker_account_id
         )
+    else:
+        workers.sweep_soon()  # the VPS logs this account in at once
     return result
 
 

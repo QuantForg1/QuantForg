@@ -24,10 +24,10 @@ from services.mt5_worker_agent.mt5_session import Mt5VerifyResult
 
 logger = logging.getLogger("quantforg.mt5_worker_agent.broker_reach")
 
-# A broker that is known answers in 2-5 s.
-PATIENCE_SECONDS = 30.0
-# Every list failed before: maybe the network was slow, so wait longer.
-PATIENCE_AGAIN_SECONDS = 75.0
+# A broker that is known answers 1-3 s after the window opens.
+PATIENCE_SECONDS = 12.0
+# Every list failed: one more, slower round with the best list.
+PATIENCE_AGAIN_SECONDS = 60.0
 NOT_REACHED = "broker_not_reached:(-10005, 'timeout: server not known here')"
 
 _CHART = re.compile(r"\[?[^\s,]+,(?:M|H|D|W|MN)\d*\]?")
@@ -52,7 +52,7 @@ class ReachWatch:
         login: int,
         server: str,
         patience: float,
-        poll_seconds: float = 4.0,
+        poll_seconds: float = 1.0,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._exe = Path(terminal_exe)
@@ -69,7 +69,7 @@ class ReachWatch:
         now = self._clock()
         if now < self._next:
             return False
-        titles = mt5_session.describe_terminal_windows(self._exe)
+        titles = mt5_session.terminal_titles(self._exe)
         now = self._clock()
         self._next = now + self._poll
         silent = any(title_shows_no_broker(t, self._server) for t in titles) and (
@@ -94,9 +94,10 @@ def login_with_server_lists(
     **secret: Any,
 ) -> Mt5VerifyResult:
     """One login attempt per server list, until the broker answers."""
+    server_list.start_over(server)
     rounds = max(1, len(server_list.candidates(server)))
-    for _ in range(rounds):
-        first_time = server_list.has_untried(server)
+    for attempt in range(rounds + 1):
+        first_time = attempt < rounds
         watch = ReachWatch(
             terminal_exe,
             login=login,
@@ -116,7 +117,7 @@ def login_with_server_lists(
         elif "broker not reached" not in result.error:
             return result
         logger.info("broker_not_reached server=%s trying_next_list", server)
-        if cancel.is_set() or not server_list.has_untried(server):
+        if cancel.is_set():
             break
     mt5_session.kill_slot_terminals(Path(terminal_exe))
     logger.warning("broker_not_reached server=%s no_list_left", server)

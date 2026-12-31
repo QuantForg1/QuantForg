@@ -360,10 +360,10 @@ def robot_status(
         }
     reason = {
         UNAVAILABLE: "broker data unavailable",
-        NOT_CONNECTED: "account not connected to a trading terminal yet",
+        NOT_CONNECTED: "broker not connected yet",
         TRADING_PERMISSION_DISABLED: "trading disabled by the broker",
         REQUIRES_USER_ACTION: "check your MT5 login details",
-        DEGRADED: "terminal degraded",
+        DEGRADED: "reconnecting to your broker",
         CONNECTED: "trade permission not yet confirmed",
         BROKER_VERIFIED: "waiting to connect; it starts by itself",
         CONNECTING: "connecting to your broker",
