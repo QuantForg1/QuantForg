@@ -118,6 +118,37 @@ def test_public_event_drops_readiness_details() -> None:
     assert "readiness" not in out and out["verified"] is False
 
 
+def test_history_reads_jsonb_that_the_driver_returns_as_text(monkeypatch) -> None:
+    from uuid import uuid4
+
+    from app.presentation.routers.robot_control import _public_event
+
+    row = {
+        "broker_account_id": uuid4(),
+        "action": "start",
+        "state_before": "STOPPED",
+        "state_after": "RUNNING",
+        "reason": "auto",
+        "created_at": datetime.now(UTC),
+    }
+    stored = ['{"source": "mt5_verification"}', '{"ready": true}', "{", None, "[]"]
+
+    class DB:
+        def fetch(self, *_a):
+            return [{**row, "readiness": v} for v in stored]
+
+    monkeypatch.setattr(rc, "_db", lambda: DB())
+    events = rc.recent_events(user_id=uuid4())
+    assert events[0]["readiness"] == {"source": "mt5_verification"}
+    assert [_public_event(e)["verified"] for e in events] == [
+        None,
+        True,
+        None,
+        None,
+        None,
+    ]
+
+
 def test_customer_api_payload_has_no_owner_policy() -> None:
     import inspect
 

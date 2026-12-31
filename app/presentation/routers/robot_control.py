@@ -176,14 +176,15 @@ def _worker_health(
 
 def _public_event(e: dict[str, Any]) -> dict[str, Any]:
     """Control history without internal readiness details."""
-    readiness = e.get("readiness") or {}
+    readiness = e.get("readiness")
+    ready = readiness.get("ready") if isinstance(readiness, dict) else None
     return {
         "broker_account_id": e.get("broker_account_id"),
         "action": e.get("action"),
         "state_before": e.get("state_before"),
         "state_after": e.get("state_after"),
         "reason": e.get("reason"),
-        "verified": bool(readiness.get("ready")) if readiness else None,
+        "verified": None if ready is None else bool(ready),
         "at": e.get("at"),
     }
 
