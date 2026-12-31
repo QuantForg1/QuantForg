@@ -358,6 +358,7 @@ def robot_status(
         DEGRADED: "terminal degraded",
         CONNECTED: "trade permission not yet confirmed",
         BROKER_VERIFIED: "waiting to connect; it starts by itself",
+        CONNECTING: "connecting to your broker",
     }.get(conn, "status not yet confirmed")
     return {"code": WAITING, "label": f"Not trading · {reason}"}
 
@@ -629,6 +630,8 @@ UNAVAILABLE = "UNAVAILABLE"
 # MT5 accepted the login (verified); no live terminal session is held for it
 # right now, e.g. no active subscription. The connection stays shown.
 BROKER_VERIFIED = "BROKER_VERIFIED"
+# First login is still running: nothing is broken.
+CONNECTING = "CONNECTING"
 
 _USER_ACTION_ERRORS = ("login_failed", "password", "server_required", "invalid_account")
 
@@ -669,7 +672,10 @@ def connection_state(
         for w in (workers or [])
         if str(w.get("broker_account_id")) == str(account.get("id"))
     ]
+    first_login = str(account.get("verification") or "") == "verifying"
     if not bound:
+        if first_login:
+            return {"state": CONNECTING, "source": "none", "trade_allowed": None}
         if str(account.get("verification") or "") == "connected":
             return {
                 "state": BROKER_VERIFIED,
@@ -689,6 +695,8 @@ def connection_state(
             "detail": "Check the MT5 login, master password and exact server.",
         }
     if not w.get("connected") and not w.get("ready"):
+        if first_login:
+            return {"state": CONNECTING, "source": "worker", "trade_allowed": None}
         return {"state": DEGRADED, "source": "worker", "trade_allowed": None}
     if w.get("trade_allowed") is not True:
         return {

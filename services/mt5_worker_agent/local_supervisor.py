@@ -40,6 +40,11 @@ _RESET_COOLDOWN_SEC = 1800.0
 # Two terminals may start at the same time; a third would starve this host.
 _MAX_PARALLEL_LOGINS = 2
 _CHANGE_POLL_SECONDS = 5.0
+# No list on this host knows the broker: others must not wait behind retries.
+_UNREACHED_RETRY_SECONDS = 60.0
+_PREWARM_SECONDS = 240.0
+_PREWARM_MARK = "qf_prewarmed"
+_EMPTY_SLOT_ERRORS = frozenset({"no_assignment", "credential_material_unavailable"})
 
 
 @dataclass
@@ -58,6 +63,7 @@ class SlotRuntimeState:
     worker_id: str = ""
     railway_ok: bool = False
     revoked: bool = False
+    retry_at: float = 0.0
     job: threading.Thread | None = None
     cancel: threading.Event = field(default_factory=threading.Event)
 
@@ -313,6 +319,7 @@ class LocalWorkerSupervisor:
         st.verified_server = ""
         st.last_error = ""
         st.init_failures = 0
+        st.retry_at = 0.0
         try:
             exe = Path(self.terminal_exe_for(slot_id))
             if exe.is_file():
@@ -360,6 +367,8 @@ class LocalWorkerSupervisor:
                 continue
             if st.job is not None and st.job.is_alive():
                 continue
+            if time.monotonic() < st.retry_at:
+                continue
             st.job = threading.Thread(
                 target=self._login_job,
                 args=(slot_id, st.cancel),
@@ -368,8 +377,50 @@ class LocalWorkerSupervisor:
             )
             st.job.start()
 
+    def prewarm_free_slots(self) -> None:
+        """Let a new, empty slot do MT5's slow first start before a customer comes.
+
+        The first start compiles MT5's own examples for minutes. One slot at a
+        time, without any account, and only once per slot.
+        """
+        running = getattr(self, "_prewarm", None)
+        if running is not None and running.is_alive():
+            return
+        for slot_id, st in self.states.items():
+            if st.ready or (st.job is not None and st.job.is_alive()):
+                continue
+            if st.last_error not in _EMPTY_SLOT_ERRORS:
+                continue
+            exe = Path(self.terminal_exe_for(slot_id))
+            if not exe.is_file() or (exe.parent / _PREWARM_MARK).exists():
+                continue
+            self._prewarm = threading.Thread(
+                target=self._prewarm_job, args=(slot_id, exe), daemon=True
+            )
+            self._prewarm.start()
+            return
+
+    def _prewarm_job(self, slot_id: str, exe: Path) -> None:
+        import subprocess
+
+        try:
+            (exe.parent / _PREWARM_MARK).write_text("1", encoding="ascii")
+            proc = subprocess.Popen(  # noqa: S603
+                [str(exe), "/portable"], cwd=str(exe.parent)
+            )
+            logger.info("slot_prewarm_started slot=%s", slot_id)
+            try:
+                # A customer's login closes this terminal itself.
+                proc.wait(_PREWARM_SECONDS)
+            except subprocess.TimeoutExpired:
+                proc.kill()  # only the process started here
+            logger.info("slot_prewarm_done slot=%s", slot_id)
+        except Exception:
+            logger.exception("slot_prewarm_failed slot=%s", slot_id)
+
     def _login_job(self, slot_id: str, cancel: threading.Event) -> None:
-        from services.mt5_worker_agent.auth_process import CANCELLED, run_login
+        from services.mt5_worker_agent.auth_process import CANCELLED
+        from services.mt5_worker_agent.broker_reach import login_with_server_lists
         from services.mt5_worker_agent.mt5_session import Mt5VerifyResult
 
         def _login(**kwargs: Any) -> Any:
@@ -378,7 +429,7 @@ class LocalWorkerSupervisor:
                     break
             else:
                 try:
-                    return run_login(cancel=cancel, **kwargs)
+                    return login_with_server_lists(cancel=cancel, **kwargs)
                 finally:
                     self._login_gate.release()
             return Mt5VerifyResult(ok=False, trade_allowed=False, error=CANCELLED)
@@ -431,6 +482,7 @@ class LocalWorkerSupervisor:
             assign = self.railway.get_assignment(worker_id=worker_id)
             assignment = (assign or {}).get("assignment") or {}
             if not assignment.get("broker_account_id"):
+                st.last_error = "no_assignment"
                 out[slot_id] = {"ok": False, "error": "no_assignment"}
                 continue
             claim = self.railway.claim_sealed_credentials(worker_id=worker_id)
@@ -473,6 +525,8 @@ class LocalWorkerSupervisor:
                     self._reset_slot(slot_id, st)
             else:
                 st.init_failures = 0
+            if str(result.error or "").startswith("broker_not_reached"):
+                st.retry_at = time.monotonic() + _UNREACHED_RETRY_SECONDS
             trade_ok = bool(result.ok and result.trade_allowed)
             env = {0: "demo", 1: "demo", 2: "live"}.get(
                 result.trade_mode if result.trade_mode is not None else -1, "unknown"
@@ -555,6 +609,7 @@ class LocalWorkerSupervisor:
             except Exception:
                 logger.exception("slot_refresh_cycle_failed")
             self.start_logins()
+            self.prewarm_free_slots()
             try:
                 report = self.heartbeat_once()
             except Exception:

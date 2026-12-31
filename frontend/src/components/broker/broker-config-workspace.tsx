@@ -1881,9 +1881,11 @@ export function BrokerConfigWorkspace() {
                 data-testid="broker-auto-start"
               >
                 <p>
-                  On a <span className="font-semibold text-[var(--fg)]">demo</span> account
-                  the robot starts by itself as soon as MT5 accepts the login. You can pause
-                  it any time in Robot control.
+                  Works the same on{" "}
+                  <span className="font-semibold text-[var(--fg)]">demo and live</span>{" "}
+                  accounts: MT5 checks the login, then the robot trades by itself
+                  {accountTypeResolved === "live" ? " once you agree below" : ""}. You can
+                  pause it any time in Robot control.
                 </p>
                 {accountTypeResolved === "live" ? (
                   <label className="flex items-start gap-2 text-[var(--fg)]">
@@ -2162,9 +2164,9 @@ function BrokerVerificationPanel({
         ))}
       </ol>
         <p className="mt-3 text-center text-xs text-[var(--fg-subtle)]">
-          Your QuantForg trading terminal is logging in now. This can take a few
-          minutes. This page updates by itself with Connected or Rejected, and we
-          also email you the result.
+          {str(data.message, "") ||
+            "Your QuantForg trading terminal is logging in now. This usually takes under a minute."}{" "}
+          This page updates by itself, and we also email you the result.
         </p>
       {onCancel ? (
         <div className="mt-3 text-center">

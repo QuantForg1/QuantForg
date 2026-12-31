@@ -53,6 +53,8 @@ export function connectionStateLabel(state: string): string {
       return "Action required";
     case "BROKER_VERIFIED":
       return "Broker verified · connected";
+    case "CONNECTING":
+      return "Connecting to your broker";
     case "NOT_CONNECTED":
       return "Not connected";
     case "UNAVAILABLE":

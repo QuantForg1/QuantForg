@@ -30,6 +30,11 @@ CONNECTED = "connected"
 REJECTED = "rejected"
 DISCONNECTED = "disconnected"
 
+SERVER_NOT_REACHED_MESSAGE = (
+    "Your broker's server has not answered yet, so we keep trying. Check that the "
+    "server name is exactly the one in your broker's email."
+)
+
 # (needle in the worker error, reason code, trader-facing message)
 _REJECTIONS: tuple[tuple[str, str, str], ...] = (
     (

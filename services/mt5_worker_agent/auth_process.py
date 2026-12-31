@@ -25,6 +25,7 @@ from services.mt5_worker_agent.mt5_session import Mt5VerifyResult
 logger = logging.getLogger("quantforg.mt5_worker_agent.auth_process")
 
 CANCELLED = "cancelled:slot_released"
+UNREACHED = "broker_unreached"
 # The longest honest login (first compile + both start modes) is ~10 minutes.
 MAX_SECONDS = 900.0
 
@@ -48,10 +49,14 @@ def run_login(
     *,
     cancel: threading.Event,
     max_seconds: float = MAX_SECONDS,
+    unreached: Callable[[], bool] | None = None,
     target: Callable[[Any], None] = _child,
     **login: Any,
 ) -> Mt5VerifyResult:
-    """Log in; returns early with ``CANCELLED`` when the slot is released."""
+    """Log in; returns early with ``CANCELLED`` when the slot is released.
+
+    ``unreached`` is asked while waiting; True ends the attempt (``UNREACHED``).
+    """
     if cancel.is_set():
         return Mt5VerifyResult(ok=False, trade_allowed=False, error=CANCELLED)
     ctx = multiprocessing.get_context("spawn")
@@ -65,6 +70,8 @@ def run_login(
         while not ours.poll(0.5):
             if cancel.is_set():
                 return Mt5VerifyResult(ok=False, trade_allowed=False, error=CANCELLED)
+            if unreached is not None and unreached() and not ours.poll(0):
+                return Mt5VerifyResult(ok=False, trade_allowed=False, error=UNREACHED)
             if time.monotonic() > deadline:
                 logger.warning("mt5_login_process_timeout")
                 return Mt5VerifyResult(
