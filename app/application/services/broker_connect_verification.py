@@ -35,27 +35,33 @@ SERVER_NOT_REACHED_MESSAGE = (
     "server name is exactly the one in your broker's email."
 )
 
+_CHECK_LOGIN = (
+    "Your broker did not accept this login. Check the account number, the trading "
+    "password and the exact server. A demo account may also have expired: open a "
+    "new one and connect that."
+)
+
 # (needle in the worker error, reason code, trader-facing message)
 _REJECTIONS: tuple[tuple[str, str, str], ...] = (
     (
         "authorization failed",
         "INVALID_CREDENTIALS",
-        "MT5 rejected the login: check the account number, password and server.",
+        _CHECK_LOGIN,
     ),
     (
         "invalid account",
         "INVALID_CREDENTIALS",
-        "MT5 rejected the login: check the account number, password and server.",
+        _CHECK_LOGIN,
     ),
     (
         "(-6,",
         "INVALID_CREDENTIALS",
-        "MT5 rejected the login: check the account number, password and server.",
+        _CHECK_LOGIN,
     ),
     (
         "login_failed",
         "INVALID_CREDENTIALS",
-        "MT5 rejected the login: check the account number, password and server.",
+        _CHECK_LOGIN,
     ),
     (
         "login_account_mismatch",
@@ -102,7 +108,10 @@ AUTH_FAILURES_BEFORE_REJECT = 2
 
 
 def is_auth_failure(error: str) -> bool:
+    """A refusal that may still be the terminal's fault, so it is tried again."""
     text = (error or "").lower()
+    if "broker_refused_account" in text:
+        return False  # the broker's own answer, not a cold terminal
     return "authorization failed" in text or "(-6," in text
 
 

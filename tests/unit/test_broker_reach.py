@@ -196,3 +196,30 @@ def test_only_empty_slots_are_warmed_up_once(
         if sup._prewarm is not None:
             sup._prewarm.join(5)
     assert warmed == ["b", "c"]
+
+
+def test_brokers_own_refusal_is_final_at_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from app.application.services import broker_connect_verification as bcv
+
+    exe = tmp_path / "terminal64.exe"
+    monkeypatch.setattr(mt5_session, "assert_worker_terminal_path", lambda p: Path(p))
+    monkeypatch.setattr(mt5_session, "clear_portable_saved_login", lambda _p: True)
+    monkeypatch.setattr(mt5_session, "_import_mt5", lambda: None)
+    monkeypatch.setattr(mt5_session, "journal_mark", lambda _p: ("", 0))
+    monkeypatch.setattr(mt5_session, "journal_auth_state", lambda *_a: "rejected")
+    monkeypatch.setattr(sl, "record_result", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        mt5_session,
+        "initialize_with_ladder",
+        lambda *_a, **_k: (False, (-6, "Terminal: Authorization failed")),
+    )
+    out = mt5_session.authenticate_and_verify(
+        terminal_exe=exe, login=1, password="x", server=SERVER
+    )
+    verdict = bcv.classify_failure(out.error)
+    assert verdict is not None and verdict[1] == "INVALID_CREDENTIALS"
+    assert not bcv.is_auth_failure(out.error)
+    # Without the broker's own line the first refusal is still tried again.
+    assert bcv.is_auth_failure("initialize_failed:(-6, 'Authorization failed')")

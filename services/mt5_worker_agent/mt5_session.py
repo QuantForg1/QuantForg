@@ -26,6 +26,7 @@ logger = logging.getLogger("quantforg.mt5_worker_agent.session")
 # MetaTrader5 IPC timeout — documented retry-once, then fail closed.
 _IPC_TIMEOUT_CODE = -10005
 _AUTH_FAILED_CODE = -6
+BROKER_SAID_NO = "broker_refused_account"
 _IPC_RETRY_SLEEP_SEC = 1.5
 _DEFAULT_INIT_TIMEOUT_MS = 120_000
 
@@ -796,6 +797,16 @@ def authenticate_and_verify(
                     trade_allowed=False,
                     error=f"login_failed:journal authorization failed {init_err}",
                 )
+        if (
+            _error_code(init_err) == _AUTH_FAILED_CODE
+            and journal_auth_state(path, int(login), journal_start) == "rejected"
+        ):
+            # The broker itself said no: final, the customer hears it at once.
+            return Mt5VerifyResult(
+                ok=False,
+                trade_allowed=False,
+                error=f"login_failed:{BROKER_SAID_NO}, authorization failed",
+            )
         hint = ""
         if _error_code(init_err) == _IPC_TIMEOUT_CODE:
             # Surface what the terminal itself said, so a stuck login is
