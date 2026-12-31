@@ -77,6 +77,7 @@ def test_password_not_blamed_when_the_broker_never_answered(
     exe, _s, _b = host
     refused = (-6, "Terminal: Authorization failed")
     monkeypatch.setattr(ms, "journal_auth_state", lambda *_a: "unknown")
+    monkeypatch.setattr(ms, "close_slot_terminals", lambda _p: None)
     sl.seed(exe, "X-Demo")
     first = ms._not_reached(exe, 1, "X-Demo", ("", 0), refused)
     assert "broker not reached" in first
@@ -120,3 +121,21 @@ def test_new_brokers_list_is_used_at_once_after_failures(
     assert sl.seed(exe, server) == str(own)
     sl.record_result(exe, server, reached=False)
     assert sl.seed(exe, server) == str(own)  # all failed: best one again
+
+
+def test_quick_rejection_is_read_after_the_terminal_closed(
+    host: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from services.mt5_worker_agent import mt5_session as ms
+
+    exe, _s, big = host
+    state = ["unknown"]
+    monkeypatch.setattr(ms, "journal_auth_state", lambda *_a: state[0])
+    monkeypatch.setattr(
+        ms, "close_slot_terminals", lambda _p: state.__setitem__(0, "rejected")
+    )
+    sl.seed(exe, "X-Demo")
+    refused = (-6, "Terminal: Authorization failed")
+    # The broker did answer: its rejection is passed on, the list is kept.
+    assert ms._not_reached(exe, 1, "X-Demo", ("", 0), refused) == ""
+    assert sl.candidates("X-Demo")[0].read_bytes() == big.read_bytes()
