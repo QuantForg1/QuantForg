@@ -28,9 +28,9 @@ class VerifyEmailUseCase:
         token_hash = (command.token_hash or "").strip()
 
         if token and email:
-            if not (token.isdigit() and len(token) == 6):
+            if not (token.isdigit() and 6 <= len(token) <= 10):
                 raise ValidationError(
-                    "Enter the six-digit verification code",
+                    "Enter the verification code from your email",
                     code="invalid_otp",
                 )
             session = await self.auth.verify_email_otp(
