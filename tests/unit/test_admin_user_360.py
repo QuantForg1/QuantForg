@@ -42,6 +42,41 @@ def test_grant_plan_writes_licence_and_audit():
     assert "audit_logs" in sqls
     insert = next(p for s, p in calls if "INSERT INTO public.licenses" in s)
     assert insert[1] == "professional" and insert[2] == 30
+    # Database constraints: licence status and audit action must be allowed.
+    assert "superseded" not in sqls
+    audit = next(p for s, p in calls if "audit_logs" in s)
+    assert audit[0] in AUDIT_ACTIONS
+    licence_statuses = {"pending", "active", "expired", "revoked", "suspended"}
+    assert all(
+        f"'{word}'" not in sqls
+        for word in ("superseded", "cancelled", "ended")
+        if word not in licence_statuses
+    )
+
+
+AUDIT_ACTIONS = {
+    "create",
+    "read",
+    "update",
+    "delete",
+    "login",
+    "logout",
+    "activate",
+    "deactivate",
+    "suspend",
+    "revoke",
+    "submit",
+    "cancel",
+    "export",
+    "system",
+}
+
+
+def test_revoke_plan_audit_action_allowed():
+    uid, db, calls = _db()
+    am.revoke_plan(uid, reason="ended", actor=ACTOR, db=db)
+    audit = next(p for s, p in calls if "audit_logs" in s)
+    assert audit[0] in AUDIT_ACTIONS
 
 
 def test_grant_plan_rejects_bad_input_and_operators():

@@ -464,7 +464,7 @@ def grant_plan(
         ),
         _audit_sql(
             actor,
-            action="grant",
+            action="activate",
             resource_type="user_plan",
             resource_id=str(user_id),
             message=(
