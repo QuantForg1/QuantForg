@@ -377,10 +377,21 @@ def apply_action(
     if action in {"resume", "start"}:
         from app.application.services.entitlements import check_trading_entitlement
 
-        ent = check_trading_entitlement(
-            user_id=user_id,
-            environment=str(account.get("environment") or "").lower() or None,
-        )
+        env_name = str(account.get("environment") or "").lower() or None
+        ent = check_trading_entitlement(user_id=user_id, environment=env_name)
+        if not ent.allowed and env_name == "demo":
+            # Unpaid customer starting the robot on a demo account: begin the
+            # free 3-day trial automatically (once per customer, same checks).
+            from app.application.services import demo_trial
+
+            try:
+                if demo_trial.status(str(user_id)).get("state") == "available":
+                    demo_trial.start(str(user_id))
+                    ent = check_trading_entitlement(
+                        user_id=user_id, environment=env_name
+                    )
+            except demo_trial.TrialError:
+                pass
         if not ent.allowed:
             env = str(account.get("environment") or "").lower()
             if env == "live":

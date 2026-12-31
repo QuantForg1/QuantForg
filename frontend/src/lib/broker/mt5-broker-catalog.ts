@@ -246,8 +246,7 @@ export const MT5_BROKER_OPTIONS: readonly Mt5BrokerOption[] = [
   {
     slug: "deriv",
     name: "Deriv",
-    // Neutral QuantForg monogram (not the broker's trademark logo).
-    logoSrc: "/brand/brokers/deriv-mark.svg",
+    logoSrc: "/brand/brokers/deriv-mark.png",
     website: "https://deriv.com",
     connectionStatus: "not_verified",
     connectable: false,
@@ -260,8 +259,7 @@ export const MT5_BROKER_OPTIONS: readonly Mt5BrokerOption[] = [
   {
     slug: "tickmill",
     name: "Tickmill",
-    // Neutral QuantForg monogram (not the broker's trademark logo).
-    logoSrc: "/brand/brokers/tickmill-mark.svg",
+    logoSrc: "/brand/brokers/tickmill-mark.png",
     website: "https://www.tickmill.com",
     connectionStatus: "not_verified",
     connectable: false,
@@ -271,8 +269,7 @@ export const MT5_BROKER_OPTIONS: readonly Mt5BrokerOption[] = [
   {
     slug: "vantage",
     name: "Vantage",
-    // Neutral QuantForg monogram (not the broker's trademark logo).
-    logoSrc: "/brand/brokers/vantage-mark.svg",
+    logoSrc: "/brand/brokers/vantage-mark.png",
     website: "https://www.vantagemarkets.com",
     connectionStatus: "not_verified",
     connectable: false,
@@ -282,8 +279,7 @@ export const MT5_BROKER_OPTIONS: readonly Mt5BrokerOption[] = [
   {
     slug: "roboforex",
     name: "RoboForex",
-    // Neutral QuantForg monogram (not the broker's trademark logo).
-    logoSrc: "/brand/brokers/roboforex-mark.svg",
+    logoSrc: "/brand/brokers/roboforex-mark.png",
     website: "https://roboforex.com",
     connectionStatus: "not_verified",
     connectable: false,
