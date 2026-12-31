@@ -13,9 +13,14 @@ dockerfilePath = "Dockerfile"
 
 [deploy]
 startCommand = "/app/docker-entrypoint.sh"
-healthcheckPath = "/health/live"
-# Process must answer within ~10s after listen; keep a modest buffer for cold start.
-healthcheckTimeout = 60
+# Ready = every API route is mounted (503 before that). The previous version keeps
+# serving until then; with /health/live customers got 502/404 on every deploy.
+healthcheckPath = "/health/ready"
+healthcheckTimeout = 180
+# Old and new overlap briefly while traffic moves. Safe for trading: a signal is
+# claimed once in Postgres (trend_live_trades.signal_key) before any order.
+overlapSeconds = 20
+drainingSeconds = 20
 # 24/7 scanner: do not leave the container dead after a finite ON_FAILURE budget.
 # In-process ITE watchdog restarts run_forever; this policy restarts uvicorn
 # itself after process death. Duplicate OMS submits remain gated by hashes.

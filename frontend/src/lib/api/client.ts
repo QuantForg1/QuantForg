@@ -28,10 +28,13 @@ import {
   API_HEAVY_TIMEOUT_MS,
   defaultTimeoutForPath,
   isTelemetryPath,
+  refreshRefused,
+  restartRetryDelayMs,
   shouldDedupeGet,
   shouldDedupeReadOnlyCalc,
   shouldHealSessionOnUnauthorized,
   shouldReplayAfterRefresh,
+  shouldWaitForRestart,
 } from "@/lib/api/request-policy";
 
 export {
@@ -167,7 +170,9 @@ async function refreshAccessToken(): Promise<string | null> {
       signal,
     });
     if (!res.ok) {
-      clearSession();
+      // Only a refused token ends the session. While the server restarts it
+      // answers 5xx: the customer stays signed in and the next call retries.
+      if (refreshRefused(res.status)) clearSession();
       return null;
     }
     const session = (await res.json()) as AuthSession;
@@ -309,6 +314,12 @@ async function apiFetchUndeduped<T>(
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: effectiveSignal,
     });
+    // 502/504 come from the edge while a new version starts, not from the API.
+    while (shouldWaitForRestart({ method, status: res.status, retries, timeoutMs })) {
+      retries += 1;
+      await new Promise((resolve) => setTimeout(resolve, restartRetryDelayMs(retries)));
+      res = await fetch(url, { method, headers, signal: effectiveSignal });
+    }
   } catch (err) {
     cleanup();
     const networkErr = toNetworkApiError(err, requestId);
@@ -353,7 +364,7 @@ async function apiFetchUndeduped<T>(
     shouldHealSessionOnUnauthorized({
       status: res.status,
       authEnabled: auth,
-      alreadyRetried: retries > 0,
+      alreadyRetried: false,
     })
   ) {
     const next = await dedupeInflight("auth:refresh", async () => {

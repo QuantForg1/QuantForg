@@ -257,3 +257,33 @@ export function isContractValidationFailure(error: {
     error.code === "CONTRACT_VALIDATION_ERROR"
   );
 }
+
+const RESTART_RETRIES = 3;
+
+/** Wait 2, 4, then 6 seconds: a restart is over well within that. */
+export function restartRetryDelayMs(attempt: number): number {
+  return 2_000 * attempt;
+}
+
+/**
+ * Repeat a read while the server restarts. Never a write: an order or a
+ * payment must not be sent twice.
+ */
+export function shouldWaitForRestart(input: {
+  method: string;
+  status: number;
+  retries: number;
+  timeoutMs: number;
+}): boolean {
+  return (
+    input.method.toUpperCase() === "GET" &&
+    (input.status === 502 || input.status === 504) &&
+    input.retries < RESTART_RETRIES &&
+    (input.timeoutMs <= 0 || input.timeoutMs >= API_DEFAULT_TIMEOUT_MS)
+  );
+}
+
+/** The refresh token itself was refused (not: the server was away). */
+export function refreshRefused(status: number): boolean {
+  return status === 400 || status === 401 || status === 403 || status === 422;
+}

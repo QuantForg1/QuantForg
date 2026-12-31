@@ -174,7 +174,7 @@ function AdminTopbar() {
       .toUpperCase() || "AD";
 
   return (
-    <header className="sticky top-0 z-20 flex h-auto min-h-14 shrink-0 items-center gap-3 border-b border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 sm:px-4">
+    <header className="sticky top-0 z-20 flex h-auto min-h-14 shrink-0 items-center gap-3 border-b border-[var(--border)] bg-[var(--bg-solid)] px-3 py-2 sm:px-4">
       <AdminMobileNav />
       <div className="min-w-0 flex-1 lg:pl-1">
         <p className="truncate text-sm font-semibold text-[var(--fg)]">

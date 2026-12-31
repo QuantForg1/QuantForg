@@ -119,6 +119,8 @@ async def my_robot_accounts(user: CurrentUser, request: Request) -> dict[str, An
                 source=str(acct["connection"].get("source") or ""),
                 environment=str(acct.get("environment") or ""),
             ),
+            account_status=str(acct.get("account_status") or "active"),
+            chosen=bool(acct.pop("robot_chosen", True)),
         )
         acct["worker"] = _worker_health(workers, acct["broker_account_id"])
     return {
@@ -147,6 +149,8 @@ async def _safe_entitlement(uid: UUID) -> bool | None:
         from app.application.services.entitlements import check_trading_entitlement
 
         ent = await asyncio.to_thread(check_trading_entitlement, user_id=uid)
+        if ent.reason == "SUBSCRIPTION_UNVERIFIED":
+            return None  # billing could not be read: unknown, not "no plan"
         if not ent.allowed and ent.reason == "SUBSCRIPTION_INACTIVE":
             # Free demo trial: controls unlock; Start still verifies from MT5
             # that the account is demo before the robot may trade it.

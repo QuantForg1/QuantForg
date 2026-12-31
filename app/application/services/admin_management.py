@@ -563,7 +563,7 @@ def list_brokers(
                (SELECT w.slot_id FROM public.mt5_worker_control_plane w
                  WHERE w.broker_account_id = a.id AND NOT w.revoked LIMIT 1)
                  AS slot_id,
-               c.state AS robot_state
+               c.state AS robot_state, c.reason AS robot_reason
           FROM public.broker_accounts a
           JOIN public.users u ON u.id = a.user_id
           LEFT JOIN public.robot_account_controls c ON c.broker_account_id = a.id
@@ -591,13 +591,50 @@ def list_brokers(
                 "waiting_position": waiting.get(str(r["id"]), 0),
                 "verification": r.get("verification") or "",
                 "assignment": r.get("assignment") or "",
-                "robot_state": r.get("robot_state") or "STOPPED",
+                "robot_state": _robot_state(r),
+                "robot_label": _robot_label(r),
                 "admin_note": r.get("admin_note") or "",
                 "updated_at": _iso(r.get("updated_at")),
             }
             for r in rows
         ]
     }
+
+
+def _robot_state(row: dict[str, Any]) -> str:
+    from app.application.services.robot_control_service import default_state
+
+    return str(
+        row.get("robot_state")
+        or default_state({"verification": row.get("verification")})
+    )
+
+
+def _robot_label(row: dict[str, Any]) -> str:
+    """What the robot does on this account, in words an admin can act on."""
+    from app.application.services.customer_auto_start import stopped_by_admin
+
+    status = str(row.get("status") or "").lower()
+    state = str(row.get("robot_state") or "")
+    if status == "revoked":
+        return "off, account removed"
+    if status == "inactive":
+        return "off while disconnected"
+    waiting = str(row.get("verification") or "") == "verifying"
+    if waiting and (not state or stopped_by_admin(state, row.get("robot_reason"))):
+        return "starts after MT5 login"
+    if not state and _robot_state(row) != "RUNNING":
+        return "waiting for the customer to press Start"
+    return {
+        "RUNNING": "running",
+        "PAUSED": "paused by the customer",
+        "EMERGENCY_STOPPED": "emergency stop",
+        "STOPPED": (
+            "stopped by admin"
+            if stopped_by_admin(state, row.get("robot_reason"))
+            else "stopped by the customer"
+        ),
+    }.get(_robot_state(row), _robot_state(row).lower())
 
 
 def _mask(account: Any) -> str:
@@ -660,6 +697,43 @@ def _stop_robots_sql(
     ]
 
 
+def _resume_robots_sql(
+    fetch: Any, user_id: str, actor: Actor
+) -> list[tuple[str, tuple[Any, ...]]]:
+    """Robots that ran until the user was suspended run again.
+
+    A robot the customer stopped or paused, and a broker an admin disconnected,
+    stay as they are.
+    """
+    rows = fetch(
+        """
+        SELECT c.broker_account_id
+          FROM public.robot_account_controls c
+          JOIN public.broker_accounts a ON a.id = c.broker_account_id
+         WHERE c.user_id = $1::uuid AND c.state = 'STOPPED'
+           AND lower(a.status) = 'active'
+           AND (c.reason LIKE 'Admin suspend:%'
+                OR c.reason LIKE 'Admin deactivate:%')
+           AND (SELECT e.state_after FROM public.robot_control_events e
+                 WHERE e.broker_account_id = c.broker_account_id
+                 ORDER BY e.created_at DESC LIMIT 1) = 'RUNNING'
+        """,
+        user_id,
+    )
+    return [
+        (
+            """
+            UPDATE public.robot_account_controls
+               SET state = 'RUNNING', reason = 'Resumed: user reactivated',
+                   updated_by = $2::uuid, updated_at = now()
+             WHERE broker_account_id = $1::uuid AND state = 'STOPPED'
+            """,
+            (str(r["broker_account_id"]), str(actor.user_id)),
+        )
+        for r in rows
+    ]
+
+
 def set_user_status(
     user_id: UUID, action: str, *, reason: str, actor: Actor, db: Any | None = None
 ) -> dict[str, Any]:
@@ -693,6 +767,8 @@ def set_user_status(
         )
         if robots:
             stmts += _stop_robots_sql(str(user_id), actor, f"Admin {action}: {note}")
+    else:
+        stmts += _resume_robots_sql(fetch, str(user_id), actor)
     stmts.append(
         _audit_sql(
             actor,

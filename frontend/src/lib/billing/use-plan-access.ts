@@ -2,22 +2,30 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { billingApi } from "@/lib/api/endpoints";
+import { growthApi } from "@/lib/growth/api";
 import { asRecord } from "@/lib/desk";
+import { resolvePlanAccess, type PlanAccess } from "@/lib/billing/plan-access";
 
 /**
  * Whether the signed-in customer still needs a plan before the robot can trade.
- *
- * Anyone without an active plan (robot access) sees a "Subscription required"
- * card instead of broker, gateway or terminal status.
+ * Asks again every few seconds until the server really answered.
  */
-export function usePlanAccess(): { loading: boolean; planRequired: boolean } {
+export function usePlanAccess(): PlanAccess {
   const q = useQuery({
     queryKey: ["billing-me"],
     queryFn: () => billingApi.me(),
     retry: 2,
     staleTime: 15_000,
+    refetchInterval: (query) => (query.state.data === undefined ? 5_000 : false),
   });
-  const allowed = asRecord(asRecord(q.data).robot_access).allowed === true;
-  // Unknown counts as no plan: robot and broker status show only with a confirmed plan.
-  return { loading: q.isLoading, planRequired: !q.isLoading && !allowed };
+  const access = asRecord(asRecord(q.data).robot_access);
+  const noPlan = access.allowed === false;
+  const trialQ = useQuery({
+    queryKey: ["growth", "demo-trial"],
+    queryFn: growthApi.trial,
+    retry: 2,
+    staleTime: 30_000,
+    enabled: noPlan,
+  });
+  return resolvePlanAccess(access, trialQ.data?.state);
 }

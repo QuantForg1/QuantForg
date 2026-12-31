@@ -6,6 +6,8 @@
 :root,
 .dark {
   --bg: rgba(6, 27, 53, 0.52);
+  /* Opaque: bars that content scrolls under. */
+  --bg-solid: #061b35;
   --bg-elevated: rgba(10, 39, 72, 0.46);
   --bg-solid: rgba(7, 25, 48, 0.94);
   --surface: rgba(13, 47, 85, 0.4);
@@ -124,6 +126,7 @@
 
 .light {
   --bg: #f4f8fc;
+  --bg-solid: #f4f8fc;
   --bg-elevated: #ffffff;
   --bg-solid: rgba(255, 255, 255, 0.96);
   --surface: #ffffff;

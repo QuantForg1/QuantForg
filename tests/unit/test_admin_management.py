@@ -311,3 +311,68 @@ def test_disabled_broker_frees_worker_slot():
     assert (
         account_still_active(BROKER, fetch=lambda *_a: [{"status": "active"}]) is True
     )
+
+
+@pytest.mark.parametrize(
+    ("row", "state", "label"),
+    [
+        ({"status": "active", "verification": None}, "RUNNING", "running"),
+        (
+            {"status": "active", "verification": "verifying"},
+            "RUNNING",
+            "starts after MT5 login",
+        ),
+        (
+            {"status": "active", "verification": "connected"},
+            "STOPPED",
+            "waiting for the customer to press Start",
+        ),
+        (
+            {
+                "status": "inactive",
+                "robot_state": "STOPPED",
+                "robot_reason": "Admin disable: x",
+            },
+            "STOPPED",
+            "off while disconnected",
+        ),
+        (
+            {
+                "status": "active",
+                "verification": "connected",
+                "robot_state": "STOPPED",
+                "robot_reason": "break",
+            },
+            "STOPPED",
+            "stopped by the customer",
+        ),
+    ],
+)
+def test_broker_list_says_what_the_robot_does(row, state, label):
+    base = {"id": BROKER, "user_id": CUSTOMER, "email": "c@x.com"}
+    out = am.list_brokers(fetch=lambda *_a: [{**base, **row}])["brokers"][0]
+    assert (out["robot_state"], out["robot_label"]) == (state, label)
+
+
+def test_reactivated_user_gets_a_running_robot_back():
+    db = _db()
+    db.users[str(CUSTOMER)]["status"] = "suspended"
+    plain = db.fetch
+
+    def fetch(sql, *args):
+        if "robot_account_controls c" in sql:
+            assert "= 'RUNNING'" in sql and "Admin suspend:" in sql
+            return [{"broker_account_id": BROKER}]
+        return plain(sql, *args)
+
+    am.set_user_status(
+        CUSTOMER,
+        "reactivate",
+        reason="resolved",
+        actor=_actor(),
+        db=(fetch, db.execute, db.tx),
+    )
+    assert any(
+        "SET state = 'RUNNING'" in sql and args[0] == str(BROKER)
+        for sql, args in db.tx_calls[0]
+    )

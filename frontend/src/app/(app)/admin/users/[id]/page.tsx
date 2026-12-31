@@ -357,7 +357,7 @@ export default function AdminUserDetailPage() {
                     {str(b.broker) || "Broker"} · {str(b.account)}
                   </p>
                   <p className="text-xs text-[var(--fg-muted)]">
-                    {str(b.server)} · {str(b.environment)} · robot {str(b.robot_state).toLowerCase()}
+                    {str(b.server)} · {str(b.environment)} · robot {str(b.robot_label, str(b.robot_state).toLowerCase())}
                     {str(b.verification) ? ` · ${str(b.verification)}` : ""}
                   </p>
                 </div>

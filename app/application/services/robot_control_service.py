@@ -178,6 +178,7 @@ def list_accounts(*, user_id: UUID) -> list[dict[str, Any]]:
                 "verification": str(meta.get("verification") or ""),
                 "robot_state": str(r.get("robot_state") or default_state(meta)),
                 "robot_reason": str(r.get("robot_reason") or ""),
+                "robot_chosen": bool(r.get("robot_state")),
                 "robot_updated_at": (
                     r["robot_updated_at"].isoformat()
                     if r.get("robot_updated_at") is not None
@@ -322,10 +323,17 @@ def robot_status(
     connection: dict[str, Any],
     entitled: bool | None,
     execution_enabled: bool | None = True,
+    account_status: str = "active",
+    chosen: bool = True,
 ) -> dict[str, str]:
     """``execution_enabled``: whether the platform path serving this account
     may submit orders right now (owner gateway: Live Trading Control; worker
-    accounts: multi-account dispatch / LIVE submit flags). None = unknown."""
+    accounts: multi-account dispatch / LIVE submit flags). None = unknown.
+    ``chosen``: False when nobody has started or stopped this robot yet."""
+    if account_status.lower() == "inactive":
+        return {"code": WAITING, "label": "Off · broker disconnected"}
+    if control_state == STOPPED and not chosen:
+        return {"code": STOPPED, "label": "Ready · press Start"}
     if control_state in {PAUSED, STOPPED, EMERGENCY_STOPPED}:
         labels = {
             PAUSED: "Paused · no new entries",

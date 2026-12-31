@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SubscribeRequiredCard } from "@/components/billing/subscribe-required-card";
+import { usePlanAccess } from "@/lib/billing/use-plan-access";
 import { DemoTrialCard } from "@/components/growth/demo-trial-card";
 import { growthApi } from "@/lib/growth/api";
 import { BrokerLogo, Mt5BrandMark } from "@/components/broker/broker-logo";
@@ -552,14 +553,7 @@ export function BrokerConfigWorkspace() {
   const isOperator = canAccessIteOps(user);
   /** Customer accounts waiting for a dedicated worker terminal (never the shared gateway). */
   const [queuedForTerminal, setQueuedForTerminal] = useState(false);
-  const planQ = useQuery({
-    queryKey: ["billing-me"],
-    queryFn: () => billingApi.me(),
-    retry: false,
-    staleTime: 15_000,
-  });
-  const planRequired =
-    !planQ.isLoading && asRecord(asRecord(planQ.data).robot_access).allowed !== true;
+  const { planRequired, loading: planLoading } = usePlanAccess();
   const trialQ = useQuery({
     queryKey: ["growth", "demo-trial"],
     queryFn: growthApi.trial,
@@ -991,7 +985,7 @@ export function BrokerConfigWorkspace() {
     connectMut.isPending || disconnectMut.isPending || saveMut.isPending;
 
   const onConnect = () => {
-    if (planQ.isLoading) {
+    if (planLoading) {
       toast.message("Checking your plan…", { description: "Try again in a moment." });
       return;
     }
