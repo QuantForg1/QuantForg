@@ -70,7 +70,9 @@ def next_unassigned_account(
                AND NOT EXISTS (
                      SELECT 1 FROM public.users u
                       WHERE u.id = a.user_id
-                        AND lower(u.role::text) IN ('owner', 'admin'))
+                        AND (lower(u.role::text) IN ('owner', 'admin')
+                             OR lower(coalesce(u.status::text, 'active'))
+                                IN ('suspended', 'deactivated')))
                -- A slot is used either to verify a new connection, or to
                -- trade for a paying subscriber. A verified account without
                -- an active subscription stays "connected" in the UI but
@@ -92,7 +94,9 @@ def next_unassigned_account(
                              SELECT 1 FROM public.demo_trials t
                               WHERE t.user_id = a.user_id::text
                                 AND t.expires_at > now())))))
-             ORDER BY a.created_at
+             -- Longest wait first. Reconnecting joins the end of the line.
+             ORDER BY coalesce(nullif(a.metadata->>'submitted_at', '')::timestamptz,
+                               a.created_at)
              LIMIT 200
             """,
             list(envs),
@@ -137,7 +141,62 @@ def account_still_active(
     if not rows:
         return False
     # Revoked (removed) or disabled by an admin: free the slot.
-    return str(rows[0].get("status") or "").lower() not in {"revoked", "disabled"}
+    return str(rows[0].get("status") or "").lower() not in {
+        "revoked",
+        "inactive",
+        "disabled",
+    }
+
+
+def finished_accounts(
+    account_ids: set[str], *, fetch: Any | None = None
+) -> list[tuple[str, bool]]:
+    """(account id, was verified) of bound accounts that must give up their slot:
+    disconnected or removed, or verified with no plan or demo trial left.
+
+    A read problem returns nothing, so it never interrupts a working customer.
+    """
+    ids = sorted(account_ids)
+    if not ids:
+        return []
+    if fetch is None:
+        from app.infrastructure.persistence.direct_postgres import (
+            direct_postgres_available,
+            fetch as _fetch,
+        )
+
+        if not direct_postgres_available():
+            return []
+        fetch = _fetch
+    from app.application.services.entitlements import check_trading_entitlement
+
+    out: list[tuple[str, bool]] = []
+    try:
+        rows = fetch(
+            "SELECT id, user_id, lower(status) AS status, environment, "
+            "metadata->>'verification' AS verification "
+            "FROM public.broker_accounts WHERE id = ANY($1::uuid[])",
+            ids,
+        )
+        for r in rows:
+            if str(r["status"]) != "active":
+                out.append((str(r["id"]), False))
+                continue
+            if str(r.get("verification") or "") != "connected":
+                continue
+            ent = check_trading_entitlement(
+                user_id=UUID(str(r["user_id"])),
+                environment=str(r.get("environment") or "") or None,
+            )
+            if not ent.allowed and ent.reason in {
+                "SUBSCRIPTION_INACTIVE",
+                "ACCOUNT_SUSPENDED",
+            }:
+                out.append((str(r["id"]), True))
+    except Exception:
+        logger.exception("finished_accounts_check_failed")
+        return []
+    return out
 
 
 def queue_depth(*, taken_account_ids: set[str], fetch: Any | None = None) -> int:

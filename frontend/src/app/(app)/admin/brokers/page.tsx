@@ -98,7 +98,8 @@ export default function AdminBrokersPage() {
     queryFn: brokerConnectivityApi.mt5WorkerOps,
     enabled: allowed && opsReady && isAuthenticated,
     retry: false,
-    staleTime: 30_000,
+    staleTime: 5_000,
+    refetchInterval: 10_000,
   });
 
   const emailByUserId = useMemo(() => {

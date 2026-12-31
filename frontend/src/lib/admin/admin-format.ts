@@ -79,13 +79,13 @@ export const ACTION_COPY: Record<string, { title: string; body: string; confirm:
   },
   disable: {
     title: "Disconnect this broker?",
-    body: "The robot stops trading on it and its terminal slot is released. The account stays saved and can be enabled again.",
+    body: "The robot stops, MT5 on the VPS logs this account out, and the next waiting customer takes its place by itself. Open trades stay at the broker with their stop loss and take profit. The account stays saved and can be enabled again.",
     confirm: "Disconnect broker",
     danger: true,
   },
   enable: {
     title: "Enable this broker again?",
-    body: "The account becomes available to the robot again. The robot itself stays stopped until the user starts it.",
+    body: "The account becomes available to the robot again. It joins the end of the waiting line. The robot itself stays stopped until the user starts it.",
     confirm: "Enable broker",
     danger: false,
   },

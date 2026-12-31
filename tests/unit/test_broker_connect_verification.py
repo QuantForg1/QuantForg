@@ -176,7 +176,7 @@ def test_status_reports_whether_a_verifier_is_online() -> None:
 
     def fetch_with(n):
         def fetch(sql, *_a):
-            return [{"n": n}] if "mt5_worker_control_plane" in sql else [row]
+            return [{"n": n}] if "last_heartbeat_at" in sql else [row]
 
         return fetch
 
@@ -184,7 +184,7 @@ def test_status_reports_whether_a_verifier_is_online() -> None:
     assert bcv.status_for_user(uuid4(), fetch=fetch_with(2))["verifier_online"] is True
 
     def broken(sql, *_a):
-        if "mt5_worker_control_plane" in sql:
+        if "last_heartbeat_at" in sql:
             raise RuntimeError("db down")
         return [row]
 

@@ -142,7 +142,7 @@ def test_missing_service_token_does_nothing(monkeypatch: pytest.MonkeyPatch) -> 
     ] == ("worker_service_token_missing")
 
 
-def test_provision_guarded_does_not_block_on_stuck_login(
+def test_stuck_login_blocks_neither_the_loop_nor_other_slots(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import threading
@@ -150,35 +150,28 @@ def test_provision_guarded_does_not_block_on_stuck_login(
 
     sup = _sup(_Railway(), monkeypatch)
     release = threading.Event()
+    started: list[str] = []
 
-    def _stuck(**_: object) -> dict[str, object]:
-        release.wait(5)
+    def _provision(*, only: str, **_: object) -> dict[str, object]:
+        started.append(only)
+        if only == "a":
+            release.wait(5)
         return {"ok": True, "slots": {}}
 
-    monkeypatch.setattr(sup, "provision_assigned_accounts", _stuck)
+    monkeypatch.setattr(sup, "provision_assigned_accounts", _provision)
     start = _time.monotonic()
-    sup.provision_guarded(timeout_seconds=0.2)
+    sup.start_logins()
     assert _time.monotonic() - start < 2.0
-    # A second pass must not start while the first is still stuck.
-    sup.provision_guarded(timeout_seconds=0.2)
+    job_b = sup.states["b"].job
+    assert job_b is not None
+    job_b.join(5)
+    # The stuck slot is not started twice; the other one tries again.
+    sup.start_logins()
     release.set()
-
-
-def test_provision_guarded_heartbeats_while_login_is_slow(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import threading
-
-    sup = _sup(_Railway(), monkeypatch)
-    release = threading.Event()
-    beats: list[int] = []
-    monkeypatch.setattr(
-        sup, "provision_assigned_accounts", lambda **_: release.wait(5) or {"ok": True}
-    )
-    monkeypatch.setattr(sup, "heartbeat_once", lambda: beats.append(1) or {})
-    sup.provision_guarded(timeout_seconds=0.6, heartbeat_every_seconds=0.1)
-    release.set()
-    assert len(beats) >= 3
+    for st in sup.states.values():
+        assert st.job is not None
+        st.job.join(5)
+    assert sorted(started) == ["a", "b", "b"]
 
 
 def test_window_titles_are_redacted() -> None:

@@ -21,7 +21,6 @@ def host(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[Path, Path, P
     exe.write_bytes(b"x")
     monkeypatch.setenv("QF_MT5_SLOT_ROOT", str(tmp_path / "slots"))
     monkeypatch.setattr(sl, "_host_lists", lambda: [small, big, tmp_path / "none.dat"])
-    monkeypatch.setattr(sl, "_attempts", {})
     return exe, small, big
 
 
@@ -85,3 +84,17 @@ def test_password_not_blamed_when_the_broker_never_answered(
     monkeypatch.setattr(ms, "journal_auth_state", lambda *_a: "rejected")
     assert ms._not_reached(exe, 1, "Y-Demo", ("", 0), refused) == ""
     assert classify_failure(first) is None
+
+
+def test_brokers_own_list_comes_first(
+    host: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _exe, _small, big = host
+    (tmp_path / "lists").mkdir()
+    own = {n: tmp_path / "lists" / f"{n}.dat" for n in ("exness", "ic-markets")}
+    for n, p in own.items():
+        p.write_bytes(n.encode())
+    monkeypatch.setattr(sl, "_host_lists", lambda: [big, *own.values()])
+    assert sl.candidates("Exness-MT5Trial2")[0] == own["exness"]
+    assert sl.candidates("ICMarketsSC-MT5-3")[0] == own["ic-markets"]
+    assert sl.candidates("Deriv-Demo")[0] == big

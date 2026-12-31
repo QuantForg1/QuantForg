@@ -89,6 +89,12 @@ async def register_worker(
     )
 
 
+@router.get("/slots/{host_code}")
+def slot_map(host_code: str, _: WorkerAuth, api: WorkerApi) -> dict[str, Any]:
+    """Plain ``def``: it reads the database and must not block the event loop."""
+    return api.slot_map(host_code=host_code)
+
+
 @router.get("/assignments/{worker_id}")
 async def get_assignment(
     worker_id: UUID,

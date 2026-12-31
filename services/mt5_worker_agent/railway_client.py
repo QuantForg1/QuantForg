@@ -14,6 +14,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 logger = logging.getLogger("quantforg.mt5_worker_agent.railway")
 
@@ -143,6 +144,10 @@ class RailwayWorkerClient:
                 "platform": "windows-local",
             },
         )
+
+    def slot_map(self, *, host_code: str) -> dict[str, Any]:
+        """Which worker each slot has now, and whether a customer is waiting."""
+        return self._request("GET", f"/api/v1/mt5-workers/slots/{quote(host_code)}")
 
     def get_assignment(self, *, worker_id: str) -> dict[str, Any]:
         return self._request("GET", f"/api/v1/mt5-workers/assignments/{worker_id}")

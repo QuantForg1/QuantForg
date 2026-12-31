@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.domain.exceptions.base import NotFoundError
 from app.presentation.broker_trader_errors import raise_trader_broker_failure
 from app.presentation.dependencies.auth import CurrentUser
+from app.presentation.dependencies.mt5_workers import WorkerApi
 from app.presentation.dependencies.weltrade import WeltradeSvc
 from app.presentation.schemas.weltrade import (
     WeltradeAttachRequest,
@@ -76,7 +77,10 @@ async def weltrade_dashboard(user: CurrentUser, svc: WeltradeSvc) -> dict[str, A
 
 @router.post("/connect")
 async def weltrade_connect(
-    body: WeltradeConnectRequest, user: CurrentUser, svc: WeltradeSvc
+    body: WeltradeConnectRequest,
+    user: CurrentUser,
+    svc: WeltradeSvc,
+    workers: WorkerApi,
 ) -> dict[str, Any]:
     _ = body.remember_on_gateway  # documented UX only — gateway always RAM-only
     if not _is_platform_operator(user):
@@ -93,6 +97,7 @@ async def weltrade_connect(
             )
         # Customers never touch the shared platform terminal: save the
         # account for a dedicated worker terminal instead.
+        workers.sweep_soon()  # a replaced account gives up its terminal
         try:
             return await svc.register_customer_account(
                 user_id=user.id,
@@ -175,11 +180,15 @@ async def weltrade_exposure(user: CurrentUser, svc: WeltradeSvc) -> dict[str, An
 
 
 @router.post("/disconnect")
-async def weltrade_disconnect(user: CurrentUser, svc: WeltradeSvc) -> dict[str, Any]:
+async def weltrade_disconnect(
+    user: CurrentUser, svc: WeltradeSvc, workers: WorkerApi
+) -> dict[str, Any]:
     """Owner: drop the shared platform session. Customer: revoke saved account only."""
     if not _is_platform_operator(user):
         try:
-            return await svc.disconnect_customer_account(user_id=user.id)
+            out = await svc.disconnect_customer_account(user_id=user.id)
+            workers.sweep_soon()
+            return out
         except Exception as exc:
             logger.warning(
                 "weltrade_customer_disconnect_failed",

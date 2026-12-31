@@ -9,10 +9,10 @@ from __future__ import annotations
 import logging
 import os
 import threading
-from pathlib import Path
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from services.mt5_worker_agent.paths import slot_terminal_exe
@@ -37,6 +37,9 @@ logger = logging.getLogger("quantforg.mt5_worker_agent.supervisor")
 
 _RESET_AFTER_INIT_FAILURES = 3
 _RESET_COOLDOWN_SEC = 1800.0
+# Two terminals may start at the same time; a third would starve this host.
+_MAX_PARALLEL_LOGINS = 2
+_CHANGE_POLL_SECONDS = 5.0
 
 
 @dataclass
@@ -55,6 +58,8 @@ class SlotRuntimeState:
     worker_id: str = ""
     railway_ok: bool = False
     revoked: bool = False
+    job: threading.Thread | None = None
+    cancel: threading.Event = field(default_factory=threading.Event)
 
 
 @dataclass
@@ -67,6 +72,9 @@ class LocalWorkerSupervisor:
     slot_ids: list[str] = field(default_factory=list)
     states: dict[str, SlotRuntimeState] = field(default_factory=dict)
     railway: RailwayWorkerClient | None = None
+    _login_gate: threading.Semaphore = field(
+        default_factory=lambda: threading.Semaphore(_MAX_PARALLEL_LOGINS)
+    )
 
     def __post_init__(self) -> None:
         if not self.slot_ids:
@@ -237,6 +245,7 @@ class LocalWorkerSupervisor:
             }
             if hb.get("status") in {401, 403} or hb.get("revoked"):
                 st.revoked = True
+                st.ready = False
                 st.railway_ok = False
                 st.last_error = "revoked_or_unauthorized"
                 logger.warning("railway_heartbeat_revoked slot=%s", slot_id)
@@ -252,17 +261,21 @@ class LocalWorkerSupervisor:
                 )
         return payload
 
-    def refresh_registrations(self) -> dict[str, Any]:
+    def refresh_registrations(
+        self, *, changed: frozenset[str] = frozenset()
+    ) -> dict[str, Any]:
         """Re-register slots that are not ready (idempotent on the backend).
 
         A free lab slot is re-provisioned by the backend for the next waiting
         customer account; the slot then picks up its new worker id here.
+        ``changed`` names slots whose account was taken away on the backend:
+        those are re-registered even while they are ready.
         """
         if self.railway is None:
             return {"ok": False, "error": "railway_client_unavailable"}
         out: dict[str, Any] = {}
         for slot_id, st in self.states.items():
-            if st.ready:
+            if st.ready and slot_id not in changed:
                 continue
             resp = self.railway.register_worker(
                 host_code=self.host_code, slot_id=slot_id
@@ -270,21 +283,119 @@ class LocalWorkerSupervisor:
             new_id = str(resp.get("worker_id") or "")
             if resp.get("ok") and new_id:
                 if new_id != st.worker_id:
+                    if st.worker_id:
+                        self._release_session(slot_id, st)
                     logger.info("slot_rebound slot=%s worker_id=%s", slot_id, new_id)
-                    st.ready = False
-                    st.verified_login = ""
-                    st.verified_server = ""
                 st.worker_id = new_id
                 st.revoked = bool(resp.get("revoked"))
                 st.railway_ok = True
             out[slot_id] = {"ok": bool(resp.get("ok")), "worker_id": new_id or None}
         return {"ok": True, "slots": out}
 
+    def _release_session(self, slot_id: str, st: SlotRuntimeState) -> None:
+        """Log the previous customer out: stop a login, close MT5, forget it.
+
+        Open trades are not touched; they stay at the broker with their stop
+        loss and take profit.
+        """
+        from services.mt5_worker_agent.mt5_session import (
+            clear_portable_saved_login,
+            kill_slot_terminals,
+        )
+
+        st.cancel.set()
+        if st.job is not None:
+            st.job.join(15)
+        st.cancel = threading.Event()
+        st.job = None
+        st.ready = False
+        st.verified_login = ""
+        st.verified_server = ""
+        st.last_error = ""
+        st.init_failures = 0
+        try:
+            exe = Path(self.terminal_exe_for(slot_id))
+            if exe.is_file():
+                kill_slot_terminals(exe)
+                clear_portable_saved_login(exe)
+            logger.info("slot_session_released slot=%s", slot_id)
+        except Exception:
+            logger.exception("slot_session_release_failed slot=%s", slot_id)
+
+    def changed_slots(self) -> frozenset[str] | None:
+        """Slots the backend has re-assigned; None = nothing to do or unknown."""
+        if self.railway is None:
+            return None
+        try:
+            resp = self.railway.slot_map(host_code=self.host_code)
+        except Exception:
+            return None
+        remote = resp.get("slots")
+        if not resp.get("ok") or not isinstance(remote, dict):
+            return None
+        changed = frozenset(
+            slot_id
+            for slot_id, st in self.states.items()
+            if st.worker_id and str(remote.get(slot_id) or "") != st.worker_id
+        )
+        return changed if changed or resp.get("waiting") else None
+
+    def wait_for_change(self, seconds: float) -> None:
+        """Sleep, but act within seconds when an account comes or goes."""
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            time.sleep(max(0.0, min(_CHANGE_POLL_SECONDS, deadline - time.monotonic())))
+            changed = self.changed_slots()
+            if changed is not None:
+                try:
+                    self.refresh_registrations(changed=changed)
+                except Exception:
+                    logger.exception("slot_refresh_cycle_failed")
+                self.start_logins()
+
+    def start_logins(self) -> None:
+        """One background login per slot that needs one; never blocks."""
+        for slot_id, st in self.states.items():
+            if st.ready or st.revoked or not st.worker_id:
+                continue
+            if st.job is not None and st.job.is_alive():
+                continue
+            st.job = threading.Thread(
+                target=self._login_job,
+                args=(slot_id, st.cancel),
+                name=f"slot-login-{slot_id}",
+                daemon=True,
+            )
+            st.job.start()
+
+    def _login_job(self, slot_id: str, cancel: threading.Event) -> None:
+        from services.mt5_worker_agent.auth_process import CANCELLED, run_login
+        from services.mt5_worker_agent.mt5_session import Mt5VerifyResult
+
+        def _login(**kwargs: Any) -> Any:
+            while not self._login_gate.acquire(timeout=1.0):
+                if cancel.is_set():
+                    break
+            else:
+                try:
+                    return run_login(cancel=cancel, **kwargs)
+                finally:
+                    self._login_gate.release()
+            return Mt5VerifyResult(ok=False, trade_allowed=False, error=CANCELLED)
+
+        try:
+            self._log_provision_outcome(
+                self.provision_assigned_accounts(authenticate=_login, only=slot_id)
+            )
+        except Exception:
+            logger.exception("slot_provision_cycle_failed slot=%s", slot_id)
+
     def provision_assigned_accounts(
         self,
         *,
         authenticate: Any | None = None,
         unwrap: Any | None = None,
+        only: str | None = None,
     ) -> dict[str, Any]:
         """Log each assigned slot into its customer's own MT5 account.
 
@@ -312,14 +423,17 @@ class LocalWorkerSupervisor:
             unwrap = unwrap_credential_material
         out: dict[str, Any] = {}
         for slot_id, st in self.states.items():
+            if only is not None and slot_id != only:
+                continue
             if not st.worker_id or st.revoked or st.ready:
                 continue
-            assign = self.railway.get_assignment(worker_id=st.worker_id)
+            worker_id = st.worker_id
+            assign = self.railway.get_assignment(worker_id=worker_id)
             assignment = (assign or {}).get("assignment") or {}
             if not assignment.get("broker_account_id"):
                 out[slot_id] = {"ok": False, "error": "no_assignment"}
                 continue
-            claim = self.railway.claim_sealed_credentials(worker_id=st.worker_id)
+            claim = self.railway.claim_sealed_credentials(worker_id=worker_id)
             envelope = str((claim or {}).get("sealed_envelope") or "")
             if not envelope:
                 st.last_error = str((claim or {}).get("error") or "no_envelope")
@@ -328,7 +442,7 @@ class LocalWorkerSupervisor:
             try:
                 material = unwrap(
                     service_token=token,
-                    worker_id=st.worker_id,
+                    worker_id=worker_id,
                     sealed_envelope=envelope,
                 )
             except ValueError as exc:
@@ -348,6 +462,11 @@ class LocalWorkerSupervisor:
                 continue
             finally:
                 material = {}
+            if st.worker_id != worker_id or result.error == "cancelled:slot_released":
+                # The account was disconnected meanwhile: say nothing about it,
+                # the slot already belongs to someone else.
+                out[slot_id] = {"ok": False, "error": "slot_released"}
+                continue
             if str(result.error or "").startswith("initialize_failed"):
                 st.init_failures += 1
                 if st.init_failures >= _RESET_AFTER_INIT_FAILURES:
@@ -374,7 +493,7 @@ class LocalWorkerSupervisor:
                     "quote_symbol": result.quote_symbol,
                     "host_code": self.host_code,
                     "slot_id": slot_id,
-                    "worker_id": st.worker_id,
+                    "worker_id": worker_id,
                     "source": "windows_mt5_customer_vault",
                     "error": result.error[:200],
                 }
@@ -435,7 +554,7 @@ class LocalWorkerSupervisor:
                 self.refresh_registrations()
             except Exception:
                 logger.exception("slot_refresh_cycle_failed")
-            self.provision_guarded()
+            self.start_logins()
             try:
                 report = self.heartbeat_once()
             except Exception:
@@ -466,7 +585,7 @@ class LocalWorkerSupervisor:
                 railway_ok,
                 len(report["resources"]["terminals"]),
             )
-            time.sleep(interval_seconds)
+            self.wait_for_change(interval_seconds)
 
     @staticmethod
     def _execute_enabled() -> bool:
@@ -518,53 +637,6 @@ class LocalWorkerSupervisor:
 
         root = Path(__file__).resolve().parents[2]
         return check_and_apply(root)
-
-    def provision_guarded(
-        self,
-        *,
-        timeout_seconds: float = 240.0,
-        heartbeat_every_seconds: float = 30.0,
-    ) -> None:
-        """Run one provisioning pass without ever stalling the heartbeat loop.
-
-        A stuck MT5 login/IPC call used to block the whole supervisor, so the
-        worker looked offline for hours. The pass runs in a daemon thread; if it
-        exceeds ``timeout_seconds`` the loop moves on (heartbeat continues) and a
-        second pass is not started until the first one ends.
-        """
-        running = getattr(self, "_provision_thread", None)
-        if running is not None and running.is_alive():
-            logger.warning("slot_provision_still_running")
-            return
-        box: dict[str, Any] = {}
-
-        def _work() -> None:
-            try:
-                box["out"] = self.provision_assigned_accounts()
-            except Exception:
-                logger.exception("slot_provision_cycle_failed")
-
-        thread = threading.Thread(target=_work, name="slot-provision", daemon=True)
-        self._provision_thread = thread
-        thread.start()
-        # Keep the worker visibly online while a slow MT5 login runs: the API
-        # treats a worker silent for >180s as offline ("verification terminal
-        # is temporarily offline"), so heartbeat every ~30s during the wait.
-        deadline = time.monotonic() + timeout_seconds
-        while thread.is_alive() and time.monotonic() < deadline:
-            thread.join(
-                min(heartbeat_every_seconds, max(0.0, deadline - time.monotonic()))
-            )
-            if thread.is_alive():
-                try:
-                    self.heartbeat_once()
-                except Exception:
-                    logger.exception("slot_heartbeat_during_provision_failed")
-        if thread.is_alive():
-            logger.warning("slot_provision_timeout seconds=%s", timeout_seconds)
-            return
-        if "out" in box:
-            self._log_provision_outcome(box["out"])
 
     @staticmethod
     def _log_provision_outcome(outcome: dict[str, Any]) -> None:

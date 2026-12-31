@@ -2049,7 +2049,8 @@ function BrokerVerificationPanel({
     queryFn: () => weltradeApi.connectStatus(),
     refetchInterval: (query) => {
       const state = str(asRecord(query.state.data).state, "");
-      return state === "verifying" ? 2000 : false;
+      if (state !== "verifying") return false;
+      return asRecord(query.state.data).waiting === true ? 10_000 : 2000;
     },
     staleTime: 0,
   });
@@ -2099,6 +2100,41 @@ function BrokerVerificationPanel({
       </div>
     );
   }
+  // In line, or our side is briefly away: the same calm message either way.
+  if (data.waiting === true || data.verifier_online === false) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        data-testid="broker-waiting"
+        className="mb-4 rounded-2xl border border-[color-mix(in_srgb,var(--accent)_35%,var(--border))] bg-[color-mix(in_srgb,var(--accent-soft)_55%,transparent)] px-4 py-4 text-center sm:px-5"
+      >
+        <p className="flex items-center justify-center gap-2 text-sm font-semibold text-[var(--fg)]">
+          <span
+            aria-hidden
+            className="inline-block h-2 w-2 animate-pulse rounded-full bg-[var(--accent)]"
+          />
+          Waiting to connect {broker} {account}
+        </p>
+        <p className="mt-2 text-sm text-[var(--fg-muted)]">
+          Your account is saved. It connects by itself, and we email you as soon as it is
+          connected. You don&apos;t need to submit it again.
+        </p>
+        {onCancel ? (
+          <Button
+            className="mt-3"
+            size="sm"
+            variant="outline"
+            disabled={cancelling}
+            onClick={onCancel}
+          >
+            <Unplug className="h-4 w-4" />
+            {cancelling ? "Disconnecting…" : "Cancel and disconnect"}
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
   return (
     <div
       role="status"
@@ -2125,23 +2161,11 @@ function BrokerVerificationPanel({
           </li>
         ))}
       </ol>
-      {data.verifier_online === false ? (
-        <p
-          data-testid="broker-verifier-offline"
-          className="mt-3 rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,var(--border))] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] px-3 py-2 text-center text-xs text-[var(--fg)]"
-        >
-          Your request is saved. Our verification terminals are not available right now,
-          so the MT5 login runs automatically as soon as one is back; you
-          don&apos;t need to submit it again. We will email you when MT5 accepts
-          or rejects the account.
-        </p>
-      ) : (
         <p className="mt-3 text-center text-xs text-[var(--fg-subtle)]">
-          Your QuantForg trading terminal is logging in now. This usually takes
-          under a minute. This page updates by itself with Connected or Rejected,
-          and we also email you the result.
+          Your QuantForg trading terminal is logging in now. This can take a few
+          minutes. This page updates by itself with Connected or Rejected, and we
+          also email you the result.
         </p>
-      )}
       {onCancel ? (
         <div className="mt-3 text-center">
           <Button

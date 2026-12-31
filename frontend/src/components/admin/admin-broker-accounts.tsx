@@ -12,7 +12,7 @@ import { DeskError, DeskSkeleton } from "@/components/desk/primitives";
 import { ReasonDialog } from "@/components/admin/reason-dialog";
 import { adminManageApi } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/client";
-import { asList, asRecord, str } from "@/lib/desk";
+import { asList, asRecord, num, str } from "@/lib/desk";
 import { ACTION_COPY, brokerActions, brokerStatusTone, formatDate } from "@/lib/admin/admin-format";
 
 type Pending = { id: string; action: "disable" | "enable" | "remove"; label: string };
@@ -27,7 +27,7 @@ export function AdminBrokerAccounts() {
   const q = useQuery({
     queryKey: ["admin-manage-brokers", showRemoved],
     queryFn: () => adminManageApi.brokers(showRemoved),
-    refetchInterval: 30_000,
+    refetchInterval: 10_000,
     retry: false,
   });
   const rows = useMemo(() => asList(asRecord(q.data).brokers).map(asRecord), [q.data]);
@@ -42,9 +42,14 @@ export function AdminBrokerAccounts() {
   const m = useMutation({
     mutationFn: ({ p, reason }: { p: Pending; reason: string }) =>
       adminManageApi.brokerAction(p.id, { action: p.action, reason }),
-    onSuccess: async () => {
-      toast.success("Broker updated");
+    onSuccess: async (_data, { p }) => {
+      toast.success(
+        p.action === "enable"
+          ? "Broker enabled. It joined the waiting line."
+          : "Broker disconnected. The next waiting account takes its place.",
+      );
       setPending(null);
+      void qc.invalidateQueries({ queryKey: ["admin-mt5-worker-ops"] });
       await qc.invalidateQueries({ queryKey: ["admin-manage-brokers"] });
     },
     onError: (e) => {
@@ -59,7 +64,8 @@ export function AdminBrokerAccounts() {
         <div>
           <h2 className="text-sm font-semibold">Broker accounts</h2>
           <p className="text-xs text-[var(--fg-muted)]">
-            Disconnect stops the robot on that account and frees its terminal. Remove also deletes the stored password.
+            Disconnect stops the robot and takes the account off the VPS; the next waiting account connects by itself.
+            Remove also deletes the stored password.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -108,7 +114,12 @@ export function AdminBrokerAccounts() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={brokerStatusTone(status)}>{status}</Badge>
-                  {str(b.verification) ? <Badge tone="neutral">{str(b.verification)}</Badge> : null}
+                  {num(b.waiting_position, 0) > 0 ? (
+                    <Badge tone="warning">Waiting · #{num(b.waiting_position, 0)}</Badge>
+                  ) : str(b.verification, "") ? (
+                    <Badge tone="neutral">{str(b.verification)}</Badge>
+                  ) : null}
+                  {str(b.slot, "") ? <Badge tone="success">On VPS · {str(b.slot)}</Badge> : null}
                   {brokerActions(status).map((a) => (
                     <Button
                       key={a}

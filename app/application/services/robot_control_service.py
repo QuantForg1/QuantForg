@@ -357,7 +357,7 @@ def robot_status(
         REQUIRES_USER_ACTION: "check your MT5 login details",
         DEGRADED: "terminal degraded",
         CONNECTED: "trade permission not yet confirmed",
-        BROKER_VERIFIED: "starting a trading terminal for your account",
+        BROKER_VERIFIED: "waiting to connect; it starts by itself",
     }.get(conn, "status not yet confirmed")
     return {"code": WAITING, "label": f"Not trading · {reason}"}
 
