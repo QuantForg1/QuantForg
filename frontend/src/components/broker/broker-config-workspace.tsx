@@ -566,9 +566,13 @@ export function BrokerConfigWorkspace() {
     retry: false,
     staleTime: 30_000,
   });
-  /** No plan, but the free demo trial is open: they may connect a demo account. */
-  const trialOpen =
-    planRequired && (trialQ.data?.state === "available" || trialQ.data?.state === "active");
+  /**
+   * No plan, but the free demo trial is open (or still loading / unknown):
+   * they may connect a demo account. The server still enforces plan and
+   * trial rules; only an ended or disabled trial asks for payment here.
+   */
+  const trialState = trialQ.data?.state;
+  const trialOpen = planRequired && trialState !== "ended" && trialState !== "off";
   /** Customers without a plan (and no open trial) never see broker, gateway or terminal status. */
   const hideInternals = planRequired && !trialOpen;
   const subscribeCardRef = useRef<HTMLDivElement | null>(null);
@@ -1125,9 +1129,11 @@ export function BrokerConfigWorkspace() {
   });
   const connectState = str(asRecord(connectStatusQ.data).state, "");
   const subscribeTitle =
-    accountLinked || connectState === "verifying" || connectState === "connected"
-      ? "Your broker account is received"
-      : "Subscription required";
+    trialState === "ended"
+      ? "Your free 3-day trial has ended"
+      : accountLinked || connectState === "verifying" || connectState === "connected"
+        ? "Your broker account is received"
+        : "Subscription required";
   const verifyState = str(asRecord(connectStatusQ.data).state, "");
   const verifying =
     verifyState === "verifying" ||
@@ -1339,9 +1345,27 @@ export function BrokerConfigWorkspace() {
             data-testid="broker-trial-note"
             className="mb-5 rounded-2xl border border-[color-mix(in_srgb,var(--accent)_35%,var(--border))] bg-[var(--accent-soft)] px-4 py-3 text-center text-sm text-[var(--fg)]"
           >
-            <span className="font-semibold">No plan yet?</span> Connect an MT5{" "}
-            <span className="font-semibold">demo</span> account and try the robot free for{" "}
-            {trialQ.data?.days ?? 3} days. Live accounts need a plan.
+            {trialState === "active" ? (
+              <>
+                <span className="font-semibold">Free trial active.</span> The robot trades your MT5{" "}
+                <span className="font-semibold">demo</span> account until{" "}
+                {trialQ.data?.expires_at
+                  ? new Date(trialQ.data.expires_at).toLocaleString(undefined, {
+                      day: "numeric",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })
+                  : "the trial ends"}
+                . Live accounts need a plan.
+              </>
+            ) : (
+              <>
+                <span className="font-semibold">Free for {trialQ.data?.days ?? 3} days.</span> Connect an MT5{" "}
+                <span className="font-semibold">demo</span> account and press Start; the trial begins
+                then. Live accounts need a plan.
+              </>
+            )}
           </div>
         ) : null}
 
