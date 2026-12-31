@@ -48,6 +48,9 @@ export HOST
 WORKERS=1
 export WORKERS
 
+# Fewer malloc arenas: the many request threads otherwise keep freed memory.
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
+
 APP_TARGET="app.main:app"
 LIFESPAN_FLAG="on"
 
