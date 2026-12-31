@@ -78,6 +78,7 @@ class LocalWorkerSupervisor:
     slot_ids: list[str] = field(default_factory=list)
     states: dict[str, SlotRuntimeState] = field(default_factory=dict)
     railway: RailwayWorkerClient | None = None
+    _prewarm: threading.Thread | None = None
     _login_gate: threading.Semaphore = field(
         default_factory=lambda: threading.Semaphore(_MAX_PARALLEL_LOGINS)
     )
@@ -383,8 +384,7 @@ class LocalWorkerSupervisor:
         The first start compiles MT5's own examples for minutes. One slot at a
         time, without any account, and only once per slot.
         """
-        running = getattr(self, "_prewarm", None)
-        if running is not None and running.is_alive():
+        if self._prewarm is not None and self._prewarm.is_alive():
             return
         for slot_id, st in self.states.items():
             if st.ready or (st.job is not None and st.job.is_alive()):
@@ -608,8 +608,9 @@ class LocalWorkerSupervisor:
                 self.refresh_registrations()
             except Exception:
                 logger.exception("slot_refresh_cycle_failed")
-            self.start_logins()
+            # Before new logins start: then the last round says which are empty.
             self.prewarm_free_slots()
+            self.start_logins()
             try:
                 report = self.heartbeat_once()
             except Exception:

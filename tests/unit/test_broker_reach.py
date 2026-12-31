@@ -160,3 +160,39 @@ def test_first_login_is_connecting_not_degraded() -> None:
         control_state=rc.RUNNING, connection={"state": rc.CONNECTING}, entitled=True
     )["label"]
     assert label == "Not trading · connecting to your broker"
+
+
+def test_only_empty_slots_are_warmed_up_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from services.mt5_worker_agent import local_supervisor as ls
+
+    class Rail:
+        pass
+
+    sup = ls.LocalWorkerSupervisor(
+        host_code="h",
+        slot_ids=["a", "b", "c"],
+        railway=Rail(),  # type: ignore[arg-type]
+    )
+    warmed: list[str] = []
+    for slot in sup.slot_ids:
+        (tmp_path / slot).mkdir()
+        (tmp_path / slot / "terminal64.exe").write_bytes(b"x")
+    monkeypatch.setattr(
+        sup, "terminal_exe_for", lambda s: str(tmp_path / s / "terminal64.exe")
+    )
+
+    def job(slot_id: str, exe: Path) -> None:
+        warmed.append(slot_id)
+        (exe.parent / ls._PREWARM_MARK).write_text("1", encoding="ascii")
+
+    monkeypatch.setattr(sup, "_prewarm_job", job)
+    sup.states["a"].last_error = "initialize_failed:(-6, 'x')"  # a customer's slot
+    sup.states["b"].last_error = "no_assignment"
+    sup.states["c"].last_error = "credential_material_unavailable"
+    for _ in range(4):
+        sup.prewarm_free_slots()
+        if sup._prewarm is not None:
+            sup._prewarm.join(5)
+    assert warmed == ["b", "c"]
