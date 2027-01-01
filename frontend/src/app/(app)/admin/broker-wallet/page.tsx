@@ -1,5 +1,5 @@
-import { BrokerWallet } from "@/components/wallet/broker-wallet";
+import { FinanceDesk } from "@/components/wallet/finance-desk";
 
 export default function BrokerWalletPage() {
-  return <BrokerWallet />;
+  return <FinanceDesk />;
 }

@@ -1,19 +1,21 @@
-"""Wallet rules in front of the database: amounts, messages, admin only."""
+"""Wallet rules in front of the database: amounts, addresses, provider answers."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 import pytest
 
 from app.application.services import broker_wallet as bw
+from app.application.services.wallet_address import valid_address
 from app.presentation.routers import broker_wallet as router
 
 pytestmark = [pytest.mark.unit]
+
+TRON = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
 
 
 def _row(**over: Any) -> dict[str, Any]:
@@ -21,48 +23,154 @@ def _row(**over: Any) -> dict[str, Any]:
         "id": uuid4(),
         "reference": "D-1",
         "kind": "deposit",
-        "method": "bank",
+        "method": "usdttrc20",
         "amount": Decimal("50"),
-        "status": "completed",
+        "status": "waiting",
         "created_at": datetime.now(UTC),
+        "checked_at": None,
+        "pay_amount": "50",
+        "provider_payment_id": "77",
         **over,
     }
 
 
-@pytest.mark.parametrize("bad", ["", "abc", "9.99", "10000.01", "-50", "NaN", "10.005"])
+class Pay:
+    def __init__(self, **answer: Any) -> None:
+        self.answer = {
+            "payment_id": 77,
+            "pay_address": TRON,
+            "pay_amount": 50,
+            "pay_currency": "usdttrc20",
+            "order_id": "D-1",
+            "price_currency": "usd",
+            "price_amount": 50,
+            "actually_paid": 50,
+            **answer,
+        }
+        self.sent: list[dict[str, Any]] = []
+
+    def create_payment(self, body: dict[str, Any]) -> dict[str, Any]:
+        self.sent.append(body)
+        return self.answer
+
+    def get_payment(self, payment_id: str) -> dict[str, Any]:
+        assert payment_id == "77"
+        return self.answer
+
+
+@pytest.mark.parametrize(
+    "bad", ["", "abc", "19.99", "10000.01", "-50", "NaN", "20.005"]
+)
 def test_bad_amounts_never_reach_the_database(bad: str) -> None:
     with pytest.raises(bw.WalletError) as err:
         bw.parse_amount(bad)
     assert err.value.code == "AMOUNT" and err.value.status == 422
 
 
-def test_request_is_sent_with_its_key_and_shown_in_plain_words() -> None:
+@pytest.mark.parametrize(
+    ("network", "address", "ok"),
+    [
+        ("tron", TRON, True),
+        ("tron", TRON[:-1] + "u", False),
+        ("tron", "0xdAC17F958D2ee523a2206206994597C13D831ec7", False),
+        ("evm", "0xdAC17F958D2ee523a2206206994597C13D831ec7", True),
+        ("evm", "0xdAC17F958D2ee523a2206206994597C13D831ec", False),
+        ("evm", "0x" + "0" * 40, False),
+        ("bitcoin", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", True),
+        ("bitcoin", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb", False),
+        ("bitcoin", "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4", True),
+        ("bitcoin", "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5", False),
+        (
+            "bitcoin",
+            "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0",
+            True,
+        ),
+        ("litecoin", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", False),
+    ],
+)
+def test_addresses_are_checked_for_their_network(
+    network: str, address: str, ok: bool
+) -> None:
+    assert valid_address(network, address) is ok
+
+
+def _settled(answer: Pay, row: dict[str, Any] | None = None) -> tuple[Any, ...] | None:
     calls: list[tuple[Any, ...]] = []
 
-    def fetch(*a: Any) -> list[dict[str, Any]]:
-        calls.append(a)
-        return [_row()]
+    def fetch(sql: str, *args: Any) -> list[dict[str, Any]]:
+        calls.append((sql, *args))
+        return [{**_row(), "status": args[1]}]
 
-    out = bw.create_request(
-        uuid4(),
-        kind="deposit",
-        method="bank",
-        amount="50",
-        idempotency_key="k" * 10,
-        fetch=fetch,
-    )
-    assert out["amount"] == "50.00" and out["method_label"] == "Bank transfer"
-    assert "k" * 10 in calls[0]
-    with pytest.raises(bw.WalletError):
-        bw.create_request(
-            uuid4(),
-            kind="deposit",
-            method="cash",
-            amount="50",
-            idempotency_key="k" * 10,
-            fetch=fetch,
-        )
-    assert len(calls) == 1
+    bw._sync(row or _row(), answer, fetch)
+    return calls[0] if calls else None
+
+
+@pytest.mark.parametrize(
+    ("answer", "status", "credit"),
+    [
+        ({"payment_status": "waiting", "actually_paid": 0}, "waiting", None),
+        ({"payment_status": "confirmed"}, "waiting", None),
+        ({"payment_status": "finished"}, "completed", Decimal("50")),
+        ({"payment_status": "finished", "actually_paid": 30}, "review", None),
+        ({"payment_status": "finished", "actually_paid": 90}, "review", None),
+        ({"payment_status": "finished", "pay_currency": "trx"}, "review", None),
+        ({"payment_status": "partially_paid", "actually_paid": 9}, "review", None),
+        ({"payment_status": "expired"}, "expired", None),
+        ({"payment_status": "failed"}, "failed", None),
+    ],
+)
+def test_only_an_exact_finished_payment_is_credited(
+    answer: dict[str, Any], status: str, credit: Decimal | None
+) -> None:
+    call = _settled(Pay(**answer))
+    assert call is not None and call[2] == status and call[3] == credit
+
+
+def test_someone_elses_payment_changes_nothing() -> None:
+    for other in ({"order_id": "D-2"}, {"price_amount": 5}, {"price_currency": "eur"}):
+        assert _settled(Pay(payment_status="finished", **other)) is None
+    done = _row(status="completed")
+    assert _settled(Pay(payment_status="finished"), done) is None
+
+
+def test_deposit_shows_only_a_complete_address_for_the_chosen_coin() -> None:
+    def open_deposit(pay: Pay) -> tuple[dict[str, Any] | None, list[str]]:
+        seen: list[str] = []
+
+        def fetch(sql: str, *args: Any) -> list[dict[str, Any]]:
+            seen.append(sql.split("(")[0])
+            if sql.startswith("UPDATE"):
+                return [_row(address=args[2], pay_amount=args[4])]
+            return [_row(address="", provider_payment_id=None)]
+
+        try:
+            out = bw.create_deposit(
+                uuid4(),
+                coin="usdttrc20",
+                amount="50",
+                idempotency_key="k" * 10,
+                staff=True,
+                provider=pay,
+                callback_url="https://api.test/ipn",
+                fetch=fetch,
+            )
+        except bw.WalletError as exc:
+            assert exc.code == "PROVIDER"
+            out = None
+        return out, seen
+
+    good = Pay()
+    out, _ = open_deposit(good)
+    assert out and out["address"] == TRON and out["pay_amount"] == "50"
+    assert good.sent[0]["order_id"] == "D-1"
+    for broken in (
+        {"pay_address": ""},
+        {"pay_currency": "usdtbsc"},
+        {"pay_address": TRON[:-1] + "u"},
+        {"pay_amount": None},
+    ):
+        out, seen = open_deposit(Pay(**broken))
+        assert out is None and "broker_wallet_settle" in seen[-1]
 
 
 def test_database_refusals_become_clear_messages() -> None:
@@ -80,15 +188,22 @@ def test_database_refusals_become_clear_messages() -> None:
     assert err.value.status == 503 and "secret" not in err.value.message
 
 
-def test_empty_wallet_is_zero_practice_money() -> None:
-    out = bw.overview(uuid4(), fetch=lambda *_a: [])
-    assert out["balance"] == "0.00" and out["real_money"] is False
-    assert not any(m["can_withdraw"] for m in out["methods"])
+def test_clients_cannot_deposit_before_opening() -> None:
+    assert bw.overview(uuid4(), fetch=lambda *_a: [])["can_deposit"] is False
+    assert bw.overview(uuid4(), staff=True, fetch=lambda *_a: [])["can_deposit"] is True
 
 
-def test_every_route_is_admin_only_and_real_money_is_refused_in_sql() -> None:
+def test_every_route_needs_a_login_and_the_desk_needs_an_admin() -> None:
     for route in router.router.routes:
         names = {d.call.__qualname__ for d in route.dependant.dependencies}  # type: ignore[attr-defined]
-        assert any(n.startswith("require_roles") for n in names), route
-    sql = next(Path("supabase/migrations").glob("*_broker_wallet_practice.sql"))
-    assert sql.read_text().count("CHECK (mode = 'practice')") == 2
+        path = route.path  # type: ignore[attr-defined]
+        if "/desk" in path:
+            assert any(n.startswith("require_roles") for n in names), path
+        elif not path.endswith("/ipn"):
+            assert "get_current_user" in names, path
+
+
+def test_small_coin_amounts_have_no_exponent() -> None:
+    assert bw._plain(4.2e-05) == "0.000042"
+    assert bw._plain("100") == "100"
+    assert bw._plain(100.03999999999999) == "100.04"

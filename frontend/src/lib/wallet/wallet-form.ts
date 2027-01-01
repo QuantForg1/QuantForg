@@ -25,9 +25,27 @@ export function amountProblem(input: {
   return "";
 }
 
-export const STATUS: Record<string, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
+type Tone = "success" | "warning" | "danger" | "neutral";
+
+export const STATUS: Record<string, { label: string; tone: Tone }> = {
+  waiting: { label: "Awaiting payment", tone: "warning" },
+  review: { label: "In review", tone: "warning" },
   pending: { label: "In review", tone: "warning" },
+  processing: { label: "Sending", tone: "warning" },
   completed: { label: "Completed", tone: "success" },
   rejected: { label: "Rejected", tone: "danger" },
   cancelled: { label: "Cancelled", tone: "neutral" },
+  expired: { label: "Expired", tone: "neutral" },
+  failed: { label: "Not completed", tone: "danger" },
 };
+
+/** 0 waiting for the transfer, 1 seen on the network, 2 added to the balance. */
+export function depositStep(status: string, provider: string): 0 | 1 | 2 {
+  if (status === "completed") return 2;
+  return ["confirming", "confirmed", "sending", "finished"].includes(provider) ? 1 : 0;
+}
+
+/** "0xdAC1…1ec7": enough to compare, short enough for a phone. */
+export function shortAddress(value: string): string {
+  return value.length > 16 ? `${value.slice(0, 8)}…${value.slice(-6)}` : value;
+}

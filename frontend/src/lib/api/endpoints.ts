@@ -3887,16 +3887,25 @@ export const platformApi = {
 /** Broker wallet: practice money, admins only (see app/application/services/broker_wallet.py). */
 export const brokerWalletApi = {
   get: () => apiFetch<Record<string, unknown>>("/broker-wallet"),
-  request: (body: { kind: string; method: string; amount: string; idempotency_key: string }) =>
-    apiFetch<Record<string, unknown>>("/broker-wallet/requests", { method: "POST", body }),
+  deposit: (body: { coin: string; amount: string; idempotency_key: string }) =>
+    apiFetch<Record<string, unknown>>("/broker-wallet/deposits", { method: "POST", body }),
+  withdraw: (body: { coin: string; amount: string; address: string; idempotency_key: string }) =>
+    apiFetch<Record<string, unknown>>("/broker-wallet/withdrawals", { method: "POST", body }),
+  one: (id: string) =>
+    apiFetch<Record<string, unknown>>(`/broker-wallet/requests/${encodeURIComponent(id)}`),
   cancel: (id: string) =>
     apiFetch<Record<string, unknown>>(`/broker-wallet/requests/${encodeURIComponent(id)}/cancel`, {
       method: "POST",
       body: {},
     }),
   desk: () => apiFetch<Record<string, unknown>>("/broker-wallet/desk"),
-  decide: (id: string, body: { action: "approve" | "reject"; note: string }) =>
-    apiFetch<Record<string, unknown>>(`/broker-wallet/desk/requests/${encodeURIComponent(id)}`, {
+  decideWithdrawal: (id: string, body: { action: "start" | "sent" | "reject"; note?: string; txid?: string }) =>
+    apiFetch<Record<string, unknown>>(`/broker-wallet/desk/withdrawals/${encodeURIComponent(id)}`, {
+      method: "POST",
+      body,
+    }),
+  decideDeposit: (id: string, body: { action: "credit" | "reject"; amount?: string; note?: string }) =>
+    apiFetch<Record<string, unknown>>(`/broker-wallet/desk/deposits/${encodeURIComponent(id)}`, {
       method: "POST",
       body,
     }),

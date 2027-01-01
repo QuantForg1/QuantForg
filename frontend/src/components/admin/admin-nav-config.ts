@@ -110,7 +110,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       {
         label: "Broker wallet",
         href: "/admin/broker-wallet",
-        hint: "Practice deposits, withdrawals and approvals",
+        hint: "Client balances, withdrawals to pay, deposits to review",
         icon: Wallet,
       },
       {

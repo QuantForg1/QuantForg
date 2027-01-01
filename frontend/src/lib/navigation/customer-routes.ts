@@ -35,6 +35,7 @@ export const CUSTOMER_ROUTES: readonly string[] = [
   "/whats-new",
   "/shortcuts",
   "/wallet",
+  "/funds",
   "/ai-trading-intelligence",
   "/decision-evidence",
   "/ai-robot",
