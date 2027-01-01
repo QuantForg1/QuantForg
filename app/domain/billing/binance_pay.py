@@ -9,7 +9,7 @@ import secrets
 import time
 from decimal import Decimal
 from typing import Any
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from core.logging import get_logger
@@ -17,6 +17,36 @@ from core.logging import get_logger
 logger = get_logger(__name__)
 
 BASE = "https://bpay.binanceapi.com"
+
+
+# Binance answers 451 or 403 to servers in places it does not serve.
+BLOCKED = (403, 451)
+RECHECK_SECONDS = 600
+_reach = {"at": 0.0, "ok": 0.0}
+
+
+def reachable() -> bool:
+    """Whether Binance Pay serves this server; asked at most every ten minutes."""
+    now = time.monotonic()
+    if _reach["at"] and now - _reach["at"] < RECHECK_SECONDS:
+        return bool(_reach["ok"])
+    req = Request(  # noqa: S310  (fixed https host)
+        f"{BASE}/binancepay/openapi/certificates",
+        data=b"{}",
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlopen(req, timeout=5):  # noqa: S310
+            ok = True
+    except HTTPError as exc:
+        ok = exc.code not in BLOCKED
+    except OSError:
+        ok = False
+    if not ok:
+        logger.warning("binance_pay_not_reachable_from_here")
+    _reach.update(at=now, ok=float(ok))
+    return ok
 
 
 def trade_no(reference: str) -> str:
@@ -53,6 +83,8 @@ class BinancePayClient:
                 parsed = json.loads(resp.read().decode("utf-8"))
         except (URLError, OSError, ValueError) as exc:
             code = getattr(exc, "code", None)
+            if code in BLOCKED:
+                _reach.update(at=time.monotonic(), ok=0.0)
             logger.warning("binance_pay_failed", path=path, status=code)
             raise RuntimeError("Binance Pay is not reachable") from exc
         data = parsed.get("data") if isinstance(parsed, dict) else None

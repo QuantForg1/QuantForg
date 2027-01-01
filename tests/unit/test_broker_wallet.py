@@ -219,9 +219,9 @@ def test_every_route_needs_a_login_and_the_desk_needs_an_admin() -> None:
 
 
 def test_small_coin_amounts_have_no_exponent() -> None:
-    assert bw._plain(4.2e-05) == "0.000042"
-    assert bw._plain("100") == "100"
-    assert bw._plain(100.03999999999999) == "100.04"
+    assert bw.plain_amount(4.2e-05) == "0.000042"
+    assert bw.plain_amount("100") == "100"
+    assert bw.plain_amount(100.03999999999999) == "100.04"
 
 
 class Binance:

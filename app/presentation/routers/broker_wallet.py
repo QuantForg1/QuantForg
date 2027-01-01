@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 
 from app.application.dto.auth import AuthUserDTO
 from app.application.services import broker_wallet as bw
-from app.domain.billing.binance_pay import BinancePayClient
+from app.domain.billing.binance_pay import BinancePayClient, reachable
 from app.domain.billing.nowpayments import (
     NowPaymentsLiveClient,
     verify_ipn_signature,
@@ -83,7 +83,7 @@ def payment_providers(settings: Config) -> bw.Providers:
         ),
         binance=(
             BinancePayClient(api_key=bn_key, secret_key=bn_secret)
-            if bn_key and bn_secret
+            if bn_key and bn_secret and reachable()
             else None
         ),
     )
@@ -92,13 +92,13 @@ def payment_providers(settings: Config) -> bw.Providers:
 Pay = Annotated[bw.Providers, Depends(payment_providers)]
 
 
-def _callback_url(settings: Settings, path: str) -> str:
+def api_base(settings: Settings) -> str:
     base = (settings.public_api_url or "").rstrip("/")
     domain = str(settings.railway_public_domain or "").strip()
     if not base and domain:
         base = f"https://{domain}/api/v1"
     base = base or "https://quantforg-production-a5773849.up.railway.app/api/v1"
-    return f"{base}/broker-wallet/{path}"
+    return base
 
 
 async def _run(call: Callable[..., Any], *a: Any, **k: Any) -> Any:
@@ -146,8 +146,8 @@ async def create_deposit(
         idempotency_key=body.idempotency_key,
         staff=user.role in STAFF,
         providers=pay,
-        callback_url=_callback_url(settings, "ipn"),
-        order_url=_callback_url(settings, "binance"),
+        callback_url=f"{api_base(settings)}/broker-wallet/ipn",
+        order_url=f"{api_base(settings)}/broker-wallet/binance",
         return_url=f"{(settings.public_app_url or SITE).rstrip('/')}/funds/deposit",
     )
     return out
@@ -220,12 +220,13 @@ async def order_notification(request: Request, pay: Pay) -> dict[str, Any]:
 
 @router.get("/desk")
 async def finance_desk(
-    _user: AdminUser, pay: Pay, later: BackgroundTasks
+    _user: AdminUser, pay: Pay, settings: Config, later: BackgroundTasks
 ) -> dict[str, Any]:
     _check_later(later, pay)
     out: dict[str, Any] = await _run(bw.desk)
     out["provider_ready"] = pay.crypto is not None
     out["binance_ready"] = pay.binance is not None
+    out["binance_keys"] = bool(_secret(settings.binance_pay_api_key))
     return out
 
 

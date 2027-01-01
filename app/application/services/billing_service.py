@@ -2193,6 +2193,7 @@ class BillingService:
         order: Any,
         payment_id: str,
         pay_currency: str | None,
+        provider: str = "nowpayments",
     ) -> str:
         """Activate license only after verified finished LIVE payment."""
         if str(order["status"]) == "active":
@@ -2262,7 +2263,11 @@ class BillingService:
             .mappings()
             .first()
         )
-        notes = f"Activated via NOWPayments LIVE order {order['order_code']}"
+        notes = (
+            f"Activated via Binance Pay order {order['order_code']}"
+            if provider == "binance_pay"
+            else f"Activated via NOWPayments LIVE order {order['order_code']}"
+        )
         if existing is not None:
             await session.execute(
                 text("""
@@ -2309,11 +2314,12 @@ class BillingService:
                 SET subscription_plan_id = :plan_id,
                     subscription_status = 'active',
                     subscription_expires_at = :expires_at,
-                    subscription_provider = 'nowpayments',
+                    subscription_provider = :provider,
                     updated_at = timezone('utc', now())
                 WHERE id = :user_id
                 """),
             {
+                "provider": provider,
                 "plan_id": str(order["plan_id"]),
                 "expires_at": grace_end,
                 "user_id": user_id,

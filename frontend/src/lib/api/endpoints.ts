@@ -602,12 +602,9 @@ export const billingApi = {
       method: "POST",
       body: {},
     }),
-  checkout: (body: {
-    plan_id: string;
-    pay_currency?: string;
-    success_url?: string;
-    cancel_url?: string;
-  }) =>
+  payment: (orderCode: string) =>
+    apiFetch<Record<string, unknown>>(`/billing/payments/${encodeURIComponent(orderCode)}`),
+  checkout: (body: { plan_id: string; method: string }) =>
     apiFetch<Record<string, unknown>>("/billing/checkout", {
       method: "POST",
       body,

@@ -344,13 +344,61 @@ def _settle(
     )
 
 
-def _plain(value: Any) -> str:
+def plain_amount(value: Any) -> str:
     """Coin amount without an exponent, so it can be pasted into a wallet."""
     number = _decimal(value)
     if number >= Decimal("0.001"):  # drops float noise like 100.03999999999999
         number = round(number, 8)
     text = f"{number:f}"
     return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+class CoinPayment(NamedTuple):
+    payment_id: str
+    address: str
+    extra_id: str
+    pay_amount: str
+    expires: datetime | None
+
+
+def open_coin_payment(
+    provider: Provider,
+    *,
+    coin: str,
+    usd: Decimal,
+    reference: str,
+    description: str,
+    callback_url: str,
+) -> CoinPayment:
+    payment = provider.create_payment(
+        {
+            "price_amount": float(usd),
+            "price_currency": "usd",
+            "pay_currency": coin,
+            "order_id": reference,
+            "order_description": description,
+            "ipn_callback_url": callback_url,
+        }
+    )
+    payment_id = str(payment.get("payment_id") or "")
+    address = str(payment.get("pay_address") or "")
+    pay_amount = plain_amount(payment.get("pay_amount"))
+    # The client is told this coin and network: never show another one.
+    if (
+        not payment_id
+        or not address
+        or _decimal(pay_amount) <= 0
+        or str(payment.get("pay_currency") or "").lower() != coin
+        or not valid_address(COINS[coin].network, address)
+    ):
+        raise RuntimeError("incomplete payment")
+    raw = str(payment.get("expiration_estimate_date") or "")
+    try:
+        expires = datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else None
+    except ValueError:
+        expires = None
+    extra = str(payment.get("payin_extra_id") or "")
+    return CoinPayment(payment_id, address, extra, pay_amount, expires)
 
 
 def create_deposit(
@@ -379,46 +427,26 @@ def create_deposit(
         return _open_order(row, providers, return_url, order_url, fetch)
     assert provider is not None
     try:
-        payment = provider.create_payment(
-            {
-                "price_amount": float(usd),
-                "price_currency": "usd",
-                "pay_currency": coin,
-                "order_id": row["reference"],
-                "order_description": "QuantForg wallet deposit",
-                "ipn_callback_url": callback_url,
-            }
+        paid = open_coin_payment(
+            provider,
+            coin=coin,
+            usd=usd,
+            reference=str(row["reference"]),
+            description="QuantForg wallet deposit",
+            callback_url=callback_url,
         )
-        payment_id = str(payment.get("payment_id") or "")
-        address = str(payment.get("pay_address") or "")
-        pay_amount = _plain(payment.get("pay_amount"))
-        # The client is told this coin and network: never show another one.
-        if (
-            not payment_id
-            or not address
-            or _decimal(pay_amount) <= 0
-            or str(payment.get("pay_currency") or "").lower() != coin
-            or not valid_address(COINS[coin].network, address)
-        ):
-            raise RuntimeError("incomplete payment")
     except (RuntimeError, ValueError) as exc:
         logger.warning("broker_wallet_provider_failed", coin=coin, error=str(exc)[:200])
         _settle(fetch, row["id"], "failed", provider_status="not_created")
         raise WalletError("PROVIDER") from exc
-    expires = None
-    raw = str(payment.get("expiration_estimate_date") or "")
-    try:
-        expires = datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else None
-    except ValueError:
-        expires = None
     return _opened(
         fetch,
         row,
-        payment_id=payment_id,
-        address=address,
-        extra_id=str(payment.get("payin_extra_id") or ""),
-        pay_amount=pay_amount,
-        expires=expires,
+        payment_id=paid.payment_id,
+        address=paid.address,
+        extra_id=paid.extra_id,
+        pay_amount=paid.pay_amount,
+        expires=paid.expires,
     )
 
 
@@ -448,7 +476,7 @@ def _open_order(
         payment_id=f"bpay:{row['reference']}",
         address=link,
         extra_id="",
-        pay_amount=_plain(usdt),
+        pay_amount=plain_amount(usdt),
         expires=None,
     )
 
@@ -496,7 +524,7 @@ def _sync_order(
         logger.error("broker_wallet_payment_mismatch", reference=row["reference"])
         return row
     state = str(order.get("status") or "").upper()
-    amount = _plain(order.get("orderAmount"))
+    amount = plain_amount(order.get("orderAmount"))
     status, credit, paid = str(row["status"]), None, ""
     if state == "PAID":
         paid = amount
@@ -564,7 +592,7 @@ def _sync(row: dict[str, Any], providers: Providers, fetch: Fetch | None) -> Any
         logger.error("broker_wallet_payment_mismatch", reference=row["reference"])
         return row
     state = str(payment.get("payment_status") or "").lower()
-    paid = _plain(payment.get("actually_paid"))
+    paid = plain_amount(payment.get("actually_paid"))
     due = _decimal(row["pay_amount"])
     status, credit = str(row["status"]), None
     if state == "finished":
@@ -660,7 +688,7 @@ def handle_notification(
             parent["amount"],
             f"provider-{payment_id}",
             parent["address"],
-            _plain(payload.get("actually_paid")),
+            plain_amount(payload.get("actually_paid")),
             payment_id,
             state,
         )
@@ -669,18 +697,24 @@ def handle_notification(
     return {"ok": True, "status": "unknown"}
 
 
-def handle_order_notification(
-    payload: dict[str, Any], *, providers: Providers, fetch: Fetch | None = None
-) -> None:
-    """Only a hint: nothing in it is trusted, the order is asked for again."""
+def trade_number(payload: dict[str, Any]) -> str:
+    """The order number inside a Binance Pay call, empty when it is not one."""
     data = payload.get("data")
     if isinstance(data, str):
         try:
             data = json.loads(data)
         except ValueError:
-            return
+            return ""
     number = str(data.get("merchantTradeNo") or "") if isinstance(data, dict) else ""
-    if not number.isalnum() or len(number) > 32:
+    return number if number.isalnum() and len(number) <= 32 else ""
+
+
+def handle_order_notification(
+    payload: dict[str, Any], *, providers: Providers, fetch: Fetch | None = None
+) -> None:
+    """Only a hint: nothing in it is trusted, the order is asked for again."""
+    number = trade_number(payload)
+    if not number.startswith("D"):
         return
     rows = _call(
         fetch,
