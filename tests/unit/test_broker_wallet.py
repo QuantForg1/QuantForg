@@ -394,14 +394,24 @@ def test_binance_pay_goes_off_when_payments_cannot_be_confirmed(
         raise HTTPError(req.full_url, 400, "", Message(), io.BytesIO(body))
 
     monkeypatch.setattr(bp, "urlopen", urlopen)
-    monkeypatch.setattr(bp, "_reach", {"at": 0.0, "ok": 0.0})
+    monkeypatch.setattr(bp, "_state", {"at": 0.0, "ok": 0.0})
+    monkeypatch.setattr(bp, "_refused", {"number": ""})
     client = BinancePayClient(api_key="id", secret_key="sec")
-    assert bp.reachable()  # a plain 400 still means Binance serves us
+
+    def usable() -> bool:
+        bp._state["at"] = 0.0  # ask again
+        return client.usable()
+
+    assert not usable()  # no answer we understand
     body = b'{"status":"FAIL","code":"400202","errorMessage":"no order"}'
+    assert usable()
+    body = b'{"status":"FAIL","code":"400606","errorMessage":"no accessibility"}'
+    assert not usable()
+    # A real lookup was refused: a good-looking check does not turn it back on.
     with pytest.raises(bp.BinanceRefused):
         client.find_order("D-1")
-    assert bp.reachable()
-    body = b'{"status":"FAIL","code":"400004","errorMessage":"key"}'
-    with pytest.raises(bp.BinanceRefused):
-        client.find_order("D-1")
-    assert not bp.reachable()
+    body = b'{"status":"FAIL","code":"400202","errorMessage":"no order"}'
+    assert not usable()
+    good = b'{"status":"SUCCESS","data":{"status":"INITIAL"}}'
+    monkeypatch.setattr(bp, "urlopen", lambda *_a, **_k: io.BytesIO(good))
+    assert usable()
