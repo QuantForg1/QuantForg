@@ -1,6 +1,7 @@
-"""Broker wallet: crypto deposits, withdrawals and balance.
+"""Broker wallet: deposits, withdrawals and balance.
 
-Deposits go through the same payment provider as billing. A deposit is credited
+Crypto goes through the same payment provider as billing; mobile money and
+cards through Flutterwave's hosted checkout. A deposit is credited
 only from what the provider's own API answers, never from the browser or from
 the notification alone. Withdrawals are paid by staff and need a transaction id.
 
@@ -13,7 +14,9 @@ a balanced double-entry record (see the 20270101190000 migration).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, NamedTuple, Protocol
@@ -36,13 +39,52 @@ class Coin(NamedTuple):
 
 # Keys are the provider's currency codes.
 COINS: dict[str, Coin] = {
+    "btc": Coin("Bitcoin", "BTC", "Bitcoin", "bitcoin"),
     "usdttrc20": Coin("Tether", "USDT", "TRON (TRC20)", "tron"),
     "usdtbsc": Coin("Tether", "USDT", "BNB Smart Chain (BEP20)", "evm"),
     "usdterc20": Coin("Tether", "USDT", "Ethereum (ERC20)", "evm"),
-    "btc": Coin("Bitcoin", "BTC", "Bitcoin", "bitcoin"),
     "eth": Coin("Ethereum", "ETH", "Ethereum", "evm"),
-    "ltc": Coin("Litecoin", "LTC", "Litecoin", "litecoin"),
+    "sol": Coin("Solana", "SOL", "Solana", "solana"),
 }
+
+
+class Checkout(NamedTuple):
+    """A way to pay on Flutterwave's own page, in the client's currency."""
+
+    group: str
+    label: str
+    place: str
+    currency: str
+    option: str
+    phone: str
+
+
+CHECKOUTS: dict[str, Checkout] = {
+    "momo_rw": Checkout(
+        "mobile_money",
+        "MTN, Airtel",
+        "Rwanda",
+        "RWF",
+        "mobilemoneyrwanda",
+        r"^\+2507[2389]\d{7}$",
+    ),
+    "momo_ke": Checkout(
+        "mobile_money", "M-Pesa", "Kenya", "KES", "mpesa", r"^\+254[17]\d{8}$"
+    ),
+    "momo_tz": Checkout(
+        "mobile_money",
+        "Vodacom M-Pesa, Airtel",
+        "Tanzania",
+        "TZS",
+        "mobilemoneytanzania",
+        r"^\+255[67]\d{8}$",
+    ),
+    "card": Checkout("card", "Card", "Visa, Mastercard", "USD", "card", ""),
+}
+CARD_REFUND = "Refund to the card used"
+# Shown on the payment page. A method is ready only when a provider that takes
+# it is connected; the page never lets a client start one that is not.
+METHODS = ("crypto", "mobile_money", "card", "binance_pay")
 MIN_AMOUNT = Decimal("20")
 MAX_AMOUNT = Decimal("10000")
 MAX_OPEN = 3
@@ -52,13 +94,17 @@ WATCH_DAYS = 8
 
 _MESSAGES: dict[str, tuple[int, str]] = {
     "AMOUNT": (422, f"Enter an amount from ${MIN_AMOUNT} to ${MAX_AMOUNT:,}."),
-    "METHOD": (422, "Choose a coin."),
-    "ADDRESS": (422, "This address is not valid for the chosen network."),
+    "METHOD": (422, "Choose a payment method."),
+    "NOT_READY": (409, "This payment method is not available yet."),
+    "ADDRESS": (422, "This address or number is not valid for the chosen method."),
     "TXID": (422, "Enter the transaction ID of the payment."),
     "NOTE": (422, "Write the reason the client will see."),
     "NOT_OPEN": (403, "Deposits are not open yet."),
     "NOT_ENOUGH_BALANCE": (409, "Your available balance is lower than this amount."),
-    "USE_DEPOSIT_METHOD": (409, "Withdraw in a coin you have already deposited with."),
+    "USE_DEPOSIT_METHOD": (
+        409,
+        "Withdraw to a method you have already deposited with.",
+    ),
     "TOO_MANY_PENDING": (
         409,
         f"You already have {MAX_OPEN} withdrawals in progress. "
@@ -74,7 +120,7 @@ _MESSAGES: dict[str, tuple[int, str]] = {
     "ALREADY_DECIDED": (409, "This request has already moved on. Refresh the page."),
     "PROVIDER": (
         502,
-        "We could not open this payment. Try a higher amount or another coin.",
+        "We could not open this payment. Try a higher amount or another method.",
     ),
 }
 
@@ -92,6 +138,25 @@ class Provider(Protocol):
     def create_payment(self, body: dict[str, Any]) -> dict[str, Any]: ...
 
     def get_payment(self, payment_id: str) -> dict[str, Any]: ...
+
+
+class CheckoutProvider(Protocol):
+    def price(self, usd: Decimal, currency: str) -> Decimal: ...
+
+    def checkout(self, body: dict[str, Any]) -> str: ...
+
+    def find(self, reference: str) -> dict[str, Any] | None: ...
+
+
+@dataclass(frozen=True)
+class Providers:
+    crypto: Provider | None = None
+    checkout: CheckoutProvider | None = None
+
+    def ready(self, group: str) -> bool:
+        if group == "crypto":
+            return self.crypto is not None
+        return group in ("mobile_money", "card") and self.checkout is not None
 
 
 def _db(fetch: Fetch | None) -> Fetch:
@@ -146,19 +211,34 @@ def _iso(value: Any) -> str | None:
 
 def _request(row: dict[str, Any]) -> dict[str, Any]:
     coin = COINS.get(str(row["method"]))
+    way = CHECKOUTS.get(str(row["method"]))
+    deposit = row["kind"] == "deposit"
+    address = row.get("address") or ""
+    if coin:
+        symbol, network, currency = coin.symbol, coin.network_name, coin.symbol
+    elif way:
+        name = "Card" if way.group == "card" else "Mobile Money"
+        symbol, currency = name, way.currency
+        network = way.place if way.group == "card" else f"{way.label} {way.place}"
+    else:
+        symbol = currency = str(row["method"]).upper()
+        network = ""
     credited = row.get("credited")
     out = {
         "id": str(row["id"]),
         "reference": row["reference"],
         "kind": row["kind"],
         "method": row["method"],
-        "symbol": coin.symbol if coin else str(row["method"]).upper(),
-        "network": coin.network_name if coin else "",
+        "group": "crypto" if coin else (way.group if way else ""),
+        "symbol": symbol,
+        "network": network,
+        "pay_currency": currency,
         "amount": _money(row["amount"]),
         "credited": None if credited is None else _money(credited),
         "status": row["status"],
         "provider_status": row.get("provider_status") or "",
-        "address": row.get("address") or "",
+        "address": "" if way and deposit else address,
+        "checkout_url": address if way and deposit else "",
         "extra_id": row.get("extra_id") or "",
         "pay_amount": row.get("pay_amount") or "",
         "paid_amount": row.get("paid_amount") or "",
@@ -187,7 +267,11 @@ def _license(access: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def overview(
-    user_id: UUID, *, staff: bool = False, fetch: Fetch | None = None
+    user_id: UUID,
+    *,
+    providers: Providers,
+    staff: bool = False,
+    fetch: Fetch | None = None,
 ) -> dict[str, Any]:
     access = _access(fetch)
     wallet = _call(
@@ -216,6 +300,7 @@ def overview(
     return {
         "public_open": public_open,
         "can_deposit": public_open or staff,
+        "methods": [{"id": m, "ready": providers.ready(m)} for m in METHODS],
         "licence": _license(access),
         "currency": str(row.get("currency") or "USD"),
         "balance": _money(available + held),
@@ -224,12 +309,24 @@ def overview(
         "coins": [
             {
                 "id": key,
+                "group": "crypto",
                 "label": c.label,
                 "symbol": c.symbol,
                 "network": c.network_name,
                 "can_withdraw": key in withdraw_to,
             }
             for key, c in COINS.items()
+        ]
+        + [
+            {
+                "id": key,
+                "group": w.group,
+                "label": w.label,
+                "symbol": "Card" if w.group == "card" else "Mobile Money",
+                "network": w.place,
+                "can_withdraw": key in withdraw_to,
+            }
+            for key, w in CHECKOUTS.items()
         ],
         "limits": {"min": _money(MIN_AMOUNT), "max": _money(MAX_AMOUNT)},
         "requests": [_request(r) for r in requests],
@@ -306,16 +403,25 @@ def create_deposit(
     amount: Any,
     idempotency_key: str,
     staff: bool,
-    provider: Provider,
+    providers: Providers,
     callback_url: str,
+    return_url: str = "",
+    email: str = "",
     fetch: Fetch | None = None,
 ) -> dict[str, Any]:
-    if coin not in COINS:
+    way = CHECKOUTS.get(coin)
+    if coin not in COINS and not way:
         raise WalletError("METHOD")
     usd = parse_amount(amount)
+    provider = providers.crypto
+    if not providers.ready(way.group if way else "crypto"):
+        raise WalletError("NOT_READY")
     row = _create(fetch, user_id, "deposit", coin, usd, "", idempotency_key, staff)
     if row.get("address") or row["status"] != "waiting":
         return _request(row)
+    if way:
+        return _open_checkout(row, way, providers, return_url, email, fetch)
+    assert provider is not None
     try:
         payment = provider.create_payment(
             {
@@ -349,6 +455,65 @@ def create_deposit(
         expires = datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else None
     except ValueError:
         expires = None
+    return _opened(
+        fetch,
+        row,
+        payment_id=payment_id,
+        address=address,
+        extra_id=str(payment.get("payin_extra_id") or ""),
+        pay_amount=pay_amount,
+        expires=expires,
+    )
+
+
+def _open_checkout(
+    row: dict[str, Any],
+    way: Checkout,
+    providers: Providers,
+    return_url: str,
+    email: str,
+    fetch: Fetch | None,
+) -> dict[str, Any]:
+    flw = providers.checkout
+    assert flw is not None
+    try:
+        cost = flw.price(Decimal(str(row["amount"])), way.currency)
+        link = flw.checkout(
+            {
+                "tx_ref": row["reference"],
+                "amount": str(cost),
+                "currency": way.currency,
+                "payment_options": way.option,
+                "redirect_url": f"{return_url}?payment={row['id']}",
+                "customer": {"email": email, "name": email.split("@")[0]},
+                "customizations": {"title": "QuantForg wallet deposit"},
+            }
+        )
+    except (RuntimeError, ArithmeticError, ValueError) as exc:
+        logger.warning("broker_wallet_checkout_failed", error=str(exc)[:200])
+        _settle(fetch, row["id"], "failed", provider_status="not_created")
+        raise WalletError("PROVIDER") from exc
+    return _opened(
+        fetch,
+        row,
+        payment_id=f"flw:{row['reference']}",
+        address=link,
+        extra_id="",
+        pay_amount=_plain(cost),
+        expires=None,
+    )
+
+
+def _opened(
+    fetch: Fetch | None,
+    row: dict[str, Any],
+    *,
+    payment_id: str,
+    address: str,
+    extra_id: str,
+    pay_amount: str,
+    expires: datetime | None,
+) -> dict[str, Any]:
     saved = _call(
         fetch,
         "UPDATE public.broker_wallet_requests SET provider_payment_id = $2, "
@@ -358,7 +523,7 @@ def create_deposit(
         str(row["id"]),
         payment_id,
         address,
-        str(payment.get("payin_extra_id") or ""),
+        extra_id,
         pay_amount,
         expires,
     )
@@ -371,7 +536,41 @@ def create_deposit(
     return _request(_one(saved))
 
 
-def _sync(row: dict[str, Any], provider: Provider, fetch: Fetch | None) -> Any:
+def _sync_checkout(
+    row: dict[str, Any], flw: CheckoutProvider, way: Checkout, fetch: Fetch | None
+) -> Any:
+    try:
+        tx = flw.find(str(row["reference"]))
+    except RuntimeError:
+        return row  # the next check tries again
+    status, credit, state, paid = "waiting", None, "waiting", ""
+    if tx is None:
+        # The link is not used any more after a day.
+        if datetime.now(UTC) - row["created_at"] > timedelta(days=1):
+            status = state = "expired"
+    elif str(tx.get("tx_ref") or "") != row["reference"]:
+        logger.error("broker_wallet_payment_mismatch", reference=row["reference"])
+        return row
+    else:
+        state = str(tx.get("status") or "").lower()
+        paid = _plain(tx.get("amount"))
+        if state == "successful":
+            exact = tx.get("currency") == way.currency and (
+                _decimal(paid) == _decimal(row["pay_amount"]) > 0
+            )
+            status = "completed" if exact else "review"
+            credit = Decimal(str(row["amount"])) if exact else None
+    saved = _settle(
+        fetch, row["id"], status, credit=credit, provider_status=state, paid=paid
+    )
+    if saved["status"] != row["status"]:
+        logger.info(
+            "broker_wallet_deposit", reference=row["reference"], status=saved["status"]
+        )
+    return saved
+
+
+def _sync(row: dict[str, Any], providers: Providers, fetch: Fetch | None) -> Any:
     """Ask the provider about one deposit and record the answer."""
     payment_id = str(row.get("provider_payment_id") or "")
     if (
@@ -384,6 +583,13 @@ def _sync(row: dict[str, Any], provider: Provider, fetch: Fetch | None) -> Any:
             "review",
         )
     ):
+        return row
+    way = CHECKOUTS.get(str(row["method"]))
+    if way:
+        flw = providers.checkout
+        return _sync_checkout(row, flw, way, fetch) if flw else row
+    provider = providers.crypto
+    if provider is None:
         return row
     try:
         payment = provider.get_payment(payment_id)
@@ -434,7 +640,7 @@ def get_request(
     user_id: UUID,
     request_id: UUID,
     *,
-    provider: Provider | None,
+    providers: Providers,
     fetch: Fetch | None = None,
 ) -> dict[str, Any]:
     rows = _call(
@@ -447,13 +653,13 @@ def get_request(
     if not rows:
         raise WalletError("NOT_FOUND")
     row = rows[0]
-    if provider and row["status"] == "waiting" and _due(row, RECHECK_SECONDS):
-        row = _sync(row, provider, fetch)
+    if row["status"] == "waiting" and _due(row, RECHECK_SECONDS):
+        row = _sync(row, providers, fetch)
     return _request(row)
 
 
 def check_open_deposits(
-    *, provider: Provider, user_id: UUID | None = None, fetch: Fetch | None = None
+    *, providers: Providers, user_id: UUID | None = None, fetch: Fetch | None = None
 ) -> None:
     """Catch payments whose notification never arrived."""
     rows = _call(
@@ -468,11 +674,11 @@ def check_open_deposits(
         WATCH_DAYS,
     )
     for row in rows:
-        _sync(row, provider, fetch)
+        _sync(row, providers, fetch)
 
 
 def handle_notification(
-    payload: dict[str, Any], *, provider: Provider, fetch: Fetch | None = None
+    payload: dict[str, Any], *, providers: Providers, fetch: Fetch | None = None
 ) -> dict[str, Any]:
     """A signed notification only says "look again"; the provider's API decides."""
     payment_id = str(payload.get("payment_id") or "")
@@ -480,7 +686,7 @@ def handle_notification(
     find = "SELECT * FROM public.broker_wallet_requests WHERE provider_payment_id = $1"
     rows = _call(fetch, find, payment_id) if payment_id else []
     if rows:
-        return {"ok": True, "status": _sync(rows[0], provider, fetch)["status"]}
+        return {"ok": True, "status": _sync(rows[0], providers, fetch)["status"]}
     parents = _call(fetch, find, parent_id) if parent_id else []
     state = str(payload.get("payment_status") or "").lower()
     if parents and payment_id and state in ("finished", "partially_paid"):
@@ -509,6 +715,23 @@ def handle_notification(
     return {"ok": True, "status": "unknown"}
 
 
+def handle_checkout_notification(
+    payload: dict[str, Any], *, providers: Providers, fetch: Fetch | None = None
+) -> dict[str, Any]:
+    data = payload.get("data")
+    reference = str(data.get("tx_ref") or "") if isinstance(data, dict) else ""
+    rows = _call(
+        fetch,
+        "SELECT * FROM public.broker_wallet_requests "
+        "WHERE reference = $1 AND provider_payment_id = $2",
+        reference,
+        f"flw:{reference}",
+    )
+    if not rows:
+        return {"ok": True, "status": "unknown"}
+    return {"ok": True, "status": _sync(rows[0], providers, fetch)["status"]}
+
+
 def create_withdrawal(
     user_id: UUID,
     *,
@@ -518,10 +741,17 @@ def create_withdrawal(
     idempotency_key: str,
     fetch: Fetch | None = None,
 ) -> dict[str, Any]:
-    if coin not in COINS:
-        raise WalletError("METHOD")
+    way = CHECKOUTS.get(coin)
     target = address.strip()
-    if not valid_address(COINS[coin].network, target):
+    if way and way.group == "card":
+        target = CARD_REFUND
+    elif way:
+        target = re.sub(r"[\s()-]", "", target)
+        if not re.match(way.phone, target):
+            raise WalletError("ADDRESS")
+    elif coin not in COINS:
+        raise WalletError("METHOD")
+    elif not valid_address(COINS[coin].network, target):
         raise WalletError("ADDRESS")
     return _request(
         _create(

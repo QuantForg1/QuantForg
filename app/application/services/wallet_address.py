@@ -58,6 +58,14 @@ def valid_address(network: str, address: str) -> bool:
         return bool(_EVM.match(address)) and int(address, 16) != 0
     if network == "bitcoin":
         return _base58_version(address) in (0x00, 0x05) or _bech32(address, "bc")
-    if network == "litecoin":
-        return _base58_version(address) in (0x30, 0x32) or _bech32(address, "ltc")
+    if network == "solana":
+        # A Solana address is a plain 32-byte key, written in base58.
+        number = 0
+        for char in address:
+            index = _B58.find(char)
+            if index < 0:
+                return False
+            number = number * 58 + index
+        size = (number.bit_length() + 7) // 8 + len(address) - len(address.lstrip("1"))
+        return number != 0 and size == 32
     return False

@@ -69,11 +69,14 @@ export function FinanceDesk() {
         }
       />
       {open && data.provider_ready === true ? null : (
-        <p role="note" className="rounded-[var(--radius-os)] border border-[var(--warning)]/40 bg-[var(--warning-soft)] px-4 py-3 text-sm">
+        <p
+          role="note"
+          className="rounded-[var(--radius-os)] border border-[var(--warning)]/40 bg-[var(--warning-soft)] px-4 py-3 text-sm"
+        >
           {data.provider_ready === true ? (
             <>
-              <strong>Closed to clients.</strong> Owners and admins can deposit now, with real crypto. Clients can deposit
-              once the licence details are recorded.
+              <strong>Closed to clients.</strong> Owners and admins can deposit now, with real crypto. Clients can
+              deposit once the licence details are recorded.
             </>
           ) : (
             <>
@@ -113,12 +116,18 @@ export function FinanceDesk() {
           <CardTitle>To do</CardTitle>
         </CardHeader>
         {pending.length === 0 ? (
-          <CardContent className="py-10 text-center text-sm text-[var(--fg-muted)]">Nothing is waiting for you.</CardContent>
+          <CardContent className="py-10 text-center text-sm text-[var(--fg-muted)]">
+            Nothing is waiting for you.
+          </CardContent>
         ) : (
           <ul className="divide-y divide-[var(--border)]">
             {pending.map((r) => (
               <RequestRow key={`${str(r.id)}-${str(r.status)}`} row={r}>
-                <Decide row={r} busy={decide.isPending} onDecide={(action, value) => decide.mutate({ row: r, action, value })} />
+                <Decide
+                  row={r}
+                  busy={decide.isPending}
+                  onDecide={(action, value) => decide.mutate({ row: r, action, value })}
+                />
               </RequestRow>
             ))}
           </ul>
@@ -143,7 +152,15 @@ export function FinanceDesk() {
   );
 }
 
-function Decide({ row, busy, onDecide }: { row: Row; busy: boolean; onDecide: (action: Decision["action"], value: string) => void }) {
+function Decide({
+  row,
+  busy,
+  onDecide,
+}: {
+  row: Row;
+  busy: boolean;
+  onDecide: (action: Decision["action"], value: string) => void;
+}) {
   const [form, setForm] = useState<"" | "main" | "reject">("");
   const [value, setValue] = useState("");
   const deposit = str(row.kind) === "deposit";
@@ -153,14 +170,16 @@ function Decide({ row, busy, onDecide }: { row: Row; busy: boolean; onDecide: (a
     setForm(next);
   };
   const main = deposit ? "credit" : "sent";
-  const label = form === "reject" ? "Reason the client will see" : deposit ? "Amount to credit in USD" : "Transaction ID";
+  const label =
+    form === "reject" ? "Reason the client will see" : deposit ? "Amount to credit in USD" : "Transaction ID";
 
   return (
     <div className="w-full space-y-3">
       {deposit ? (
         <p className="text-xs text-[var(--fg-muted)]">
-          Requested {str(row.pay_amount, "") || "—"} {str(row.symbol)}, received {str(row.paid_amount, "") || "—"}. Provider
-          payment {str(row.provider_payment_id, "") || "—"}. Check it in your provider account before you credit it.
+          Requested {str(row.pay_amount, "") || "—"} {str(row.pay_currency)}, received {str(row.paid_amount, "") || "—"}
+          . Provider payment {str(row.provider_payment_id, "") || "—"}. Check it in your provider account before you
+          credit it.
         </p>
       ) : paying ? (
         <div className="flex items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--border)] px-3 py-2">
