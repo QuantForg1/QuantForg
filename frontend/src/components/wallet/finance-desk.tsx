@@ -177,8 +177,8 @@ function Decide({
     <div className="w-full space-y-3">
       {deposit ? (
         <p className="text-xs text-[var(--fg-muted)]">
-          Requested {str(row.pay_amount, "") || "—"} {str(row.pay_currency)}, received {str(row.paid_amount, "") || "—"}
-          . Provider payment {str(row.provider_payment_id, "") || "—"}. Check it in your provider account before you
+          Requested {str(row.pay_amount, "") || "—"} {str(row.symbol)}, received {str(row.paid_amount, "") || "—"}.
+          Provider payment {str(row.provider_payment_id, "") || "—"}. Check it in your provider account before you
           credit it.
         </p>
       ) : paying ? (

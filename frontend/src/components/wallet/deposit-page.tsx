@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
-import { ArrowRight, Check, Clock3, CreditCard, Loader2, Smartphone, TriangleAlert } from "lucide-react";
+import { ArrowRight, Check, Clock3, Loader2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { DeskError, DeskSkeleton } from "@/components/desk/primitives";
 import { Button } from "@/components/ui/button";
@@ -64,78 +64,35 @@ function Logo({ src, className }: { src: string; className?: string }) {
   return <img src={`/pay/${src}.svg`} alt="" className={className} />;
 }
 
-function Chip({ className, children }: { className: string; children: ReactNode }) {
-  return (
-    <span
-      className={cn(
-        "grid h-8 w-12 place-items-center rounded-lg text-[10px] font-extrabold leading-none tracking-tight sm:h-12 sm:w-[4.5rem] sm:rounded-xl sm:text-sm",
-        className,
-      )}
-    >
-      {children}
-    </span>
-  );
-}
-
 const METHODS: { id: string; title: string; text: string; icon: ReactNode; marks: ReactNode }[] = [
   {
     id: "crypto",
     title: "Crypto",
     text: "Pay with BTC, USDT, ETH, SOL.",
-    icon: <Logo src="btc" className="h-9 w-9 sm:h-14 sm:w-14" />,
-    marks: ["btc", "usdt", "eth", "sol"].map((c) => <Logo key={c} src={c} className="h-8 w-8 sm:h-12 sm:w-12" />),
-  },
-  {
-    id: "mobile_money",
-    title: "Mobile Money",
-    text: "Pay with MTN, Airtel, Vodacom, M‑Pesa.",
-    icon: <Smartphone className="h-8 w-8 text-[#ff8a1f] sm:h-12 sm:w-12" aria-hidden />,
-    marks: (
-      <>
-        <Chip className="bg-[#ffcb05] text-[#111]">MTN</Chip>
-        <Chip className="bg-[#e40000]">
-          <Logo src="airtel" className="h-5 w-5 sm:h-7 sm:w-7" />
-        </Chip>
-        <Chip className="bg-[#e60000] text-white">
-          <Logo src="vodafone" className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
-          <span className="text-[8px] font-semibold sm:text-[10px]">Vodacom</span>
-        </Chip>
-        <Chip className="bg-[#159a3c] text-white">M-Pesa</Chip>
-      </>
-    ),
-  },
-  {
-    id: "card",
-    title: "Credit / Debit Card",
-    text: "Pay with Visa, Mastercard, or Amex.",
-    icon: <CreditCard className="h-8 w-8 text-white sm:h-12 sm:w-12" aria-hidden />,
-    marks: (
-      <>
-        <Chip className="bg-white">
-          <Logo src="visa" className="h-8 w-8 sm:h-12 sm:w-12" />
-        </Chip>
-        <Chip className="bg-[#20242c]">
-          <Logo src="mastercard" className="h-6 w-6 sm:h-9 sm:w-9" />
-        </Chip>
-        <Chip className="bg-[#016fd0]">
-          <Logo src="amex" className="h-6 w-6 sm:h-9 sm:w-9" />
-        </Chip>
-      </>
-    ),
+    icon: <Logo src="btc" className="h-8 w-8 sm:h-11 sm:w-11" />,
+    marks: ["btc", "usdt", "eth", "sol"].map((c) => <Logo key={c} src={c} className="h-5 w-5 sm:h-9 sm:w-9" />),
   },
   {
     id: "binance_pay",
     title: "Binance Pay",
     text: "Pay with your Binance account.",
-    icon: <Logo src="binance" className="h-8 w-8 sm:h-12 sm:w-12" />,
+    icon: <Logo src="binance" className="h-7 w-7 sm:h-9 sm:w-9" />,
     marks: (
-      <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#f0b90b] sm:gap-2 sm:text-xl">
-        <Logo src="binance" className="h-5 w-5 sm:h-8 sm:w-8" />
+      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold text-[#f0b90b] sm:gap-1.5 sm:text-base">
+        <Logo src="binance" className="h-3.5 w-3.5 sm:h-6 sm:w-6" />
         Binance <span className="text-white">Pay</span>
       </span>
     ),
   },
 ];
+
+function Soon({ className }: { className: string }) {
+  return (
+    <span className={cn("rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-white/80", className)}>
+      Coming soon
+    </span>
+  );
+}
 
 function ChooseMethod({ data, onContinue }: { data: Row; onContinue: (method: string) => void }) {
   const ready = new Set(
@@ -147,7 +104,7 @@ function ChooseMethod({ data, onContinue }: { data: Row; onContinue: (method: st
   const [picked, setPicked] = useState("crypto");
   return (
     <form
-      className="mx-auto w-full max-w-5xl"
+      className="mx-auto w-full max-w-3xl"
       onSubmit={(e) => {
         e.preventDefault();
         if (ready.has(picked)) onContinue(picked);
@@ -166,7 +123,7 @@ function ChooseMethod({ data, onContinue }: { data: Row; onContinue: (method: st
               <label
                 key={m.id}
                 className={cn(
-                  "grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-3 rounded-2xl border px-4 py-4 transition-[border-color,box-shadow,background-color] duration-200 focus-within:ring-2 focus-within:ring-[var(--ring)] sm:grid-cols-[auto_auto_minmax(0,1fr)_auto] sm:gap-x-7 sm:rounded-[1.75rem] sm:px-10 sm:py-4",
+                  "grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 rounded-2xl border px-4 py-4 transition-[border-color,box-shadow,background-color] duration-200 focus-within:ring-2 focus-within:ring-[var(--ring)] sm:grid-cols-[auto_auto_minmax(0,1fr)_auto] sm:gap-x-7 sm:rounded-[1.75rem] sm:px-8 sm:py-4",
                   on
                     ? "border-[var(--accent)] bg-[#06305f]/80 shadow-[0_0_0_1px_var(--accent),0_0_22px_var(--accent-glow)]"
                     : "border-[#4f9fc4]/45 bg-[#061f3e]/80",
@@ -184,28 +141,28 @@ function ChooseMethod({ data, onContinue }: { data: Row; onContinue: (method: st
                 <span
                   aria-hidden
                   className={cn(
-                    "h-6 w-6 rounded-full sm:h-10 sm:w-10",
+                    "h-5 w-5 rounded-full sm:h-8 sm:w-8",
                     on
-                      ? "border-[7px] border-[var(--accent)] sm:border-[11px]"
+                      ? "border-[6px] border-[var(--accent)] sm:border-[9px]"
                       : "border-2 border-white/70 sm:border-[3px]",
                     can ? "" : "opacity-50",
                   )}
                 />
-                <span className="grid h-14 w-14 place-items-center rounded-xl bg-[#0f4470]/70 sm:h-20 sm:w-20 sm:rounded-2xl">
+                <span className="grid h-12 w-12 place-items-center rounded-xl bg-[#0f4470]/70 sm:h-16 sm:w-16 sm:rounded-2xl">
                   {m.icon}
                 </span>
                 <span className="min-w-0 sm:border-l sm:border-white/40 sm:py-2 sm:pl-7">
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className="text-lg font-bold leading-tight tracking-tight sm:text-3xl">{m.title}</span>
-                    {can ? null : (
-                      <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-white/80 sm:text-xs">
-                        Coming soon
-                      </span>
-                    )}
+                  <span className="flex items-center justify-between gap-2 sm:justify-start sm:gap-3">
+                    <span className="text-base font-bold leading-tight tracking-tight sm:text-2xl">{m.title}</span>
+                    {can ? null : <Soon className="hidden sm:inline" />}
+                    <span aria-hidden className="flex shrink-0 items-center gap-1 sm:hidden">
+                      {m.marks}
+                    </span>
                   </span>
-                  <span className="mt-1 block text-[13px] leading-snug text-white/80 sm:text-lg">{m.text}</span>
+                  <span className="mt-1 block text-[13px] leading-snug text-white/80 sm:text-base">{m.text}</span>
+                  {can ? null : <Soon className="mt-2 inline-block sm:hidden" />}
                 </span>
-                <span aria-hidden className="col-span-3 flex items-center justify-end gap-2 sm:col-span-1 sm:gap-3">
+                <span aria-hidden className="hidden items-center gap-2.5 sm:flex">
                   {m.marks}
                 </span>
               </label>
@@ -215,11 +172,11 @@ function ChooseMethod({ data, onContinue }: { data: Row; onContinue: (method: st
       </fieldset>
       <Button
         type="submit"
-        className="mt-6 h-14 w-full rounded-2xl text-lg font-bold sm:mt-10 sm:h-20 sm:text-3xl"
+        className="mt-6 h-14 w-full rounded-2xl text-lg font-bold sm:mt-8 sm:h-16 sm:text-xl"
         disabled={!ready.has(picked)}
       >
         Continue to Pay
-        <ArrowRight className="h-6 w-6 sm:h-9 sm:w-9" aria-hidden />
+        <ArrowRight className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden />
       </Button>
     </form>
   );
@@ -227,14 +184,8 @@ function ChooseMethod({ data, onContinue }: { data: Row; onContinue: (method: st
 
 const STEP: Record<string, { title: string; text: string }> = {
   crypto: { title: "Pay with Crypto", text: "Choose how much to add and the coin you will send." },
-  mobile_money: {
-    title: "Pay with Mobile Money",
-    text: "Choose how much to add and your network. You approve it on your phone.",
-  },
-  card: { title: "Pay with Card", text: "Choose how much to add. You enter your card on a secure payment page." },
+  binance_pay: { title: "Pay with Binance", text: "Choose how much to add. You approve it in your Binance app." },
 };
-
-const COUNTRY: Record<string, string> = { momo_rw: "RW", momo_ke: "KE", momo_tz: "TZ" };
 
 function AmountStep({ data, method, onBack }: { data: Row; method: string; onBack: () => void }) {
   const router = useRouter();
@@ -334,40 +285,6 @@ function AmountStep({ data, method, onBack }: { data: Row; method: string; onBac
                   <span className="text-sm font-semibold">{s}</span>
                 </label>
               ))}
-            </div>
-          </fieldset>
-        ) : null}
-        {method === "mobile_money" ? (
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium">Your network</legend>
-            <div className="grid gap-2">
-              {coins.map((c) => {
-                const id = str(c.id);
-                return (
-                  <label
-                    key={id}
-                    className={cn(option(id === coin), "flex min-h-14 items-center gap-3 px-4 py-2 text-left")}
-                  >
-                    <input
-                      type="radio"
-                      name="operator"
-                      className="sr-only"
-                      checked={id === coin}
-                      onChange={() => edit(() => setCoin(id))}
-                    />
-                    <span
-                      aria-hidden
-                      className="grid h-9 w-9 place-items-center rounded-full bg-[var(--surface-3)] text-xs font-bold"
-                    >
-                      {COUNTRY[id]}
-                    </span>
-                    <span>
-                      <span className="block text-sm font-semibold">{str(c.label)}</span>
-                      <span className="block text-xs text-[var(--fg-muted)]">{str(c.network)}</span>
-                    </span>
-                  </label>
-                );
-              })}
             </div>
           </fieldset>
         ) : null}
@@ -485,20 +402,13 @@ function PayDeposit({ id }: { id: string }) {
   if (checkout)
     return (
       <>
-        <StepHeader title={`Pay with ${symbol}`} back="/funds">
-          {str(row.network)}
-        </StepHeader>
+        <StepHeader title="Pay with Binance" back="/funds" />
         <Card className="p-5 text-center sm:p-8">
           <p className="text-sm text-[var(--fg-muted)]">You pay</p>
           <p className="mt-1 text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">
-            {money(row.pay_amount, str(row.pay_currency, "USD"))}
+            {str(row.pay_amount)} USDT
           </p>
           <p className="mt-2 text-sm text-[var(--fg-muted)]">{money(row.amount)} goes into your wallet</p>
-          {str(row.provider_status) === "failed" ? (
-            <p role="status" className="mt-5 rounded-xl bg-[var(--warning-soft)] px-3 py-2.5 text-sm">
-              The last attempt did not go through. You can try again.
-            </p>
-          ) : null}
           <Button asChild className="mt-6 h-14 w-full rounded-xl text-lg font-bold sm:h-14">
             <a href={checkout}>
               Pay now
@@ -506,7 +416,7 @@ function PayDeposit({ id }: { id: string }) {
             </a>
           </Button>
           <p className="mt-4 text-xs leading-relaxed text-[var(--fg-muted)]">
-            You finish the payment on Flutterwave&apos;s secure page and come back here. Your balance updates by itself.{" "}
+            You finish the payment in Binance and come back here. Your balance updates by itself.{" "}
             <span className="whitespace-nowrap">Reference {str(row.reference)}</span>
           </p>
         </Card>

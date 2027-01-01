@@ -26,12 +26,6 @@ import { asList, asRecord, num, str } from "@/lib/desk";
 import { cn } from "@/lib/utils";
 import { amountProblem, money } from "@/lib/wallet/wallet-form";
 
-const PHONE_HINT: Record<string, string> = {
-  momo_rw: "+250 7XX XXX XXX",
-  momo_ke: "+254 7XX XXX XXX",
-  momo_tz: "+255 7XX XXX XXX",
-};
-
 export function WithdrawPage() {
   const q = useWallet();
   return (
@@ -68,14 +62,14 @@ function Withdraw({ data }: { data: Row }) {
     max: num(limits.max, 10_000),
     available: num(data.available, 0),
   });
-  const phone = str(coin?.group) === "mobile_money";
-  const card = str(coin?.group) === "card";
-  const addressIssue =
-    card || address.trim().length >= 10
+  const binance = str(coin?.group) === "binance_pay";
+  const addressIssue = binance
+    ? /^\d{6,12}$/.test(address.trim())
       ? ""
-      : phone
-        ? "Enter your number with the country code."
-        : "Paste the address you want the money sent to.";
+      : "Enter your Binance ID. It has numbers only."
+    : address.trim().length >= 10
+      ? ""
+      : "Paste the address you want the money sent to.";
   const send = useMutation({
     mutationFn: () =>
       brokerWalletApi.withdraw({
@@ -124,18 +118,14 @@ function Withdraw({ data }: { data: Row }) {
             <PayLine label="Paid in">
               {str(coin.symbol)}, {str(coin.network)}
             </PayLine>
-            <PayLine label={phone ? "To this number" : card ? "To" : "To this address"}>
-              <span className="break-all font-mono text-[13px]">
-                {card ? "The card you paid with" : address.trim()}
-              </span>
+            <PayLine label={binance ? "To this Binance ID" : "To this address"}>
+              <span className="break-all font-mono text-[13px]">{address.trim()}</span>
             </PayLine>
           </dl>
           <p className="mt-4 text-xs leading-relaxed text-[var(--fg-muted)]">
-            {card
-              ? "We refund the card you deposited with. Your bank decides how long it takes to show."
-              : phone
-                ? "Check the number. The money is sent in your local currency at the rate of the day it is paid."
-                : "A crypto payment cannot be taken back. Compare the address with the one in your own wallet. The network fee may reduce what arrives."}
+            {binance
+              ? "Check the Binance ID. A payment to the wrong account may not come back."
+              : "A crypto payment cannot be taken back. Compare the address with the one in your own wallet. The network fee may reduce what arrives."}
           </p>
           <div className="mt-5 grid grid-cols-2 gap-3">
             <Button
@@ -208,45 +198,38 @@ function Withdraw({ data }: { data: Row }) {
                       checked={on}
                       onChange={() => edit(() => setPicked(id))}
                     />
-                    {str(c.group) === "crypto" ? <CoinMark symbol={str(c.symbol)} /> : null}
+                    <CoinMark symbol={str(c.group) === "crypto" ? str(c.symbol) : "binance"} />
                     <span>
                       <span className="block text-sm font-medium">{str(c.symbol)}</span>
-                      <span className="block text-xs text-[var(--fg-muted)]">
-                        {str(c.group) === "mobile_money" ? `${str(c.label)}, ${str(c.network)}` : str(c.network)}
-                      </span>
+                      <span className="block text-xs text-[var(--fg-muted)]">{str(c.network)}</span>
                     </span>
                   </label>
                 );
               })}
             </div>
           </fieldset>
-          {card ? null : (
-            <div>
-              <Label htmlFor="withdraw-address">
-                {phone
-                  ? `Your mobile money number in ${str(coin.network)}`
-                  : `Your ${str(coin.symbol)} address on ${str(coin.network)}`}
-              </Label>
-              <Input
-                id="withdraw-address"
-                autoComplete="off"
-                inputMode={phone ? "tel" : undefined}
-                placeholder={phone ? PHONE_HINT[str(coin.id)] : undefined}
-                autoCapitalize="none"
-                spellCheck={false}
-                className="mt-2 h-12 font-mono text-sm sm:h-12"
-                value={address}
-                aria-invalid={touched && Boolean(addressIssue)}
-                aria-describedby="withdraw-address-help"
-                onChange={(e) => edit(() => setAddress(e.target.value))}
-              />
-              {touched && addressIssue ? (
-                <p id="withdraw-address-help" role="alert" className="mt-2 text-xs text-[var(--danger)]">
-                  {addressIssue}
-                </p>
-              ) : null}
-            </div>
-          )}
+          <div>
+            <Label htmlFor="withdraw-address">
+              {binance ? "Your Binance ID" : `Your ${str(coin.symbol)} address on ${str(coin.network)}`}
+            </Label>
+            <Input
+              id="withdraw-address"
+              autoComplete="off"
+              inputMode={binance ? "numeric" : undefined}
+              autoCapitalize="none"
+              spellCheck={false}
+              className="mt-2 h-12 font-mono text-sm sm:h-12"
+              value={address}
+              aria-invalid={touched && Boolean(addressIssue)}
+              aria-describedby="withdraw-address-help"
+              onChange={(e) => edit(() => setAddress(e.target.value))}
+            />
+            {touched && addressIssue ? (
+              <p id="withdraw-address-help" role="alert" className="mt-2 text-xs text-[var(--danger)]">
+                {addressIssue}
+              </p>
+            ) : null}
+          </div>
           <Button type="submit" className="h-12 w-full text-base sm:h-12">
             Continue
           </Button>

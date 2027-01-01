@@ -251,23 +251,21 @@ class Settings(BaseSettings):
             ),
         ),
     ] = None
-    flutterwave_secret_key: Annotated[
+    binance_pay_api_key: Annotated[
         SecretStr | None,
         Field(
             default=None,
-            description="Live Flutterwave secret key. Empty keeps the method off.",
-            validation_alias=AliasChoices(
-                "FLUTTERWAVE_SECRET_KEY", "flutterwave_secret_key"
-            ),
+            description="Binance Pay merchant API key. Empty keeps the method off.",
+            validation_alias=AliasChoices("BINANCE_PAY_API_KEY", "binance_pay_api_key"),
         ),
     ]
-    flutterwave_webhook_hash: Annotated[
+    binance_pay_secret_key: Annotated[
         SecretStr | None,
         Field(
             default=None,
-            description="Secret hash set on the Flutterwave webhook page.",
+            description="Binance Pay merchant secret key.",
             validation_alias=AliasChoices(
-                "FLUTTERWAVE_WEBHOOK_HASH", "flutterwave_webhook_hash"
+                "BINANCE_PAY_SECRET_KEY", "binance_pay_secret_key"
             ),
         ),
     ]
