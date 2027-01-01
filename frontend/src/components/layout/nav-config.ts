@@ -56,6 +56,7 @@ import {
   Target,
   Timer,
   Trophy,
+  Wallet,
   Workflow,
 } from "lucide-react";
 
@@ -108,6 +109,7 @@ export const TRADER_DESK_HREFS = new Set([
   "/markets",
   "/portfolio",
   "/broker",
+  "/funds",
   "/strategy",
   "/robot-control-center",
   "/trading-journal",
@@ -217,6 +219,7 @@ export const TRADER_DESK_ORDER = [
   "/signals",
   "/book",
   "/broker",
+  "/funds",
   "/strategy",
   "/robot-control-center",
   "/settings",
@@ -684,6 +687,14 @@ export const primaryRail: PrimaryNavItem[] = [
     hint: "Connect MT5 · account ownership",
     match: ["/broker"],
     shortcut: "8",
+    section: "Trading",
+  },
+  {
+    href: "/funds",
+    label: "Wallet",
+    icon: Wallet,
+    hint: "Balance, deposits and withdrawals",
+    match: ["/funds"],
     section: "Trading",
   },
   {

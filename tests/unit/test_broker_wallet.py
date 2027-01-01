@@ -11,7 +11,7 @@ import pytest
 
 from app.application.services import broker_wallet as bw
 from app.application.services.wallet_address import valid_address
-from app.domain.billing.flutterwave import FlutterwaveClient
+from app.domain.billing.binance_pay import BinancePayClient
 from app.presentation.routers import broker_wallet as router
 
 pytestmark = [pytest.mark.unit]
@@ -214,7 +214,7 @@ def test_every_route_needs_a_login_and_the_desk_needs_an_admin() -> None:
         path = route.path  # type: ignore[attr-defined]
         if "/desk" in path:
             assert any(n.startswith("require_roles") for n in names), path
-        elif not path.endswith(("/ipn", "/flutterwave")):
+        elif not path.endswith(("/ipn", "/binance")):
             assert "get_current_user" in names, path
 
 
@@ -224,35 +224,39 @@ def test_small_coin_amounts_have_no_exponent() -> None:
     assert bw._plain(100.03999999999999) == "100.04"
 
 
-class Flw:
-    def __init__(self, tx: dict[str, Any] | None = None) -> None:
-        self.tx = tx
-        self.body: dict[str, Any] = {}
+class Binance:
+    def __init__(self, **order: Any) -> None:
+        self.order = {
+            "merchantTradeNo": "D1",
+            "currency": "USDT",
+            "orderAmount": "50",
+            **order,
+        }
+        self.opened: dict[str, Any] = {}
 
-    def price(self, usd: Decimal, currency: str) -> Decimal:
-        return usd * 1450 if currency == "RWF" else usd
+    def open_order(self, **kwargs: Any) -> str:
+        self.opened = kwargs
+        return "https://pay.binance.com/checkout/x"
 
-    def checkout(self, body: dict[str, Any]) -> str:
-        self.body = body
-        return "https://checkout.flutterwave.com/v3/hosted/pay/x"
-
-    def find(self, reference: str) -> dict[str, Any] | None:
-        return self.tx
+    def find_order(self, reference: str) -> dict[str, Any]:
+        return self.order
 
 
 @pytest.mark.parametrize(
-    ("tx", "status", "credit"),
+    ("order", "status", "credit"),
     [
-        (None, "waiting", None),
-        ({"status": "pending"}, "waiting", None),
-        ({"status": "failed"}, "waiting", None),
-        ({"status": "successful"}, "completed", Decimal("50")),
-        ({"status": "successful", "amount": 500}, "review", None),
-        ({"status": "successful", "currency": "NGN"}, "review", None),
+        ({"status": "INITIAL"}, "waiting", None),
+        ({"status": "PENDING"}, "waiting", None),
+        ({"status": "PAID"}, "completed", Decimal("50")),
+        ({"status": "PAID", "orderAmount": "49"}, "review", None),
+        ({"status": "PAID", "currency": "BTC"}, "review", None),
+        ({"status": "FULL_REFUNDED"}, "review", None),
+        ({"status": "EXPIRED"}, "expired", None),
+        ({"status": "CANCELED"}, "failed", None),
     ],
 )
-def test_mobile_money_is_credited_only_when_paid_exactly(
-    tx: dict[str, Any] | None, status: str, credit: Decimal | None
+def test_binance_pay_is_credited_only_when_paid_exactly(
+    order: dict[str, Any], status: str, credit: Decimal | None
 ) -> None:
     calls: list[tuple[Any, ...]] = []
 
@@ -260,61 +264,73 @@ def test_mobile_money_is_credited_only_when_paid_exactly(
         calls.append(args)
         return [{**_row(), "status": args[1]}]
 
-    full = tx and {"tx_ref": "D-1", "amount": 72500, "currency": "RWF", **tx}
-    row = _row(method="momo_rw", pay_amount="72500")
-    bw._sync(row, bw.Providers(checkout=Flw(full)), fetch)
+    row = _row(method="binance_pay")
+    bw._sync(row, bw.Providers(binance=Binance(**order)), fetch)
     assert calls[0][1] == status and calls[0][2] == credit
     calls.clear()
-    bw._sync(row, bw.Providers(checkout=Flw({**(full or {}), "tx_ref": "D-2"})), fetch)
+    other = Binance(**{**order, "merchantTradeNo": "D2"})
+    bw._sync(row, bw.Providers(binance=other), fetch)
     assert not calls
 
 
-def test_mobile_money_opens_a_checkout_in_local_money() -> None:
+def test_binance_pay_opens_an_order_and_waits_for_its_keys() -> None:
     def fetch(sql: str, *args: Any) -> list[dict[str, Any]]:
-        row = _row(method="momo_rw", address="", provider_payment_id=None)
+        row = _row(method="binance_pay", address="", provider_payment_id=None)
         if sql.startswith("UPDATE"):
-            assert args[1] == "flw:D-1"
+            assert args[1] == "bpay:D-1"
             row |= {"address": args[2], "pay_amount": args[4]}
         return [row]
 
-    flw = Flw()
+    pay = Binance()
     kwargs: dict[str, Any] = {
-        "coin": "momo_rw",
+        "coin": "binance_pay",
         "amount": "50",
         "idempotency_key": "k" * 10,
         "staff": True,
         "callback_url": "",
+        "order_url": "https://api.test/binance",
         "return_url": "https://site.test/funds/deposit",
-        "email": "a@b.test",
         "fetch": fetch,
     }
-    out = bw.create_deposit(uuid4(), providers=bw.Providers(checkout=flw), **kwargs)
-    assert flw.body["currency"] == "RWF" and flw.body["amount"] == "72500"
-    assert flw.body["payment_options"] == "mobilemoneyrwanda"
-    assert out["checkout_url"].startswith("https://checkout.") and not out["address"]
-    assert (out["pay_amount"], out["pay_currency"]) == ("72500", "RWF")
+    out = bw.create_deposit(uuid4(), providers=bw.Providers(binance=pay), **kwargs)
+    assert pay.opened["usdt"] == 50 and pay.opened["reference"] == "D-1"
+    assert out["checkout_url"].startswith("https://pay.") and not out["address"]
     with pytest.raises(bw.WalletError) as err:
         bw.create_deposit(uuid4(), providers=bw.Providers(), **kwargs)
     assert err.value.code == "NOT_READY"
 
 
+def test_binance_notification_only_triggers_a_lookup() -> None:
+    asked: list[Any] = []
+
+    def fetch(sql: str, *args: Any) -> list[dict[str, Any]]:
+        asked.append(args)
+        if sql.startswith("SELECT * FROM public.broker_wallet_requests"):
+            return [_row(method="binance_pay")]
+        return [{**_row(), "status": args[1]}]
+
+    lie = {"bizStatus": "PAY_SUCCESS", "data": '{"merchantTradeNo":"D1"}'}
+    providers = bw.Providers(binance=Binance(status="INITIAL"))
+    bw.handle_order_notification(lie, providers=providers, fetch=fetch)
+    assert asked[0] == ("bpay:D-1",) and asked[1][1] == "waiting"
+    for bad in ({}, {"data": "x"}, {"data": {"merchantTradeNo": "D' OR 1"}}):
+        asked.clear()
+        bw.handle_order_notification(bad, providers=providers, fetch=fetch)
+        assert not asked
+
+
 @pytest.mark.parametrize(
-    ("method", "to", "saved"),
+    ("method", "to", "ok"),
     [
-        ("momo_rw", "+250 788 123 456", "+250788123456"),
-        ("momo_rw", "+254712345678", None),
-        ("momo_ke", "+254712345678", "+254712345678"),
-        ("momo_tz", "0712345678", None),
-        ("card", "", bw.CARD_REFUND),
+        ("binance_pay", " 123456789 ", True),
+        ("binance_pay", "me@mail.test", False),
+        ("binance_pay", "", False),
+        ("usdttrc20", TRON, True),
+        ("usdttrc20", "123456789", False),
+        ("card", TRON, False),
     ],
 )
-def test_withdrawal_destination(method: str, to: str, saved: str | None) -> None:
-    seen: list[Any] = []
-
-    def fetch(_sql: str, *args: Any) -> list[dict[str, Any]]:
-        seen.append(args[4])
-        return [_row(kind="withdrawal", method=method, address=args[4])]
-
+def test_withdrawal_destination(method: str, to: str, ok: bool) -> None:
     def go() -> dict[str, Any]:
         return bw.create_withdrawal(
             uuid4(),
@@ -322,30 +338,42 @@ def test_withdrawal_destination(method: str, to: str, saved: str | None) -> None
             amount="50",
             address=to,
             idempotency_key="k" * 10,
-            fetch=fetch,
+            fetch=lambda _sql, *a: [_row(kind="withdrawal", address=a[4])],
         )
 
-    if saved is None:
+    if ok:
+        assert go()["address"] == to.strip()
+    else:
         with pytest.raises(bw.WalletError):
             go()
-        assert not seen
-    else:
-        assert go()["address"] == saved and seen == [saved]
 
 
-def test_flutterwave_test_keys_and_bad_rates_are_refused(
+def test_binance_requests_are_signed_as_documented(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    with pytest.raises(ValueError):
-        FlutterwaveClient("FLWSECK_TEST-abc-X")
-    client = FlutterwaveClient("FLWSECK-abc-X")
-    answer = {
-        "rate": 0.00069,
-        "source": {"currency": "RWF", "amount": 72463.76},
-        "destination": {"currency": "USD", "amount": 50},
-    }
-    monkeypatch.setattr(client, "_request", lambda *_a, **_k: answer)
-    assert client.price(Decimal("50"), "RWF") == 72464
-    answer["rate"] = 0.9
-    with pytest.raises(RuntimeError):
-        client.price(Decimal("50"), "RWF")
+    import hashlib
+    import hmac
+    import io
+
+    from app.domain.billing import binance_pay as bp
+
+    sent: list[Any] = []
+
+    def urlopen(req: Any, timeout: float) -> Any:
+        sent.append(req)
+        return io.BytesIO(
+            b'{"status":"SUCCESS","data":{"universalUrl":"https://app.binance.com/x"}}'
+        )
+
+    monkeypatch.setattr(bp, "urlopen", urlopen)
+    client = BinancePayClient(api_key="id", secret_key="sec")
+    link = client.open_order(
+        reference="D-AB12", usdt=Decimal("20.5"), return_url="", webhook_url=""
+    )
+    assert link == "https://app.binance.com/x"
+    head = {k.lower(): v for k, v in sent[0].header_items()}
+    stamp, nonce = head["binancepay-timestamp"], head["binancepay-nonce"]
+    text = f"{stamp}\n{nonce}\n{sent[0].data.decode()}\n"
+    want = hmac.new(b"sec", text.encode(), hashlib.sha512).hexdigest().upper()
+    assert head["binancepay-signature"] == want and len(nonce) == 32
+    assert b'"merchantTradeNo":"DAB12"' in sent[0].data

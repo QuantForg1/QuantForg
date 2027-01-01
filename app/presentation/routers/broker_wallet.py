@@ -6,7 +6,7 @@ POST /broker-wallet/withdrawals                ask for a withdrawal
 GET  /broker-wallet/requests/{id}              one request, checked with provider
 POST /broker-wallet/requests/{id}/cancel       take back a waiting withdrawal
 POST /broker-wallet/ipn                        signed crypto notification
-POST /broker-wallet/flutterwave                signed mobile money / card notification
+POST /broker-wallet/binance                    Binance Pay says "look again"
 GET  /broker-wallet/desk                       finance desk (owner/admin)
 POST /broker-wallet/desk/withdrawals/{id}      start, sent, reject
 POST /broker-wallet/desk/deposits/{id}         credit or reject a reviewed deposit
@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import hmac
 from collections.abc import Callable
 from typing import Annotated, Any
 from uuid import UUID
@@ -26,7 +25,7 @@ from pydantic import BaseModel, Field
 
 from app.application.dto.auth import AuthUserDTO
 from app.application.services import broker_wallet as bw
-from app.domain.billing.flutterwave import FlutterwaveClient, is_live_key
+from app.domain.billing.binance_pay import BinancePayClient
 from app.domain.billing.nowpayments import (
     NowPaymentsLiveClient,
     verify_ipn_signature,
@@ -74,28 +73,32 @@ def _secret(value: Any) -> str:
 def payment_providers(settings: Config) -> bw.Providers:
     key = _secret(settings.nowpayments_api_key)
     crypto = key and _secret(settings.nowpayments_ipn_secret)
-    flw = _secret(settings.flutterwave_secret_key)
-    checkout = is_live_key(flw) and _secret(settings.flutterwave_webhook_hash)
+    bn_key = _secret(settings.binance_pay_api_key)
+    bn_secret = _secret(settings.binance_pay_secret_key)
     return bw.Providers(
         crypto=(
             NowPaymentsLiveClient(api_key=key, base_url=settings.nowpayments_api_base)
             if crypto
             else None
         ),
-        checkout=FlutterwaveClient(flw) if checkout else None,
+        binance=(
+            BinancePayClient(api_key=bn_key, secret_key=bn_secret)
+            if bn_key and bn_secret
+            else None
+        ),
     )
 
 
 Pay = Annotated[bw.Providers, Depends(payment_providers)]
 
 
-def _callback_url(settings: Settings) -> str:
+def _callback_url(settings: Settings, path: str) -> str:
     base = (settings.public_api_url or "").rstrip("/")
     domain = str(settings.railway_public_domain or "").strip()
     if not base and domain:
         base = f"https://{domain}/api/v1"
     base = base or "https://quantforg-production-a5773849.up.railway.app/api/v1"
-    return f"{base}/broker-wallet/ipn"
+    return f"{base}/broker-wallet/{path}"
 
 
 async def _run(call: Callable[..., Any], *a: Any, **k: Any) -> Any:
@@ -143,9 +146,9 @@ async def create_deposit(
         idempotency_key=body.idempotency_key,
         staff=user.role in STAFF,
         providers=pay,
-        callback_url=_callback_url(settings),
+        callback_url=_callback_url(settings, "ipn"),
+        order_url=_callback_url(settings, "binance"),
         return_url=f"{(settings.public_app_url or SITE).rstrip('/')}/funds/deposit",
-        email=user.email,
     )
     return out
 
@@ -203,31 +206,16 @@ async def provider_notification(
     return out
 
 
-@router.post("/flutterwave")
-async def checkout_notification(
-    request: Request,
-    settings: Config,
-    pay: Pay,
-    verif_hash: Annotated[str | None, Header(alias="verif-hash")] = None,
-) -> dict[str, Any]:
-    """Public; the shared hash proves who sent it, and the payment is looked up."""
-    expected = _secret(settings.flutterwave_webhook_hash)
-    if (
-        pay.checkout is None
-        or not expected
-        or not hmac.compare_digest((verif_hash or "").encode(), expected.encode())
-    ):
-        raise HTTPException(status_code=401, detail="Invalid signature")
+@router.post("/binance")
+async def order_notification(request: Request, pay: Pay) -> dict[str, Any]:
+    """Public, and trusted for nothing: the order is looked up at Binance."""
     try:
         payload = await request.json()
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Invalid JSON") from exc
-    if not isinstance(payload, dict):
-        raise HTTPException(status_code=400, detail="Invalid JSON")
-    out: dict[str, Any] = await _run(
-        bw.handle_checkout_notification, payload, providers=pay
-    )
-    return out
+    if pay.binance is not None and isinstance(payload, dict):
+        await _run(bw.handle_order_notification, payload, providers=pay)
+    return {"returnCode": "SUCCESS", "returnMessage": None}
 
 
 @router.get("/desk")
@@ -237,7 +225,7 @@ async def finance_desk(
     _check_later(later, pay)
     out: dict[str, Any] = await _run(bw.desk)
     out["provider_ready"] = pay.crypto is not None
-    out["checkout_ready"] = pay.checkout is not None
+    out["binance_ready"] = pay.binance is not None
     return out
 
 

@@ -93,7 +93,7 @@ export function RequestRow({ row, children }: { row: Row; children?: ReactNode }
           </p>
           {!deposit && address ? (
             <p className="mt-0.5 font-mono text-xs text-[var(--fg-muted)]" title={address}>
-              To {str(row.group) === "crypto" ? shortAddress(address) : address}
+              To {shortAddress(address)}
             </p>
           ) : null}
           {txid ? (
