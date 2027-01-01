@@ -20,9 +20,10 @@ pytestmark = [
     ),
 ]
 
-MIGRATION = (
-    Path(__file__).resolve().parents[2]
-    / "supabase/migrations/20270101150000_broker_wallet_practice.sql"
+MIGRATIONS = sorted(
+    (Path(__file__).resolve().parents[2] / "supabase/migrations").glob(
+        "*_broker_wallet_*.sql"
+    )
 )
 ROLES = """
 DO $$BEGIN
@@ -39,7 +40,7 @@ END$$
 async def test_money_is_never_lost_or_spent_twice() -> None:
     import asyncpg
 
-    schema = f"qf_wal_{uuid.uuid4().hex[:8]}"
+    s = f"qf_wal_{uuid.uuid4().hex[:8]}"
     pool = await asyncpg.create_pool(
         host=os.environ.get("POSTGRES_HOST", "localhost"),
         port=int(os.environ.get("POSTGRES_PORT", "5432")),
@@ -49,7 +50,6 @@ async def test_money_is_never_lost_or_spent_twice() -> None:
         min_size=1,
         max_size=8,
     )
-    sql = MIGRATION.read_text().replace("public.", f"{schema}.")
     user, admin = uuid.uuid4(), uuid.uuid4()
     refused: list[str] = []
 
@@ -60,50 +60,119 @@ async def test_money_is_never_lost_or_spent_twice() -> None:
             refused.append(str(exc.message))
             return None
 
-    async def request(kind: str, amount: str, key: str, method: str = "bank") -> Any:
+    async def request(
+        kind: str, amount: str, key: str, coin: str = "btc", staff: bool = True
+    ) -> Any:
         return await call(
-            f"SELECT * FROM {schema}.broker_wallet_request($1,$2,$3,$4,$5,3)",
+            f"SELECT * FROM {s}.broker_wallet_request($1,$2,$3,$4,'addr',$5,$6,3)",
             user,
             kind,
-            method,
+            coin,
             Decimal(amount),
             key,
+            staff,
+        )
+
+    async def settle(rid: Any, status: str, credit: str | None, actor: Any) -> Any:
+        return await call(
+            f"SELECT * FROM {s}.broker_wallet_settle($1,$2,$3,'x','1',$4,'')",
+            rid,
+            status,
+            Decimal(credit) if credit else None,
+            actor,
+        )
+
+    async def decide(rid: Any, status: str, txid: str = "", owner: Any = None) -> Any:
+        return await call(
+            f"SELECT * FROM {s}.broker_wallet_decide($1,$2,$3,'',$4,$5)",
+            rid,
+            status,
+            admin,
+            txid,
+            owner,
         )
 
     async def wallet() -> tuple[Decimal, Decimal]:
-        row = await pool.fetchrow(f"SELECT * FROM {schema}.broker_wallets")
+        row = await pool.fetchrow(f"SELECT * FROM {s}.broker_wallets")
         return row["available"], row["held"]
 
     try:
         await pool.execute(ROLES)
-        await pool.execute(f"CREATE SCHEMA {schema}")
-        await pool.execute(sql)
-        # The same click sent ten times is one deposit.
-        await asyncio.gather(*[request("deposit", "100", "dep") for _ in range(10)])
-        assert await wallet() == (Decimal("100"), Decimal("0"))
-        # Ten withdrawals at once: only one fits.
-        await asyncio.gather(*[request("withdrawal", "60", f"w{i}") for i in range(10)])
-        assert await wallet() == (Decimal("40"), Decimal("60"))
-        await request("withdrawal", "10", "other", method="usdt")
-        assert any("USE_DEPOSIT_METHOD" in r for r in refused)
-        # Decided once, whatever arrives together.
-        rid = await pool.fetchval(
-            f"SELECT id FROM {schema}.broker_wallet_requests WHERE status='pending'"
+        await pool.execute(f"CREATE SCHEMA {s}")
+        for path in MIGRATIONS:
+            await pool.execute(path.read_text().replace("public.", f"{s}."))
+
+        # Clients wait for the licence; the database refuses to open without it.
+        assert await request("deposit", "100", "early", staff=False) is None
+        assert "NOT_OPEN" in refused[-1]
+        opening = f"UPDATE {s}.broker_wallet_access SET public_open = true"
+        assert await call(opening) is None
+        await pool.execute(
+            f"{opening}, licensed_entity='A', regulator='B', licence_number='1', "
+            "register_url='https://example.test'"
         )
-        decide = f"SELECT * FROM {schema}.broker_wallet_decide($1,$2,$3,'',NULL)"
+        assert await request("deposit", "20", "client", staff=False)
+
+        # The same click ten times is one deposit, and it adds nothing yet.
+        opened = await asyncio.gather(
+            *[request("deposit", "100", "dep") for _ in range(10)]
+        )
+        assert len({r[0]["id"] for r in opened}) == 1
+        assert await wallet() == (0, 0)
+        # Ten confirmations at once credit it once.
+        dep = opened[0][0]["id"]
+        await asyncio.gather(
+            *[settle(dep, "completed", "100", None) for _ in range(10)]
+        )
+        assert await wallet() == (100, 0)
+
+        # A part payment waits for a person; the provider cannot finish it.
+        part = (await request("deposit", "50", "part"))[0]["id"]
+        await settle(part, "review", None, None)
+        await settle(part, "completed", "50", None)
+        assert await wallet() == (100, 0)
+        await asyncio.gather(
+            *[settle(part, "completed", "30", admin) for _ in range(5)]
+        )
+        assert await wallet() == (130, 0)
+
+        # Ten withdrawals at once: only two fit.
+        await asyncio.gather(*[request("withdrawal", "60", f"w{i}") for i in range(10)])
+        assert await wallet() == (10, 120)
+        await request("withdrawal", "10", "other", coin="ltc")
+        assert any("USE_DEPOSIT_METHOD" in r for r in refused)
+        first, second = [
+            r["id"]
+            for r in await pool.fetch(
+                f"SELECT id FROM {s}.broker_wallet_requests WHERE status='pending'"
+            )
+        ]
+        # Not "sent" before it was started, nor without a transaction id.
+        assert await decide(first, "completed", "tx") is None
+        assert await decide(first, "processing")
+        assert await decide(first, "cancelled", owner=user) is None
+        assert await decide(first, "completed") is None
         done = await asyncio.gather(
-            *[call(decide, rid, s, admin) for s in ("completed", "rejected") * 4]
+            *[
+                decide(first, status, "tx")
+                for status in ("completed", "rejected", "completed", "rejected")
+            ]
         )
         assert len([d for d in done if d]) == 1
-        assert (await wallet())[1] == 0
-        entries = f"{schema}.broker_wallet_entries"
+        assert await decide(second, "cancelled", owner=uuid.uuid4()) is None
+        assert await decide(second, "cancelled", owner=user)
+        available, held = await wallet()
+        assert held == 0 and available in (70, 130)
+
+        entries = f"{s}.broker_wallet_entries"
         assert await pool.fetchval(f"SELECT sum(amount) FROM {entries}") == 0
-        assert await pool.fetchval(
-            f"SELECT sum(amount) FROM {entries} WHERE account LIKE 'client_%'"
-        ) == sum(await wallet())
+        assert (
+            await pool.fetchval(
+                f"SELECT sum(amount) FROM {entries} WHERE account LIKE 'client_%'"
+            )
+            == available
+        )
         assert await call(f"DELETE FROM {entries}") is None
-        live = f"INSERT INTO {schema}.broker_wallets (user_id, mode) VALUES ($1,'live')"
-        assert await call(live, uuid.uuid4()) is None
     finally:
-        await pool.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+        await pool.execute(f"DROP SCHEMA IF EXISTS {s} CASCADE")
         await pool.close()

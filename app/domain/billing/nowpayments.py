@@ -174,5 +174,9 @@ class NowPaymentsLiveClient:
     def create_invoice(self, body: dict[str, Any]) -> dict[str, Any]:
         return self._request("POST", "/invoice", body=body)
 
+    def create_payment(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Direct payment: returns the address and exact amount to send."""
+        return self._request("POST", "/payment", body=body)
+
     def get_payment(self, payment_id: str) -> dict[str, Any]:
         return self._request("GET", f"/payment/{payment_id}")
