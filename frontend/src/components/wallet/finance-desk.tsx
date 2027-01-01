@@ -86,6 +86,16 @@ export function FinanceDesk() {
         </p>
       )}
 
+      {data.binance_keys === true && data.binance_ready !== true ? (
+        <p
+          role="note"
+          className="rounded-[var(--radius-os)] border border-[var(--warning)]/40 bg-[var(--warning-soft)] px-4 py-3 text-sm"
+        >
+          <strong>Binance Pay is off.</strong> Your keys are saved, but Binance refuses our server because of where
+          it is hosted. It turns on by itself once Binance accepts it.
+        </p>
+      ) : null}
+
       <Card>
         <dl className="grid grid-cols-2 gap-4 p-5 text-sm sm:grid-cols-4 sm:p-6">
           {(

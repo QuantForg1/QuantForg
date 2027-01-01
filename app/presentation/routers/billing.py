@@ -9,7 +9,9 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from app.application.dto.auth import AuthUserDTO
+from app.application.services import plan_payment
 from app.application.services.billing_service import BillingService
+from app.application.services.broker_wallet import METHODS
 from app.domain.enums.user import UserRole
 from app.domain.exceptions.base import (
     DomainError,
@@ -18,6 +20,7 @@ from app.domain.exceptions.base import (
 )
 from app.domain.identity.designated_owner import is_designated_owner_email
 from app.presentation.dependencies.auth import CurrentUser, require_roles
+from app.presentation.routers.broker_wallet import SITE, Pay, api_base
 from core.config.settings import Settings, get_settings
 from core.logging import get_logger
 
@@ -41,6 +44,8 @@ OwnerAdminUser = Annotated[
 class CheckoutRequest(BaseModel):
     plan_id: str = Field(min_length=3, max_length=40)
     pay_currency: str | None = Field(default=None, max_length=32)
+    # Set by the payment page: a coin id or "binance_pay".
+    method: str | None = Field(default=None, max_length=32)
     success_url: str | None = Field(default=None, max_length=500)
     cancel_url: str | None = Field(default=None, max_length=500)
 
@@ -69,10 +74,37 @@ async def billing_plans(svc: BillingSvc) -> dict[str, Any]:
 
 
 @router.get("/provider")
-async def billing_provider(svc: BillingSvc) -> dict[str, Any]:
+async def billing_provider(svc: BillingSvc, pay: Pay) -> dict[str, Any]:
     from app.application.services.billing_service import billing_provider_status
 
-    return billing_provider_status(svc.settings)
+    return {
+        **billing_provider_status(svc.settings),
+        "methods": [{"id": m, "ready": pay.ready(m)} for m in METHODS],
+        "coins": plan_payment.coins(),
+    }
+
+
+@router.get("/payments/{order_code}")
+async def plan_payment_one(
+    order_code: str, user: CurrentUser, svc: BillingSvc, pay: Pay
+) -> dict[str, Any]:
+    return await plan_payment.payment_status(
+        svc, order_code=order_code, user_id=user.id, providers=pay
+    )
+
+
+@router.post("/binance")
+async def plan_binance_call(
+    request: Request, svc: BillingSvc, pay: Pay
+) -> dict[str, Any]:
+    """Public, and trusted for nothing: the order is looked up at Binance."""
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise ValidationError("Invalid JSON", code="INVALID_JSON") from exc
+    if pay.binance is not None and isinstance(payload, dict):
+        await plan_payment.handle_binance_call(svc, payload, providers=pay)
+    return {"returnCode": "SUCCESS", "returnMessage": None}
 
 
 @router.get("/currencies")
@@ -124,6 +156,7 @@ async def billing_checkout(
     body: CheckoutRequest,
     user: CurrentUser,
     svc: BillingSvc,
+    pay: Pay,
 ) -> dict[str, Any]:
     from app.application.services.billing_service import live_checkout_open
 
@@ -137,6 +170,15 @@ async def billing_checkout(
                 "code": "PAYMENTS_NOT_OPEN",
                 "message": "Paid plans open soon. You can start the free trial now.",
             },
+        )
+    if body.method:
+        return await plan_payment.open_payment(
+            user_id=user.id,
+            plan_id=body.plan_id,
+            method=body.method,
+            providers=pay,
+            app_url=(svc.settings.public_app_url or SITE).rstrip("/"),
+            api_base=api_base(svc.settings),
         )
     try:
         return await svc.create_checkout(
