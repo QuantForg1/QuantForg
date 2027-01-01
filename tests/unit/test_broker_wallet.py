@@ -377,3 +377,31 @@ def test_binance_requests_are_signed_as_documented(
     want = hmac.new(b"sec", text.encode(), hashlib.sha512).hexdigest().upper()
     assert head["binancepay-signature"] == want and len(nonce) == 32
     assert b'"merchantTradeNo":"DAB12"' in sent[0].data
+
+
+def test_binance_pay_goes_off_when_payments_cannot_be_confirmed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import io
+    from email.message import Message
+    from urllib.error import HTTPError
+
+    from app.domain.billing import binance_pay as bp
+
+    body = b""
+
+    def urlopen(req: Any, timeout: float) -> Any:
+        raise HTTPError(req.full_url, 400, "", Message(), io.BytesIO(body))
+
+    monkeypatch.setattr(bp, "urlopen", urlopen)
+    monkeypatch.setattr(bp, "_reach", {"at": 0.0, "ok": 0.0})
+    client = BinancePayClient(api_key="id", secret_key="sec")
+    assert bp.reachable()  # a plain 400 still means Binance serves us
+    body = b'{"status":"FAIL","code":"400202","errorMessage":"no order"}'
+    with pytest.raises(bp.BinanceRefused):
+        client.find_order("D-1")
+    assert bp.reachable()
+    body = b'{"status":"FAIL","code":"400004","errorMessage":"key"}'
+    with pytest.raises(bp.BinanceRefused):
+        client.find_order("D-1")
+    assert not bp.reachable()

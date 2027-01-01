@@ -25,6 +25,19 @@ RECHECK_SECONDS = 600
 _reach = {"at": 0.0, "ok": 0.0}
 
 
+ORDER_NOT_FOUND = "400202"
+
+
+class BinanceRefused(RuntimeError):
+    def __init__(self, code: str) -> None:
+        super().__init__(f"Binance Pay refused the request ({code})")
+        self.code = code
+
+
+def _turn_off() -> None:
+    _reach.update(at=time.monotonic(), ok=0.0)
+
+
 def reachable() -> bool:
     """Whether Binance Pay serves this server; asked at most every ten minutes."""
     now = time.monotonic()
@@ -81,17 +94,31 @@ class BinancePayClient:
         try:
             with urlopen(req, timeout=20) as resp:  # noqa: S310
                 parsed = json.loads(resp.read().decode("utf-8"))
+        except HTTPError as exc:
+            if exc.code in BLOCKED:
+                _turn_off()
+            # Binance explains a refusal in the body, also with HTTP 400.
+            try:
+                parsed = json.loads(exc.read().decode("utf-8"))
+            except (OSError, ValueError):
+                parsed = None
+            if not isinstance(parsed, dict) or "code" not in parsed:
+                logger.warning("binance_pay_failed", path=path, status=exc.code)
+                raise RuntimeError("Binance Pay is not reachable") from exc
         except (URLError, OSError, ValueError) as exc:
-            code = getattr(exc, "code", None)
-            if code in BLOCKED:
-                _reach.update(at=time.monotonic(), ok=0.0)
-            logger.warning("binance_pay_failed", path=path, status=code)
+            logger.warning("binance_pay_failed", path=path)
             raise RuntimeError("Binance Pay is not reachable") from exc
         data = parsed.get("data") if isinstance(parsed, dict) else None
         if not isinstance(data, dict) or parsed.get("status") != "SUCCESS":
-            code = parsed.get("code") if isinstance(parsed, dict) else None
-            logger.warning("binance_pay_refused", path=path, code=str(code)[:20])
-            raise RuntimeError("Binance Pay refused the request")
+            reply = parsed if isinstance(parsed, dict) else {}
+            code = str(reply.get("code") or "")[:20]
+            logger.warning(
+                "binance_pay_refused",
+                path=path,
+                code=code,
+                reason=str(reply.get("errorMessage") or "")[:160],
+            )
+            raise BinanceRefused(code)
         return data
 
     def open_order(
@@ -124,7 +151,14 @@ class BinancePayClient:
         return link
 
     def find_order(self, reference: str) -> dict[str, Any]:
-        return self._post(
-            "/binancepay/openapi/v2/order/query",
-            {"merchantTradeNo": trade_no(reference)},
-        )
+        try:
+            return self._post(
+                "/binancepay/openapi/v2/order/query",
+                {"merchantTradeNo": trade_no(reference)},
+            )
+        except BinanceRefused as exc:
+            # We may open orders but not see whether they were paid. Stop
+            # offering the method: nobody should pay what we cannot confirm.
+            if exc.code != ORDER_NOT_FOUND:
+                _turn_off()
+            raise
