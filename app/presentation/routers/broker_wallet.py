@@ -1,11 +1,12 @@
-"""Broker wallet API (crypto).
+"""Broker wallet API.
 
 GET  /broker-wallet                            balance, coins, history
 POST /broker-wallet/deposits                   open a deposit, get the address
 POST /broker-wallet/withdrawals                ask for a withdrawal
 GET  /broker-wallet/requests/{id}              one request, checked with provider
 POST /broker-wallet/requests/{id}/cancel       take back a waiting withdrawal
-POST /broker-wallet/ipn                        signed provider notification
+POST /broker-wallet/ipn                        signed crypto notification
+POST /broker-wallet/flutterwave                signed mobile money / card notification
 GET  /broker-wallet/desk                       finance desk (owner/admin)
 POST /broker-wallet/desk/withdrawals/{id}      start, sent, reject
 POST /broker-wallet/desk/deposits/{id}         credit or reject a reviewed deposit
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 from collections.abc import Callable
 from typing import Annotated, Any
 from uuid import UUID
@@ -24,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from app.application.dto.auth import AuthUserDTO
 from app.application.services import broker_wallet as bw
+from app.domain.billing.flutterwave import FlutterwaveClient, is_live_key
 from app.domain.billing.nowpayments import (
     NowPaymentsLiveClient,
     verify_ipn_signature,
@@ -38,6 +41,7 @@ AdminUser = Annotated[
     AuthUserDTO, Depends(require_roles(UserRole.OWNER, UserRole.ADMIN))
 ]
 Config = Annotated[Settings, Depends(get_settings)]
+SITE = "https://www.quantforg.com"
 STAFF = {UserRole.OWNER.value, UserRole.ADMIN.value}
 
 
@@ -48,7 +52,7 @@ class DepositBody(BaseModel):
 
 
 class WithdrawalBody(DepositBody):
-    address: str = Field(min_length=10, max_length=120)
+    address: str = Field(default="", max_length=120)
 
 
 class WithdrawalDecision(BaseModel):
@@ -67,14 +71,22 @@ def _secret(value: Any) -> str:
     return str(value.get_secret_value()).strip() if value else ""
 
 
-def payment_provider(settings: Config) -> bw.Provider | None:
+def payment_providers(settings: Config) -> bw.Providers:
     key = _secret(settings.nowpayments_api_key)
-    if not key or not _secret(settings.nowpayments_ipn_secret):
-        return None
-    return NowPaymentsLiveClient(api_key=key, base_url=settings.nowpayments_api_base)
+    crypto = key and _secret(settings.nowpayments_ipn_secret)
+    flw = _secret(settings.flutterwave_secret_key)
+    checkout = is_live_key(flw) and _secret(settings.flutterwave_webhook_hash)
+    return bw.Providers(
+        crypto=(
+            NowPaymentsLiveClient(api_key=key, base_url=settings.nowpayments_api_base)
+            if crypto
+            else None
+        ),
+        checkout=FlutterwaveClient(flw) if checkout else None,
+    )
 
 
-Pay = Annotated[bw.Provider | None, Depends(payment_provider)]
+Pay = Annotated[bw.Providers, Depends(payment_providers)]
 
 
 def _callback_url(settings: Settings) -> str:
@@ -97,15 +109,13 @@ async def _run(call: Callable[..., Any], *a: Any, **k: Any) -> Any:
 
 
 def _check_later(
-    later: BackgroundTasks, pay: bw.Provider | None, user_id: UUID | None = None
+    later: BackgroundTasks, pay: bw.Providers, user_id: UUID | None = None
 ) -> None:
     """After the answer is sent, so a slow provider never slows the page."""
-    if pay is None:
-        return
 
     def check() -> None:
         with contextlib.suppress(bw.WalletError):
-            bw.check_open_deposits(provider=pay, user_id=user_id)
+            bw.check_open_deposits(providers=pay, user_id=user_id)
 
     later.add_task(check)
 
@@ -115,8 +125,9 @@ async def my_wallet(
     user: CurrentUser, pay: Pay, later: BackgroundTasks
 ) -> dict[str, Any]:
     _check_later(later, pay, user.id)
-    out: dict[str, Any] = await _run(bw.overview, user.id, staff=user.role in STAFF)
-    out["can_deposit"] = out["can_deposit"] and pay is not None
+    out: dict[str, Any] = await _run(
+        bw.overview, user.id, staff=user.role in STAFF, providers=pay
+    )
     return out
 
 
@@ -124,8 +135,6 @@ async def my_wallet(
 async def create_deposit(
     body: DepositBody, user: CurrentUser, settings: Config, pay: Pay
 ) -> dict[str, Any]:
-    if pay is None:
-        await _run(_closed)
     out: dict[str, Any] = await _run(
         bw.create_deposit,
         user.id,
@@ -133,14 +142,12 @@ async def create_deposit(
         amount=body.amount,
         idempotency_key=body.idempotency_key,
         staff=user.role in STAFF,
-        provider=pay,
+        providers=pay,
         callback_url=_callback_url(settings),
+        return_url=f"{(settings.public_app_url or SITE).rstrip('/')}/funds/deposit",
+        email=user.email,
     )
     return out
-
-
-def _closed() -> None:
-    raise bw.WalletError("NOT_OPEN")
 
 
 @router.post("/withdrawals")
@@ -158,7 +165,7 @@ async def create_withdrawal(body: WithdrawalBody, user: CurrentUser) -> dict[str
 
 @router.get("/requests/{request_id}")
 async def one_request(request_id: UUID, user: CurrentUser, pay: Pay) -> dict[str, Any]:
-    out: dict[str, Any] = await _run(bw.get_request, user.id, request_id, provider=pay)
+    out: dict[str, Any] = await _run(bw.get_request, user.id, request_id, providers=pay)
     return out
 
 
@@ -183,7 +190,7 @@ async def provider_notification(
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Invalid JSON") from exc
     if (
-        pay is None
+        pay.crypto is None
         or not isinstance(payload, dict)
         or not verify_ipn_signature(
             payload=payload,
@@ -192,7 +199,34 @@ async def provider_notification(
         )
     ):
         raise HTTPException(status_code=401, detail="Invalid signature")
-    out: dict[str, Any] = await _run(bw.handle_notification, payload, provider=pay)
+    out: dict[str, Any] = await _run(bw.handle_notification, payload, providers=pay)
+    return out
+
+
+@router.post("/flutterwave")
+async def checkout_notification(
+    request: Request,
+    settings: Config,
+    pay: Pay,
+    verif_hash: Annotated[str | None, Header(alias="verif-hash")] = None,
+) -> dict[str, Any]:
+    """Public; the shared hash proves who sent it, and the payment is looked up."""
+    expected = _secret(settings.flutterwave_webhook_hash)
+    if (
+        pay.checkout is None
+        or not expected
+        or not hmac.compare_digest((verif_hash or "").encode(), expected.encode())
+    ):
+        raise HTTPException(status_code=401, detail="Invalid signature")
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid JSON") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Invalid JSON")
+    out: dict[str, Any] = await _run(
+        bw.handle_checkout_notification, payload, providers=pay
+    )
     return out
 
 
@@ -202,7 +236,8 @@ async def finance_desk(
 ) -> dict[str, Any]:
     _check_later(later, pay)
     out: dict[str, Any] = await _run(bw.desk)
-    out["provider_ready"] = pay is not None
+    out["provider_ready"] = pay.crypto is not None
+    out["checkout_ready"] = pay.checkout is not None
     return out
 
 

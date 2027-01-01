@@ -251,6 +251,26 @@ class Settings(BaseSettings):
             ),
         ),
     ] = None
+    flutterwave_secret_key: Annotated[
+        SecretStr | None,
+        Field(
+            default=None,
+            description="Live Flutterwave secret key. Empty keeps the method off.",
+            validation_alias=AliasChoices(
+                "FLUTTERWAVE_SECRET_KEY", "flutterwave_secret_key"
+            ),
+        ),
+    ]
+    flutterwave_webhook_hash: Annotated[
+        SecretStr | None,
+        Field(
+            default=None,
+            description="Secret hash set on the Flutterwave webhook page.",
+            validation_alias=AliasChoices(
+                "FLUTTERWAVE_WEBHOOK_HASH", "flutterwave_webhook_hash"
+            ),
+        ),
+    ]
     nowpayments_api_base: Annotated[
         str,
         Field(

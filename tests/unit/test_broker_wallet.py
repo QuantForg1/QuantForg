@@ -11,6 +11,7 @@ import pytest
 
 from app.application.services import broker_wallet as bw
 from app.application.services.wallet_address import valid_address
+from app.domain.billing.flutterwave import FlutterwaveClient
 from app.presentation.routers import broker_wallet as router
 
 pytestmark = [pytest.mark.unit]
@@ -85,7 +86,11 @@ def test_bad_amounts_never_reach_the_database(bad: str) -> None:
             "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0",
             True,
         ),
-        ("litecoin", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", False),
+        ("solana", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", True),
+        ("solana", "So11111111111111111111111111111111111111112", True),
+        ("solana", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyT", False),
+        ("solana", "0xdAC17F958D2ee523a2206206994597C13D831ec7", False),
+        ("solana", "1" * 32, False),
     ],
 )
 def test_addresses_are_checked_for_their_network(
@@ -101,7 +106,7 @@ def _settled(answer: Pay, row: dict[str, Any] | None = None) -> tuple[Any, ...] 
         calls.append((sql, *args))
         return [{**_row(), "status": args[1]}]
 
-    bw._sync(row or _row(), answer, fetch)
+    bw._sync(row or _row(), bw.Providers(crypto=answer), fetch)
     return calls[0] if calls else None
 
 
@@ -150,7 +155,7 @@ def test_deposit_shows_only_a_complete_address_for_the_chosen_coin() -> None:
                 amount="50",
                 idempotency_key="k" * 10,
                 staff=True,
-                provider=pay,
+                providers=bw.Providers(crypto=pay),
                 callback_url="https://api.test/ipn",
                 fetch=fetch,
             )
@@ -184,13 +189,23 @@ def test_database_refusals_become_clear_messages() -> None:
         bw.decide(uuid4(), status="completed", actor_id=uuid4(), fetch=refuse)
     assert err.value.status == 409 and "balance" in err.value.message
     with pytest.raises(bw.WalletError) as err:
-        bw.overview(uuid4(), fetch=broken)
+        bw.overview(uuid4(), providers=bw.Providers(), fetch=broken)
     assert err.value.status == 503 and "secret" not in err.value.message
 
 
 def test_clients_cannot_deposit_before_opening() -> None:
-    assert bw.overview(uuid4(), fetch=lambda *_a: [])["can_deposit"] is False
-    assert bw.overview(uuid4(), staff=True, fetch=lambda *_a: [])["can_deposit"] is True
+    assert (
+        bw.overview(uuid4(), providers=bw.Providers(), fetch=lambda *_a: [])[
+            "can_deposit"
+        ]
+        is False
+    )
+    assert (
+        bw.overview(
+            uuid4(), providers=bw.Providers(), staff=True, fetch=lambda *_a: []
+        )["can_deposit"]
+        is True
+    )
 
 
 def test_every_route_needs_a_login_and_the_desk_needs_an_admin() -> None:
@@ -199,7 +214,7 @@ def test_every_route_needs_a_login_and_the_desk_needs_an_admin() -> None:
         path = route.path  # type: ignore[attr-defined]
         if "/desk" in path:
             assert any(n.startswith("require_roles") for n in names), path
-        elif not path.endswith("/ipn"):
+        elif not path.endswith(("/ipn", "/flutterwave")):
             assert "get_current_user" in names, path
 
 
@@ -207,3 +222,130 @@ def test_small_coin_amounts_have_no_exponent() -> None:
     assert bw._plain(4.2e-05) == "0.000042"
     assert bw._plain("100") == "100"
     assert bw._plain(100.03999999999999) == "100.04"
+
+
+class Flw:
+    def __init__(self, tx: dict[str, Any] | None = None) -> None:
+        self.tx = tx
+        self.body: dict[str, Any] = {}
+
+    def price(self, usd: Decimal, currency: str) -> Decimal:
+        return usd * 1450 if currency == "RWF" else usd
+
+    def checkout(self, body: dict[str, Any]) -> str:
+        self.body = body
+        return "https://checkout.flutterwave.com/v3/hosted/pay/x"
+
+    def find(self, reference: str) -> dict[str, Any] | None:
+        return self.tx
+
+
+@pytest.mark.parametrize(
+    ("tx", "status", "credit"),
+    [
+        (None, "waiting", None),
+        ({"status": "pending"}, "waiting", None),
+        ({"status": "failed"}, "waiting", None),
+        ({"status": "successful"}, "completed", Decimal("50")),
+        ({"status": "successful", "amount": 500}, "review", None),
+        ({"status": "successful", "currency": "NGN"}, "review", None),
+    ],
+)
+def test_mobile_money_is_credited_only_when_paid_exactly(
+    tx: dict[str, Any] | None, status: str, credit: Decimal | None
+) -> None:
+    calls: list[tuple[Any, ...]] = []
+
+    def fetch(_sql: str, *args: Any) -> list[dict[str, Any]]:
+        calls.append(args)
+        return [{**_row(), "status": args[1]}]
+
+    full = tx and {"tx_ref": "D-1", "amount": 72500, "currency": "RWF", **tx}
+    row = _row(method="momo_rw", pay_amount="72500")
+    bw._sync(row, bw.Providers(checkout=Flw(full)), fetch)
+    assert calls[0][1] == status and calls[0][2] == credit
+    calls.clear()
+    bw._sync(row, bw.Providers(checkout=Flw({**(full or {}), "tx_ref": "D-2"})), fetch)
+    assert not calls
+
+
+def test_mobile_money_opens_a_checkout_in_local_money() -> None:
+    def fetch(sql: str, *args: Any) -> list[dict[str, Any]]:
+        row = _row(method="momo_rw", address="", provider_payment_id=None)
+        if sql.startswith("UPDATE"):
+            assert args[1] == "flw:D-1"
+            row |= {"address": args[2], "pay_amount": args[4]}
+        return [row]
+
+    flw = Flw()
+    kwargs: dict[str, Any] = {
+        "coin": "momo_rw",
+        "amount": "50",
+        "idempotency_key": "k" * 10,
+        "staff": True,
+        "callback_url": "",
+        "return_url": "https://site.test/funds/deposit",
+        "email": "a@b.test",
+        "fetch": fetch,
+    }
+    out = bw.create_deposit(uuid4(), providers=bw.Providers(checkout=flw), **kwargs)
+    assert flw.body["currency"] == "RWF" and flw.body["amount"] == "72500"
+    assert flw.body["payment_options"] == "mobilemoneyrwanda"
+    assert out["checkout_url"].startswith("https://checkout.") and not out["address"]
+    assert (out["pay_amount"], out["pay_currency"]) == ("72500", "RWF")
+    with pytest.raises(bw.WalletError) as err:
+        bw.create_deposit(uuid4(), providers=bw.Providers(), **kwargs)
+    assert err.value.code == "NOT_READY"
+
+
+@pytest.mark.parametrize(
+    ("method", "to", "saved"),
+    [
+        ("momo_rw", "+250 788 123 456", "+250788123456"),
+        ("momo_rw", "+254712345678", None),
+        ("momo_ke", "+254712345678", "+254712345678"),
+        ("momo_tz", "0712345678", None),
+        ("card", "", bw.CARD_REFUND),
+    ],
+)
+def test_withdrawal_destination(method: str, to: str, saved: str | None) -> None:
+    seen: list[Any] = []
+
+    def fetch(_sql: str, *args: Any) -> list[dict[str, Any]]:
+        seen.append(args[4])
+        return [_row(kind="withdrawal", method=method, address=args[4])]
+
+    def go() -> dict[str, Any]:
+        return bw.create_withdrawal(
+            uuid4(),
+            coin=method,
+            amount="50",
+            address=to,
+            idempotency_key="k" * 10,
+            fetch=fetch,
+        )
+
+    if saved is None:
+        with pytest.raises(bw.WalletError):
+            go()
+        assert not seen
+    else:
+        assert go()["address"] == saved and seen == [saved]
+
+
+def test_flutterwave_test_keys_and_bad_rates_are_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(ValueError):
+        FlutterwaveClient("FLWSECK_TEST-abc-X")
+    client = FlutterwaveClient("FLWSECK-abc-X")
+    answer = {
+        "rate": 0.00069,
+        "source": {"currency": "RWF", "amount": 72463.76},
+        "destination": {"currency": "USD", "amount": 50},
+    }
+    monkeypatch.setattr(client, "_request", lambda *_a, **_k: answer)
+    assert client.price(Decimal("50"), "RWF") == 72464
+    answer["rate"] = 0.9
+    with pytest.raises(RuntimeError):
+        client.price(Decimal("50"), "RWF")

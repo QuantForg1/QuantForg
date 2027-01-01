@@ -23,25 +23,16 @@ export function when(v: unknown): string {
     : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
-const COIN_TONE: Record<string, string> = {
-  USDT: "bg-[#1f9d78] text-white",
-  BTC: "bg-[#e38b1c] text-[#1b1002]",
-  ETH: "bg-[#6475d9] text-white",
-  LTC: "bg-[#8fa6bd] text-[#081624]",
-};
-
 export function CoinMark({ symbol, className }: { symbol: string; className?: string }) {
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "grid h-9 w-9 shrink-0 place-items-center rounded-full text-[10px] font-bold tracking-tight",
-        COIN_TONE[symbol] ?? "bg-[var(--surface-3)] text-[var(--fg)]",
-        className,
-      )}
-    >
-      {symbol}
-    </span>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={`/pay/${symbol.toLowerCase()}.svg`}
+      alt=""
+      width={36}
+      height={36}
+      className={cn("h-9 w-9 shrink-0 rounded-full", className)}
+    />
   );
 }
 
@@ -102,7 +93,7 @@ export function RequestRow({ row, children }: { row: Row; children?: ReactNode }
           </p>
           {!deposit && address ? (
             <p className="mt-0.5 font-mono text-xs text-[var(--fg-muted)]" title={address}>
-              To {shortAddress(address)}
+              To {str(row.group) === "crypto" ? shortAddress(address) : address}
             </p>
           ) : null}
           {txid ? (
@@ -111,7 +102,9 @@ export function RequestRow({ row, children }: { row: Row; children?: ReactNode }
           {str(row.note, "") ? <p className="mt-1 text-xs text-[var(--fg)]">{str(row.note)}</p> : null}
         </div>
         <div className="shrink-0 text-right">
-          <p className={cn("mb-1 text-sm font-semibold tabular-nums", state !== "completed" && "text-[var(--fg-muted)]")}>
+          <p
+            className={cn("mb-1 text-sm font-semibold tabular-nums", state !== "completed" && "text-[var(--fg-muted)]")}
+          >
             {state !== "completed" ? "" : deposit ? "+" : "−"}
             {money(row.credited ?? row.amount)}
           </p>

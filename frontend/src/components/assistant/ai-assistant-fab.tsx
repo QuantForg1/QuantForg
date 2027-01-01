@@ -13,7 +13,7 @@ const PHRASES = [
   "Ask me in any language",
 ];
 
-const HIDDEN_PREFIXES = ["/ai-assistant", "/intelligence", "/admin", "/login", "/register", "/mfa", "/support"];
+const HIDDEN_PREFIXES = ["/funds", "/ai-assistant", "/intelligence", "/admin", "/login", "/register", "/mfa", "/support"];
 const DISMISS_KEY = "qf_ai_fab_bubble_hidden";
 
 function useTypedPhrase(active: boolean): string {
