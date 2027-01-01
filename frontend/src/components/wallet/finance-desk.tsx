@@ -91,8 +91,8 @@ export function FinanceDesk() {
           role="note"
           className="rounded-[var(--radius-os)] border border-[var(--warning)]/40 bg-[var(--warning-soft)] px-4 py-3 text-sm"
         >
-          <strong>Binance Pay is off.</strong> Your keys are saved, but Binance refuses our server because of where
-          it is hosted. It turns on by itself once Binance accepts it.
+          <strong>Binance Pay is off.</strong> Your keys are saved, but Binance does not let your merchant account look
+          up orders, so a payment could not be confirmed. It turns on by itself once Binance allows it.
         </p>
       ) : null}
 

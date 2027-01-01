@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 
 from app.application.dto.auth import AuthUserDTO
 from app.application.services import broker_wallet as bw
-from app.domain.billing.binance_pay import BinancePayClient, reachable
+from app.domain.billing.binance_pay import BinancePayClient
 from app.domain.billing.nowpayments import (
     NowPaymentsLiveClient,
     verify_ipn_signature,
@@ -75,17 +75,17 @@ def payment_providers(settings: Config) -> bw.Providers:
     crypto = key and _secret(settings.nowpayments_ipn_secret)
     bn_key = _secret(settings.binance_pay_api_key)
     bn_secret = _secret(settings.binance_pay_secret_key)
+    binance = None
+    if bn_key and bn_secret:
+        client = BinancePayClient(api_key=bn_key, secret_key=bn_secret)
+        binance = client if client.usable() else None
     return bw.Providers(
         crypto=(
             NowPaymentsLiveClient(api_key=key, base_url=settings.nowpayments_api_base)
             if crypto
             else None
         ),
-        binance=(
-            BinancePayClient(api_key=bn_key, secret_key=bn_secret)
-            if bn_key and bn_secret and reachable()
-            else None
-        ),
+        binance=binance,
     )
 
 

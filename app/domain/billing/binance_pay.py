@@ -22,44 +22,20 @@ BASE = "https://bpay.binanceapi.com"
 # Binance answers 451 or 403 to servers in places it does not serve.
 BLOCKED = (403, 451)
 RECHECK_SECONDS = 600
-_reach = {"at": 0.0, "ok": 0.0}
+_state = {"at": 0.0, "ok": 0.0}
+# A real order whose lookup was refused. Until that same lookup works, the
+# method stays off, and the check below asks about this order.
+_refused = {"number": ""}
 
 
 ORDER_NOT_FOUND = "400202"
+QUERY = "/binancepay/openapi/v2/order/query"
 
 
 class BinanceRefused(RuntimeError):
     def __init__(self, code: str) -> None:
         super().__init__(f"Binance Pay refused the request ({code})")
         self.code = code
-
-
-def _turn_off() -> None:
-    _reach.update(at=time.monotonic(), ok=0.0)
-
-
-def reachable() -> bool:
-    """Whether Binance Pay serves this server; asked at most every ten minutes."""
-    now = time.monotonic()
-    if _reach["at"] and now - _reach["at"] < RECHECK_SECONDS:
-        return bool(_reach["ok"])
-    req = Request(  # noqa: S310  (fixed https host)
-        f"{BASE}/binancepay/openapi/certificates",
-        data=b"{}",
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urlopen(req, timeout=5):  # noqa: S310
-            ok = True
-    except HTTPError as exc:
-        ok = exc.code not in BLOCKED
-    except OSError:
-        ok = False
-    if not ok:
-        logger.warning("binance_pay_not_reachable_from_here")
-    _reach.update(at=now, ok=float(ok))
-    return ok
 
 
 def trade_no(reference: str) -> str:
@@ -74,7 +50,9 @@ class BinancePayClient:
         self._key = api_key
         self._secret = secret_key.encode()
 
-    def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+    def _post(
+        self, path: str, body: dict[str, Any], *, timeout: int = 20
+    ) -> dict[str, Any]:
         raw = json.dumps(body, separators=(",", ":"))
         stamp, nonce = str(int(time.time() * 1000)), secrets.token_hex(16)
         signed = f"{stamp}\n{nonce}\n{raw}\n".encode()
@@ -92,11 +70,11 @@ class BinancePayClient:
             method="POST",
         )
         try:
-            with urlopen(req, timeout=20) as resp:  # noqa: S310
+            with urlopen(req, timeout=timeout) as resp:  # noqa: S310
                 parsed = json.loads(resp.read().decode("utf-8"))
         except HTTPError as exc:
             if exc.code in BLOCKED:
-                _turn_off()
+                _state.update(at=time.monotonic(), ok=0.0)
             # Binance explains a refusal in the body, also with HTTP 400.
             try:
                 parsed = json.loads(exc.read().decode("utf-8"))
@@ -150,15 +128,34 @@ class BinancePayClient:
             raise RuntimeError("Binance Pay returned no payment link")
         return link
 
-    def find_order(self, reference: str) -> dict[str, Any]:
+    def usable(self) -> bool:
+        """Whether a payment could be confirmed; asked at most every ten minutes.
+
+        Opening an order is not enough: an account may be allowed to open orders
+        and not to look them up, and then a paid order would never be noticed.
+        """
+        now = time.monotonic()
+        if _state["at"] and now - _state["at"] < RECHECK_SECONDS:
+            return bool(_state["ok"])
+        number = _refused["number"]
+        ok = False
         try:
-            return self._post(
-                "/binancepay/openapi/v2/order/query",
-                {"merchantTradeNo": trade_no(reference)},
-            )
+            self._post(QUERY, {"merchantTradeNo": number or "QFCHECK"}, timeout=5)
+            ok = True
+            _refused["number"] = ""
         except BinanceRefused as exc:
-            # We may open orders but not see whether they were paid. Stop
-            # offering the method: nobody should pay what we cannot confirm.
+            ok = exc.code == ORDER_NOT_FOUND and not number
+        except RuntimeError:
+            ok = False
+        _state.update(at=now, ok=float(ok))
+        return ok
+
+    def find_order(self, reference: str) -> dict[str, Any]:
+        number = trade_no(reference)
+        try:
+            return self._post(QUERY, {"merchantTradeNo": number})
+        except BinanceRefused as exc:
             if exc.code != ORDER_NOT_FOUND:
-                _turn_off()
+                _refused["number"] = number
+                _state.update(at=time.monotonic(), ok=0.0)
             raise
