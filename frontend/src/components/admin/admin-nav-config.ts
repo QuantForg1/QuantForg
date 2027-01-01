@@ -24,6 +24,7 @@ import {
   Trophy,
   UserCog,
   Users,
+  Wallet,
 } from "lucide-react";
 
 export const ADMIN_SIDEBAR_WIDTH = "16.5rem";
@@ -105,6 +106,12 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         href: "/admin/orders",
         hint: "Every order, who placed it, void or cancel",
         icon: Receipt,
+      },
+      {
+        label: "Broker wallet",
+        href: "/admin/broker-wallet",
+        hint: "Practice deposits, withdrawals and approvals",
+        icon: Wallet,
       },
       {
         label: "Plans & pricing",

@@ -3884,6 +3884,24 @@ export const platformApi = {
 
 
 /** Admin portal: customers, feature access, broker accounts (owner/admin). */
+/** Broker wallet: practice money, admins only (see app/application/services/broker_wallet.py). */
+export const brokerWalletApi = {
+  get: () => apiFetch<Record<string, unknown>>("/broker-wallet"),
+  request: (body: { kind: string; method: string; amount: string; idempotency_key: string }) =>
+    apiFetch<Record<string, unknown>>("/broker-wallet/requests", { method: "POST", body }),
+  cancel: (id: string) =>
+    apiFetch<Record<string, unknown>>(`/broker-wallet/requests/${encodeURIComponent(id)}/cancel`, {
+      method: "POST",
+      body: {},
+    }),
+  desk: () => apiFetch<Record<string, unknown>>("/broker-wallet/desk"),
+  decide: (id: string, body: { action: "approve" | "reject"; note: string }) =>
+    apiFetch<Record<string, unknown>>(`/broker-wallet/desk/requests/${encodeURIComponent(id)}`, {
+      method: "POST",
+      body,
+    }),
+};
+
 export const adminManageApi = {
   users: (params?: { q?: string; status?: string }) => {
     const sp = new URLSearchParams();
