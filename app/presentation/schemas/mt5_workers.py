@@ -32,6 +32,13 @@ class WorkerHeartbeatRequest(BaseModel):
     account: dict[str, str] | None = Field(default=None, max_length=12)
 
 
+class WorkerJournalRequest(BaseModel):
+    """Trades of the account logged in on this slot, for its owner's journal."""
+
+    worker_id: UUID
+    report: dict[str, Any]
+
+
 class WorkerHealthRequest(BaseModel):
     worker_id: UUID
     cpu_percent: float = Field(default=0.0, ge=0.0, le=100.0)

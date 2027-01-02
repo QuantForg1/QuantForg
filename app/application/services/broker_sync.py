@@ -740,6 +740,19 @@ def normalize_mt5_deal(d: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def apply_slot_journal(
+    broker_account_id: str, report: dict[str, Any]
+) -> dict[str, Any]:
+    """Trades read by the robot's own terminal for one connected account."""
+    from app.application.services import qf_connect as qc
+
+    acc = qc.linked_broker_account(broker_account_id)
+    if acc is None:
+        return {"ok": False, "error": "not_linked"}
+    status = apply_reader_report({**report, "account_id": acc["id"], "ok": True})
+    return {"ok": status == "ok", "status": status}
+
+
 def apply_reader_report(report: dict[str, Any], *, now: datetime | None = None) -> str:
     """Store what the reader read for one account. Returns the sync status."""
     from app.application.services import qf_connect as qc

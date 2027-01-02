@@ -181,6 +181,15 @@ class RailwayWorkerClient:
             payload["account"] = account
         return self._request("POST", "/api/v1/mt5-workers/heartbeat", payload)
 
+    def send_journal(self, *, worker_id: str, report: dict[str, Any]) -> dict[str, Any]:
+        """The owner's own trades of the account logged in on this slot."""
+        return self._request(
+            "POST",
+            "/api/v1/mt5-workers/journal",
+            {"worker_id": worker_id, "report": report},
+            extra_timeout=45.0,
+        )
+
     def report_health(
         self,
         *,

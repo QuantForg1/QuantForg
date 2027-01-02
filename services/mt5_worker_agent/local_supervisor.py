@@ -52,6 +52,10 @@ _PREWARM_MARK = "qf_prewarmed"
 _EMPTY_SLOT_ERRORS = frozenset({"no_assignment", "credential_material_unavailable"})
 
 
+# Balance and open trades in the journal; closed trades go within a minute.
+JOURNAL_EVERY_SECONDS = 180.0
+
+
 @dataclass
 class SlotRuntimeState:
     slot_id: str
@@ -74,6 +78,8 @@ class SlotRuntimeState:
     account: dict[str, str] = field(default_factory=dict)
     account_at: float = 0.0
     reader: threading.Thread | None = None
+    journal_sent: str = ""  # newest deal already in the owner's journal
+    journal_at: float = 0.0
 
 
 @dataclass
@@ -287,6 +293,35 @@ class LocalWorkerSupervisor:
             return {}
         return account
 
+    def _send_journal(
+        self, st: SlotRuntimeState, report: Any, cancel: threading.Event
+    ) -> None:
+        """Fill the owner's journal. The full history goes only when it changed."""
+        if self.railway is None or not isinstance(report, dict) or not st.worker_id:
+            return
+        login = str((report.get("account") or {}).get("login") or "")
+        if not st.ready or not login or login != st.verified_login:
+            return
+        deals = report.get("deals")
+        mark = ""
+        if deals is not None:
+            mark = f"{login}:{len(deals)}:{deals[-1]['ticket'] if deals else 0}"
+            if mark == st.journal_sent:
+                report = {k: v for k, v in report.items() if k != "deals"}
+        unchanged = "deals" not in report
+        if unchanged and time.monotonic() - st.journal_at < JOURNAL_EVERY_SECONDS:
+            return
+        if cancel.is_set():
+            return
+        try:
+            sent = self.railway.send_journal(worker_id=st.worker_id, report=report)
+        except Exception as exc:
+            logger.warning("journal_send_failed error=%s", type(exc).__name__)
+            return
+        st.journal_at = time.monotonic()
+        if sent.get("ok") and mark:
+            st.journal_sent = mark
+
     def read_accounts(self) -> None:
         """Refresh the balance of logged-in slots in the background."""
         from services.mt5_worker_agent import account_watch
@@ -297,8 +332,10 @@ class LocalWorkerSupervisor:
             except Exception:
                 logger.exception("account_read_failed slot=%s", st.slot_id)
                 return
+            journal = account.pop("journal", None)
             if account and not cancel.is_set():
                 st.account = account
+                self._send_journal(st, journal, cancel)
 
         for slot_id, st in self.states.items():
             if not st.ready or (st.reader is not None and st.reader.is_alive()):
@@ -374,6 +411,8 @@ class LocalWorkerSupervisor:
         st.reader = None
         st.account = {}
         st.account_at = 0.0
+        st.journal_sent = ""
+        st.journal_at = 0.0
         st.ready = False
         st.verified_login = ""
         st.verified_server = ""
