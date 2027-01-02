@@ -75,8 +75,9 @@ export function FinanceDesk() {
         >
           {data.provider_ready === true ? (
             <>
-              <strong>Closed to clients.</strong> Owners and admins can deposit now, with real crypto. Clients can
-              deposit once the licence details are recorded.
+              <strong>Closed to clients.</strong> Owners and admins can deposit now, with real crypto. Two locks keep
+              clients out: the licence is {data.licence ? "recorded" : "not recorded yet"}, and WALLET_DEPOSITS_OPEN on
+              Railway is {data.switch_on === true ? "on" : "off"}.
             </>
           ) : (
             <>

@@ -419,3 +419,41 @@ def test_binance_pay_goes_off_when_payments_cannot_be_confirmed(
     good = b'{"status":"SUCCESS","data":{"status":"INITIAL"}}'
     monkeypatch.setattr(bp, "urlopen", lambda *_a, **_k: io.BytesIO(good))
     assert usable()
+
+
+@pytest.mark.parametrize("switch_on", [False, True])
+@pytest.mark.parametrize("licensed", [False, True])
+def test_clients_deposit_only_when_both_locks_are_open(
+    switch_on: bool, licensed: bool
+) -> None:
+    def fetch(sql: str, *_a: Any) -> list[dict[str, Any]]:
+        return [{"public_open": licensed}] if "broker_wallet_access" in sql else []
+
+    def seen(**who: Any) -> Any:
+        return bw.overview(
+            uuid4(), providers=bw.Providers(), switch_on=switch_on, fetch=fetch, **who
+        )["can_deposit"]
+
+    assert seen() is (switch_on and licensed)
+    assert seen(staff=True) is True
+    assert bw.desk(switch_on=switch_on, fetch=fetch)["public_open"] is (
+        switch_on and licensed
+    )
+
+
+def test_switch_off_refuses_a_client_before_anything_is_saved() -> None:
+    def fetch(*_a: Any) -> list[dict[str, Any]]:
+        raise AssertionError("nothing may be saved")
+
+    with pytest.raises(bw.WalletError) as err:
+        bw.create_deposit(
+            uuid4(),
+            coin="btc",
+            amount="50",
+            idempotency_key="12345678",
+            staff=False,
+            providers=bw.Providers(crypto=Pay()),
+            callback_url="https://x",
+            fetch=fetch,
+        )
+    assert err.value.code == "NOT_OPEN"

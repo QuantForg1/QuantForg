@@ -5,8 +5,9 @@ its own merchant account. A deposit is credited
 only from what the provider's own API answers, never from the browser or from
 the notification alone. Withdrawals are paid by staff and need a transaction id.
 
-Who may deposit: staff, and clients once ``broker_wallet_access.public_open`` is
-true. The database refuses ``public_open`` without the licence details.
+Who may deposit: staff, and clients once two locks are open: the server setting
+WALLET_DEPOSITS_OPEN, and ``broker_wallet_access.public_open``, which the database
+refuses without the licence details.
 
 Money moves only inside the database functions, one client at a time, each with
 a balanced double-entry record (see the 20270101190000 migration).
@@ -230,6 +231,7 @@ def overview(
     *,
     providers: Providers,
     staff: bool = False,
+    switch_on: bool = False,
     fetch: Fetch | None = None,
 ) -> dict[str, Any]:
     access = _access(fetch)
@@ -255,7 +257,7 @@ def overview(
     available = Decimal(str(row.get("available") or 0))
     held = Decimal(str(row.get("held") or 0))
     withdraw_to = {str(u["method"]) for u in used}
-    public_open = access.get("public_open") is True
+    public_open = switch_on and access.get("public_open") is True
     return {
         "public_open": public_open,
         "can_deposit": public_open or staff,
@@ -411,6 +413,7 @@ def create_deposit(
     staff: bool,
     providers: Providers,
     callback_url: str,
+    switch_on: bool = False,
     return_url: str = "",
     order_url: str = "",
     fetch: Fetch | None = None,
@@ -421,6 +424,8 @@ def create_deposit(
     provider = providers.crypto
     if not providers.ready(coin):
         raise WalletError("NOT_READY")
+    if not (staff or switch_on):
+        raise WalletError("NOT_OPEN")
     row = _create(fetch, user_id, "deposit", coin, usd, "", idempotency_key, staff)
     if row.get("address") or row["status"] != "waiting":
         return _request(row)
@@ -810,7 +815,7 @@ def review_deposit(
     return _request(row)
 
 
-def desk(*, fetch: Fetch | None = None) -> dict[str, Any]:
+def desk(*, switch_on: bool = False, fetch: Fetch | None = None) -> dict[str, Any]:
     """What the finance desk sees: waiting requests, history and the books."""
     sql = (
         "SELECT r.*, u.email FROM public.broker_wallet_requests r "
@@ -833,7 +838,8 @@ def desk(*, fetch: Fetch | None = None) -> dict[str, Any]:
     clients = Decimal(str(book.get("clients") or 0))
     access = _access(fetch)
     return {
-        "public_open": access.get("public_open") is True,
+        "public_open": switch_on and access.get("public_open") is True,
+        "switch_on": switch_on,
         "licence": _license(access),
         "pending": [_request(r) for r in pending],
         "recent": [_request(r) for r in recent],
