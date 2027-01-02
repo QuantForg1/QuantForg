@@ -122,7 +122,7 @@ export function ContinueToPay({ disabled, busy = false }: { disabled: boolean; b
   return (
     <Button
       type="submit"
-      className="mt-6 h-14 w-full rounded-2xl text-lg font-bold sm:mt-8 sm:h-16 sm:text-xl"
+      className="mt-6 h-12 w-full rounded-xl text-base font-semibold sm:mt-8 sm:h-12"
       disabled={disabled || busy}
     >
       {busy ? "Opening payment" : "Continue to Pay"}
@@ -291,7 +291,7 @@ export function BinancePaymentCard({ row, result }: { row: Row; result: string }
       <p className="text-sm text-[var(--fg-muted)]">You pay</p>
       <p className="mt-1 text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{str(row.pay_amount)} USDT</p>
       <p className="mt-2 text-sm text-[var(--fg-muted)]">{result}</p>
-      <Button asChild className="mt-6 h-14 w-full rounded-xl text-lg font-bold sm:h-14">
+      <Button asChild className="mt-6 h-12 w-full rounded-xl text-base font-semibold sm:h-12">
         <a href={checkout}>
           Pay now
           <ArrowRight className="h-5 w-5" aria-hidden />

@@ -83,7 +83,7 @@ export function VerificationPage() {
         icon={Check}
         title="You are verified"
         action={
-          <Button asChild className="mt-6 h-12 w-full rounded-xl text-base sm:h-12">
+          <Button asChild className="mt-6 h-11 w-full rounded-xl text-sm font-semibold sm:h-11">
             <Link href="/funds">Go to my wallet</Link>
           </Button>
         }
@@ -104,7 +104,7 @@ export function VerificationPage() {
         icon={TriangleAlert}
         title="We could not verify you"
         action={
-          <Button asChild className="mt-6 h-12 w-full rounded-xl text-base sm:h-12">
+          <Button asChild className="mt-6 h-11 w-full rounded-xl text-sm font-semibold sm:h-11">
             <Link href="/support">Contact support</Link>
           </Button>
         }
@@ -191,7 +191,7 @@ export function VerificationPage() {
         </label>
         <Button
           type="submit"
-          className="mt-5 h-14 w-full rounded-xl text-base font-semibold sm:h-14"
+          className="mt-5 h-11 w-full rounded-xl text-sm font-semibold sm:h-11"
           disabled={!agreed || busy}
         >
           {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : null}

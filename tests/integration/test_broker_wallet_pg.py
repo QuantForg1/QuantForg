@@ -92,6 +92,16 @@ async def test_money_is_never_lost_or_spent_twice() -> None:
             owner,
         )
 
+    async def paid(rid: Any, credit: str, txid: str, owner: bool = False) -> Any:
+        return await call(
+            f"SELECT * FROM {s}.broker_wallet_mark_paid($1,$2,$3,$4,'',$5)",
+            rid,
+            Decimal(credit),
+            txid,
+            admin,
+            owner,
+        )
+
     async def wallet() -> tuple[Decimal, Decimal]:
         row = await pool.fetchrow(f"SELECT * FROM {s}.broker_wallets")
         return row["available"], row["held"]
@@ -134,6 +144,33 @@ async def test_money_is_never_lost_or_spent_twice() -> None:
         await asyncio.gather(
             *[settle(part, "completed", "30", admin) for _ in range(5)]
         )
+        assert await wallet() == (130, 0)
+
+        # Staff saw a payment the provider did not report.
+        hand = (await request("deposit", "40", "hand"))[0]["id"]
+        assert await paid(hand, "40", "tx-hand") is None
+        assert "NEVER_OPENED" in refused[-1]
+        await pool.execute(
+            f"UPDATE {s}.broker_wallet_requests SET provider_payment_id = id::text"
+        )
+        assert await paid(hand, "40", " ") is None
+        # Five clicks and the provider's late answer add it once.
+        await asyncio.gather(
+            *[paid(hand, "40", "tx-hand") for _ in range(5)],
+            settle(hand, "expired", None, None),
+        )
+        await settle(hand, "completed", "40", None)
+        assert await wallet() == (170, 0)
+        twin = (await request("deposit", "40", "twin"))[0]["id"]
+        await pool.execute(
+            f"UPDATE {s}.broker_wallet_requests SET provider_payment_id = id::text"
+        )
+        assert await paid(twin, "40", "TX-HAND") is None
+        assert "TXID_USED" in refused[-1]
+        assert await wallet() == (170, 0)
+        # Back to the amount the withdrawal part below expects.
+        out = (await request("withdrawal", "40", "back"))[0]["id"]
+        assert await decide(out, "processing") and await decide(out, "completed", "t")
         assert await wallet() == (130, 0)
 
         # Ten withdrawals at once: only two fit.

@@ -163,7 +163,7 @@ function DemoForm({ demo, onBack }: { demo: Row; onBack: () => void }) {
             phone number.
           </p>
         </div>
-        <Button type="submit" className="h-14 w-full rounded-xl text-base font-semibold sm:h-14" disabled={busy}>
+        <Button type="submit" className="h-11 w-full rounded-xl text-sm font-semibold sm:h-11" disabled={busy}>
           {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : null}
           {busy ? "Opening your account" : "Open demo account"}
         </Button>
@@ -228,7 +228,7 @@ function Steps({ items }: { items: { title: string; text: ReactNode }[] }) {
 
 function ConnectButton() {
   return (
-    <Button asChild className="mt-6 h-14 w-full rounded-xl text-base font-semibold sm:h-14">
+    <Button asChild className="mt-6 h-11 w-full rounded-xl text-sm font-semibold sm:h-11">
       <Link href="/broker">
         Connect my account
         <ArrowRight className="h-5 w-5" aria-hidden />

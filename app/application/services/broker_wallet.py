@@ -68,6 +68,9 @@ _MESSAGES: dict[str, tuple[int, str]] = {
     "NOT_READY": (409, "This payment method is not available yet."),
     "ADDRESS": (422, "This address or Binance ID is not valid for the chosen method."),
     "TXID": (422, "Enter the transaction ID of the payment."),
+    "TXID_USED": (409, "This transaction ID already paid for another deposit."),
+    "NEVER_OPENED": (409, "This payment was never opened, so nobody could pay it."),
+    "OWN_DEPOSIT": (403, "Another admin must approve your own deposit."),
     "NOTE": (422, "Write the reason the client will see."),
     "VERIFY_FIRST": (403, "Verify your account before you use your wallet."),
     "NOT_OPEN": (403, "Deposits are not open yet."),
@@ -211,6 +214,12 @@ def _request(row: dict[str, Any]) -> dict[str, Any]:
     if "email" in row:
         out["email"] = row["email"] or ""
         out["provider_payment_id"] = row.get("provider_payment_id") or ""
+        out["decided_by"] = row.get("decided_by_email") or ""
+        out["can_mark_paid"] = (
+            row["kind"] == "deposit"
+            and row["status"] in ("waiting", "review", "expired", "failed")
+            and bool(row.get("provider_payment_id"))
+        )
     return out
 
 
@@ -791,39 +800,61 @@ def decide(
     return _request(row)
 
 
-def review_deposit(
+def reject_deposit(
+    request_id: UUID, *, actor_id: UUID, note: str, fetch: Fetch | None = None
+) -> dict[str, Any]:
+    """Staff close a deposit that is in review without adding money."""
+    if len(note.strip()) < 3:
+        raise WalletError("NOTE")
+    row = _settle(fetch, request_id, "rejected", actor_id=actor_id, note=note.strip())
+    logger.info("broker_wallet_reviewed", request_id=str(request_id))
+    return _request(row)
+
+
+def mark_paid(
     request_id: UUID,
     *,
-    credit: Any | None,
+    amount: Any,
+    txid: str,
     actor_id: UUID,
-    note: str,
+    owner: bool,
+    note: str = "",
     fetch: Fetch | None = None,
 ) -> dict[str, Any]:
-    """Staff finish a deposit that was not paid exactly."""
-    if credit is None and len(note.strip()) < 3:
-        raise WalletError("NOTE")
-    usd = None if credit is None else parse_amount(credit, minimum=Decimal("0.01"))
-    row = _settle(
-        fetch,
-        request_id,
-        "rejected" if usd is None else "completed",
-        credit=usd,
-        actor_id=actor_id,
-        note=note.strip(),
+    """Staff saw the payment themselves: add it to the client's balance."""
+    usd = parse_amount(amount, minimum=Decimal("0.01"))
+    if len(txid.strip()) < 6:
+        raise WalletError("TXID")
+    row = _one(
+        _call(
+            fetch,
+            "SELECT * FROM public.broker_wallet_mark_paid("
+            "$1::uuid, $2::numeric, $3, $4::uuid, $5, $6::boolean)",
+            str(request_id),
+            usd,
+            txid.strip(),
+            str(actor_id),
+            note.strip(),
+            owner,
+        )
     )
-    logger.info("broker_wallet_reviewed", request_id=str(request_id))
+    logger.info("broker_wallet_marked_paid", reference=row["reference"])
     return _request(row)
 
 
 def desk(*, switch_on: bool = False, fetch: Fetch | None = None) -> dict[str, Any]:
     """What the finance desk sees: waiting requests, history and the books."""
     sql = (
-        "SELECT r.*, u.email FROM public.broker_wallet_requests r "
+        "SELECT r.*, u.email, a.email AS decided_by_email "
+        "FROM public.broker_wallet_requests r "
         "LEFT JOIN public.users u ON u.id = r.user_id "
+        "LEFT JOIN public.users a ON a.id = r.decided_by "
     )
     todo = "r.status IN ('pending', 'processing', 'review')"
     pending = _call(fetch, sql + f"WHERE {todo} ORDER BY r.created_at LIMIT 200")
-    recent = _call(fetch, sql + f"WHERE NOT {todo} ORDER BY r.created_at DESC LIMIT 50")
+    recent = _call(
+        fetch, sql + f"WHERE NOT {todo} ORDER BY r.created_at DESC LIMIT 300"
+    )
     books = _call(
         fetch,
         "SELECT (SELECT coalesce(sum(available + held), 0) "

@@ -3916,7 +3916,7 @@ export const brokerWalletApi = {
       method: "POST",
       body,
     }),
-  decideDeposit: (id: string, body: { action: "credit" | "reject"; amount?: string; note?: string }) =>
+  decideDeposit: (id: string, body: { action: "paid" | "reject"; amount?: string; txid?: string; note?: string }) =>
     apiFetch<Record<string, unknown>>(`/broker-wallet/desk/deposits/${encodeURIComponent(id)}`, {
       method: "POST",
       body,

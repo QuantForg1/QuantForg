@@ -457,3 +457,20 @@ def test_switch_off_refuses_a_client_before_anything_is_saved() -> None:
             fetch=fetch,
         )
     assert err.value.code == "NOT_OPEN"
+
+
+def test_marking_a_deposit_paid_needs_an_amount_and_a_transaction() -> None:
+    def fetch(*_a: Any) -> list[dict[str, Any]]:
+        raise AssertionError("refused before the database")
+
+    for amount, txid, code in (("0", "tx-123456", "AMOUNT"), ("50", " ab ", "TXID")):
+        with pytest.raises(bw.WalletError) as err:
+            bw.mark_paid(
+                uuid4(),
+                amount=amount,
+                txid=txid,
+                actor_id=uuid4(),
+                owner=True,
+                fetch=fetch,
+            )
+        assert err.value.code == code

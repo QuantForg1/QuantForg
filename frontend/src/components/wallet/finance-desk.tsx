@@ -10,22 +10,32 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { FilterBar, HistoryItem } from "@/components/wallet/history";
 import { CopyButton, problem, RequestRow, type Row } from "@/components/wallet/wallet-parts";
 import { brokerWalletApi } from "@/lib/api/endpoints";
 import { asList, asRecord, num, str } from "@/lib/desk";
 import { money } from "@/lib/wallet/wallet-form";
 
-type Decision = { row: Row; action: "start" | "sent" | "credit" | "reject"; value: string };
+type Action = "start" | "sent" | "paid" | "reject";
+type Decision = { row: Row; action: Action; value?: string; amount?: string };
 
-const DONE: Record<Decision["action"], string> = {
+const DONE: Record<Action, string> = {
   start: "Marked as being paid. The client can no longer cancel it.",
   sent: "Withdrawal completed.",
-  credit: "Deposit credited.",
+  paid: "Marked as paid. The money is in the client's balance.",
   reject: "Rejected. The client sees your reason.",
 };
 
+const FILTERS = [
+  ["", "All"],
+  ["deposit", "Deposits"],
+  ["withdrawal", "Withdrawals"],
+] as const;
+
 export function FinanceDesk() {
   const qc = useQueryClient();
+  const [kind, setKind] = useState("");
+  const [search, setSearch] = useState("");
   const q = useQuery({
     queryKey: ["broker-wallet", "desk"],
     queryFn: brokerWalletApi.desk,
@@ -33,15 +43,14 @@ export function FinanceDesk() {
     refetchInterval: 20_000,
   });
   const decide = useMutation({
-    mutationFn: ({ row, action, value }: Decision) => {
+    mutationFn: ({ row, action, value = "", amount }: Decision) => {
       const id = str(row.id);
-      if (str(row.kind) === "deposit")
-        return action === "credit"
-          ? brokerWalletApi.decideDeposit(id, { action, amount: value })
-          : brokerWalletApi.decideDeposit(id, { action: "reject", note: value });
+      if (action === "paid") return brokerWalletApi.decideDeposit(id, { action, amount, txid: value });
+      if (action === "start") return brokerWalletApi.decideWithdrawal(id, { action });
       if (action === "sent") return brokerWalletApi.decideWithdrawal(id, { action, txid: value });
-      if (action === "reject") return brokerWalletApi.decideWithdrawal(id, { action, note: value });
-      return brokerWalletApi.decideWithdrawal(id, { action: "start" });
+      return str(row.kind) === "deposit"
+        ? brokerWalletApi.decideDeposit(id, { action, note: value })
+        : brokerWalletApi.decideWithdrawal(id, { action, note: value });
     },
     onSuccess: (_d, v) => toast.success(DONE[v.action]),
     onError: (e) => toast.error(problem(e)),
@@ -53,7 +62,15 @@ export function FinanceDesk() {
   const data = asRecord(q.data);
   const totals = asRecord(data.totals);
   const pending = asList(data.pending).map(asRecord);
-  const recent = asList(data.recent).map(asRecord);
+  const find = search.trim().toLowerCase();
+  const recent = asList(data.recent)
+    .map(asRecord)
+    .filter(
+      (r) =>
+        str(r.provider_status, "") !== "not_created" &&
+        (!kind || str(r.kind) === kind) &&
+        [r.email, r.reference, r.txid].some((v) => str(v, "").toLowerCase().includes(find)),
+    );
   const open = data.public_open === true;
 
   return (
@@ -134,63 +151,67 @@ export function FinanceDesk() {
           <ul className="divide-y divide-[var(--border)]">
             {pending.map((r) => (
               <RequestRow key={`${str(r.id)}-${str(r.status)}`} row={r}>
-                <Decide
-                  row={r}
-                  busy={decide.isPending}
-                  onDecide={(action, value) => decide.mutate({ row: r, action, value })}
-                />
+                <Decide row={r} busy={decide.isPending} onDecide={(d) => decide.mutate({ row: r, ...d })} />
               </RequestRow>
             ))}
           </ul>
         )}
       </Card>
 
-      <Card className="overflow-hidden">
-        <CardHeader>
-          <CardTitle>Recent</CardTitle>
-        </CardHeader>
-        {recent.length === 0 ? (
-          <CardContent className="py-10 text-center text-sm text-[var(--fg-muted)]">Nothing yet.</CardContent>
-        ) : (
-          <ul className="divide-y divide-[var(--border)]">
-            {recent.map((r) => (
-              <RequestRow key={str(r.id)} row={r} />
-            ))}
-          </ul>
-        )}
-      </Card>
+      <section aria-labelledby="desk-history">
+        <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <h2 id="desk-history" className="text-base font-semibold sm:mr-2">
+            History
+          </h2>
+          <FilterBar options={FILTERS} value={kind} onPick={setKind} />
+          <Input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Email, reference or transaction"
+            aria-label="Search history"
+            className="sm:ml-auto sm:w-64"
+          />
+        </div>
+        <Card className="overflow-hidden">
+          {recent.length === 0 ? (
+            <CardContent className="py-10 text-center text-sm text-[var(--fg-muted)]">Nothing to show.</CardContent>
+          ) : (
+            <ul className="divide-y divide-[var(--border)]">
+              {recent.map((r) => (
+                <HistoryItem key={`${str(r.id)}-${str(r.status)}`} row={r}>
+                  {r.can_mark_paid === true ? (
+                    <Decide row={r} busy={decide.isPending} onDecide={(d) => decide.mutate({ row: r, ...d })} />
+                  ) : null}
+                </HistoryItem>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </section>
     </div>
   );
 }
 
-function Decide({
-  row,
-  busy,
-  onDecide,
-}: {
-  row: Row;
-  busy: boolean;
-  onDecide: (action: Decision["action"], value: string) => void;
-}) {
-  const [form, setForm] = useState<"" | "main" | "reject">("");
+type Choice = Omit<Decision, "row">;
+
+function Decide({ row, busy, onDecide }: { row: Row; busy: boolean; onDecide: (d: Choice) => void }) {
+  const [form, setForm] = useState<"" | "paid" | "sent" | "reject">("");
   const [value, setValue] = useState("");
+  const [amount, setAmount] = useState(str(row.amount, ""));
   const deposit = str(row.kind) === "deposit";
-  const paying = str(row.status) === "processing";
-  const open = (next: "main" | "reject") => {
-    setValue("");
-    setForm(next);
-  };
-  const main = deposit ? "credit" : "sent";
-  const label =
-    form === "reject" ? "Reason the client will see" : deposit ? "Amount to credit in USD" : "Transaction ID";
+  const state = str(row.status);
+  const paying = state === "processing";
+  const label = form === "reject" ? "Reason the client will see" : "Transaction ID";
+  const received = str(row.paid_amount, "");
 
   return (
     <div className="w-full space-y-3">
       {deposit ? (
-        <p className="text-xs text-[var(--fg-muted)]">
-          Requested {str(row.pay_amount, "") || "—"} {str(row.symbol)}, received {str(row.paid_amount, "") || "—"}.
-          Provider payment {str(row.provider_payment_id, "") || "—"}. Check it in your provider account before you
-          credit it.
+        <p className="text-xs leading-relaxed text-[var(--fg-muted)]">
+          Asked for {str(row.pay_amount, "") || "—"} {str(row.symbol)}
+          {received && received !== "0" ? `, received ${received}` : ""}. Provider payment{" "}
+          <span className="break-all">{str(row.provider_payment_id, "") || "—"}</span>.
         </p>
       ) : paying ? (
         <div className="flex items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--border)] px-3 py-2">
@@ -203,43 +224,81 @@ function Decide({
       ) : null}
       {form ? (
         <form
-          className="flex flex-wrap justify-end gap-2"
+          className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            onDecide(form === "reject" ? "reject" : main, value.trim());
+            onDecide({ action: form, value: value.trim(), amount: amount.trim() });
           }}
         >
-          <Input
-            autoFocus
-            required
-            minLength={form === "reject" ? 3 : undefined}
-            maxLength={form === "reject" ? 300 : 160}
-            inputMode={form === "main" && deposit ? "decimal" : undefined}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder={label}
-            aria-label={label}
-            className="h-11 min-w-0 basis-full sm:h-9 sm:flex-1 sm:basis-auto"
-          />
-          <Button type="button" size="sm" variant="ghost" onClick={() => setForm("")}>
-            Back
-          </Button>
-          <Button type="submit" size="sm" variant={form === "reject" ? "danger" : "default"} disabled={busy}>
-            {form === "reject" ? "Reject" : deposit ? "Credit client" : "Mark as sent"}
-          </Button>
+          {form === "paid" ? (
+            <>
+              <p className="text-xs leading-relaxed">
+                Do this only after you have seen the money in your NOWPayments or Binance account. It goes into the
+                client&apos;s balance at once and cannot be undone here.
+              </p>
+              <label className="block text-xs text-[var(--fg-muted)]">
+                Amount to add in USD
+                <Input
+                  required
+                  inputMode="decimal"
+                  pattern="\d+(\.\d{1,2})?"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  className="mt-1"
+                />
+              </label>
+            </>
+          ) : null}
+          <label className="block text-xs text-[var(--fg-muted)]">
+            {label}
+            <Input
+              autoFocus
+              required
+              minLength={form === "reject" ? 3 : form === "paid" ? 6 : undefined}
+              maxLength={form === "reject" ? 300 : 160}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              className="mt-1"
+            />
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="ghost" onClick={() => setForm("")}>
+              Back
+            </Button>
+            <Button type="submit" size="sm" variant={form === "reject" ? "danger" : "default"} disabled={busy}>
+              {form === "reject" ? "Reject" : form === "paid" ? `Add ${money(amount)}` : "Mark as sent"}
+            </Button>
+          </div>
         </form>
       ) : (
         <div className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => open("reject")}>
-            Reject
-          </Button>
-          {deposit || paying ? (
-            <Button size="sm" disabled={busy} onClick={() => open("main")}>
-              {deposit ? "Credit an amount" : "I have sent it"}
+          {!deposit || state === "review" ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setValue("");
+                setForm("reject");
+              }}
+            >
+              Reject
             </Button>
-          ) : (
-            <Button size="sm" disabled={busy} onClick={() => onDecide("start", "")}>
+          ) : null}
+          {!deposit && !paying ? (
+            <Button size="sm" disabled={busy} onClick={() => onDecide({ action: "start" })}>
               Approve and pay
+            </Button>
+          ) : deposit && row.can_mark_paid !== true ? null : (
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setValue("");
+                setForm(deposit ? "paid" : "sent");
+              }}
+            >
+              {deposit ? "Mark as paid" : "I have sent it"}
             </Button>
           )}
         </div>

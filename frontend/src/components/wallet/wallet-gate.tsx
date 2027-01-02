@@ -23,7 +23,7 @@ export function WalletGate({ children }: { children: ReactNode }) {
 const TEXT: Record<string, { title: string; text: string; action?: string }> = {
   none: {
     title: "Verify your account",
-    text: "Confirm who you are to use your wallet. It keeps your account safe and stops anyone else from using your name.",
+    text: "Confirm who you are to use your wallet. It stops anyone else from using your name.",
     action: "Verify my account",
   },
   started: {
@@ -43,7 +43,7 @@ const TEXT: Record<string, { title: string; text: string; action?: string }> = {
   soon: { title: "Verification opens soon", text: "You will need to verify your account before you use your wallet." },
 };
 
-export function VerifyFirst({ identity, depositsOpen = true }: { identity: Row; depositsOpen?: boolean }) {
+export function verifyText(identity: Row) {
   const state = str(identity.state, "none");
   const key =
     state === "in_review" || state === "declined"
@@ -53,7 +53,11 @@ export function VerifyFirst({ identity, depositsOpen = true }: { identity: Row; 
         : state === "in_progress" || state === "not_started"
           ? "started"
           : "none";
-  const { title, text, action } = TEXT[key] ?? TEXT.none!;
+  return TEXT[key] ?? TEXT.none!;
+}
+
+function VerifyFirst({ identity }: { identity: Row }) {
+  const { title, text, action } = verifyText(identity);
   const Icon = action ? ShieldCheck : Clock3;
   return (
     <Card className="mx-auto w-full max-w-xl p-6 text-center sm:p-10">
@@ -71,24 +75,17 @@ export function VerifyFirst({ identity, depositsOpen = true }: { identity: Row; 
       </p>
       {action ? (
         <>
-          <Button asChild className="mt-6 h-14 w-full rounded-xl text-base font-semibold sm:h-14">
+          <Button asChild className="mt-6 h-11 w-full rounded-xl text-sm font-semibold sm:h-11">
             <Link href="/verification">
               {action}
               <ArrowRight className="h-5 w-5" aria-hidden />
             </Link>
           </Button>
-          {key === "declined" ? null : (
-            <p className="mt-4 text-xs leading-relaxed text-[var(--fg-muted)]">
-              Have your ID card, passport or driving licence ready. It usually takes a few minutes.
-            </p>
-          )}
+          <p className="mt-4 text-xs leading-relaxed text-[var(--fg-muted)]">
+            Have your ID card, passport or driving licence ready. It usually takes a few minutes.
+          </p>
         </>
       ) : null}
-      {depositsOpen ? null : (
-        <p className="mt-4 border-t border-[var(--border)] pt-4 text-xs leading-relaxed text-[var(--fg-muted)]">
-          Deposits are not open yet. Once you are verified, you will not need to do it again when they open.
-        </p>
-      )}
     </Card>
   );
 }
