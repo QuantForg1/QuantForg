@@ -277,6 +277,16 @@ class Settings(BaseSettings):
             ),
         ),
     ]
+    wallet_deposits_open: Annotated[
+        bool,
+        Field(
+            default=False,
+            description="Lets clients deposit, once the licence is recorded too.",
+            validation_alias=AliasChoices(
+                "WALLET_DEPOSITS_OPEN", "wallet_deposits_open"
+            ),
+        ),
+    ]
     binance_pay_api_key: Annotated[
         SecretStr | None,
         Field(

@@ -143,11 +143,15 @@ def _check_later(
 
 @router.get("")
 async def my_wallet(
-    user: CurrentUser, pay: Pay, later: BackgroundTasks
+    user: CurrentUser, pay: Pay, settings: Config, later: BackgroundTasks
 ) -> dict[str, Any]:
     _check_later(later, pay, user.id)
     out: dict[str, Any] = await _run(
-        bw.overview, user.id, staff=user.role in STAFF, providers=pay
+        bw.overview,
+        user.id,
+        staff=user.role in STAFF,
+        switch_on=settings.wallet_deposits_open,
+        providers=pay,
     )
     return out
 
@@ -163,6 +167,7 @@ async def create_deposit(
         amount=body.amount,
         idempotency_key=body.idempotency_key,
         staff=user.role in STAFF,
+        switch_on=settings.wallet_deposits_open,
         providers=pay,
         callback_url=f"{api_base(settings)}/broker-wallet/ipn",
         order_url=f"{api_base(settings)}/broker-wallet/binance",
@@ -241,7 +246,7 @@ async def finance_desk(
     _user: AdminUser, pay: Pay, settings: Config, later: BackgroundTasks
 ) -> dict[str, Any]:
     _check_later(later, pay)
-    out: dict[str, Any] = await _run(bw.desk)
+    out: dict[str, Any] = await _run(bw.desk, switch_on=settings.wallet_deposits_open)
     out["provider_ready"] = pay.crypto is not None
     out["binance_ready"] = pay.binance is not None
     out["binance_keys"] = bool(_secret(settings.binance_pay_api_key))
