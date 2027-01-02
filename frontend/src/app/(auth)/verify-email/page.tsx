@@ -3,15 +3,7 @@
 import { takeNext } from "@/lib/auth/next-path";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ClipboardEvent,
-  type KeyboardEvent,
-} from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
@@ -25,19 +17,13 @@ import {
   type AuthSession,
 } from "@/lib/auth/session";
 import { useAuth } from "@/providers/auth-provider";
-import { cn } from "@/lib/utils";
+import { CodeInput } from "@/components/auth/code-input";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { CODE_LENGTH, codeFrom } from "@/lib/auth/email-code";
+import { ClipboardPaste, Loader2 } from "lucide-react";
 
-/** Email codes are 6 digits; up to 10 are accepted if Supabase sends longer ones. */
-const OTP_LEN = 6;
-const OTP_MAX = 10;
 const RESEND_COOLDOWN_S = 60;
-
-function maskEmail(email: string): string {
-  const [local, domain] = email.split("@");
-  if (!local || !domain) return email;
-  if (local.length <= 2) return `${local[0] || "*"}***@${domain}`;
-  return `${local.slice(0, 2)}***@${domain}`;
-}
 
 function mapVerifyError(err: unknown): string {
   if (!(err instanceof ApiError)) {
@@ -62,126 +48,15 @@ function mapVerifyError(err: unknown): string {
   return err.message || "Verification failed";
 }
 
-function OtpInputs({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: string[];
-  onChange: (next: string[]) => void;
-  disabled?: boolean;
-}) {
-  const refs = useRef<Array<HTMLInputElement | null>>([]);
-
-  const focusAt = (index: number) => {
-    const el = refs.current[index];
-    if (el) {
-      el.focus();
-      el.select();
-    }
-  };
-
-  const setDigit = (index: number, digit: string) => {
-    const next = [...value];
-    next[index] = digit;
-    onChange(next);
-    if (digit && index < value.length - 1) focusAt(index + 1);
-  };
-
-  const onKeyDown = (index: number, e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Backspace") {
-      e.preventDefault();
-      if (value[index]) {
-        setDigit(index, "");
-        return;
-      }
-      if (index > 0) {
-        setDigit(index - 1, "");
-        focusAt(index - 1);
-      }
-      return;
-    }
-    if (e.key === "ArrowLeft" && index > 0) {
-      e.preventDefault();
-      focusAt(index - 1);
-    }
-    if (e.key === "ArrowRight" && index < value.length - 1) {
-      e.preventDefault();
-      focusAt(index + 1);
-    }
-  };
-
-  const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    const text = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, OTP_MAX);
-    if (!text) return;
-    const len = Math.max(OTP_LEN, text.length);
-    const next = Array.from({ length: len }, (_, i) => text[i] || "");
-    onChange(next);
-    setTimeout(() => focusAt(Math.min(text.length, len - 1)), 0);
-  };
-
-  return (
-    <div className="flex justify-center gap-2 sm:gap-2.5" role="group" aria-label="Verification code">
-      {value.map((digit, index) => (
-        <input
-          key={index}
-          ref={(el) => {
-            refs.current[index] = el;
-          }}
-          id={index === 0 ? "otp-0" : undefined}
-          type="text"
-          inputMode="numeric"
-          autoComplete={index === 0 ? "one-time-code" : "off"}
-          pattern="[0-9]*"
-          maxLength={1}
-          aria-label={`Digit ${index + 1}`}
-          disabled={disabled}
-          value={digit}
-          className={cn(
-            "h-12 w-10 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-2)] text-center font-mono text-lg font-semibold text-[var(--fg)] outline-none transition",
-            "focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]",
-            "disabled:opacity-60 sm:h-14 sm:w-11",
-          )}
-          onChange={(e) => {
-            const raw = e.target.value.replace(/\D/g, "");
-            if (!raw) {
-              setDigit(index, "");
-              return;
-            }
-            if (raw.length > 1) {
-              // Autofill / paste into one box: spread the digits, growing the
-              // row if the code is longer than six.
-              const chars = raw.slice(0, OTP_MAX - index).split("");
-              const len = Math.max(value.length, index + chars.length);
-              const next = Array.from({ length: len }, (_, i) => value[i] || "");
-              chars.forEach((ch, offset) => {
-                next[index + offset] = ch;
-              });
-              onChange(next);
-              setTimeout(() => focusAt(Math.min(index + chars.length, len - 1)), 0);
-              return;
-            }
-            setDigit(index, raw);
-          }}
-          onKeyDown={(e) => onKeyDown(index, e)}
-          onPaste={onPaste}
-          onFocus={(e) => e.target.select()}
-        />
-      ))}
-    </div>
-  );
-}
-
 function VerifyForm() {
   const params = useSearchParams();
   const router = useRouter();
   const { refreshMe } = useAuth();
   const emailParam = params.get("email") || "";
-  const [email, setEmail] = useState(
-    () => emailParam || getPendingVerifyEmail() || "",
-  );
-  const [digits, setDigits] = useState<string[]>(() => Array(OTP_LEN).fill(""));
+  const [email, setEmail] = useState(() => emailParam || getPendingVerifyEmail() || "");
+  const [askEmail] = useState(() => !email);
+  const [code, setCode] = useState("");
+  const input = useRef<HTMLInputElement | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
@@ -201,11 +76,7 @@ function VerifyForm() {
     return () => window.clearInterval(id);
   }, [cooldown]);
 
-  const code = digits.join("");
-  const ready =
-    Boolean(email.trim()) &&
-    digits.every((d) => d !== "") &&
-    /^\d{6,10}$/.test(code);
+  const ready = Boolean(email.trim()) && code.length >= CODE_LENGTH;
 
   const complete = useCallback(
     async (session: AuthSession) => {
@@ -223,8 +94,8 @@ function VerifyForm() {
     [refreshMe, router],
   );
 
-  const onVerify = async () => {
-    if (!ready || inFlight.current) return;
+  const onVerify = async (code: string) => {
+    if (!email.trim() || code.length < CODE_LENGTH || inFlight.current) return;
     inFlight.current = true;
     setSubmitting(true);
     setError(null);
@@ -244,11 +115,33 @@ function VerifyForm() {
     } catch (err) {
       const message = mapVerifyError(err);
       setError(message);
-      toast.error(message);
+      // Ready for another try straight away.
+      setCode("");
+      setTimeout(() => input.current?.focus(), 0);
     } finally {
       inFlight.current = false;
       setSubmitting(false);
     }
+  };
+
+  const onCode = (next: string) => {
+    setError(null);
+    setCode(next);
+    // A whole code checks itself; nothing more to press.
+    if (next.length === CODE_LENGTH && next !== code) void onVerify(next);
+  };
+
+  const onPasteButton = async () => {
+    let found = "";
+    try {
+      found = codeFrom(await navigator.clipboard.readText());
+    } catch {
+      setError("Your browser did not allow pasting here. Press and hold the boxes, then choose Paste.");
+      input.current?.focus();
+      return;
+    }
+    if (found.length >= CODE_LENGTH) onCode(found);
+    else setError("There is no code to paste. Copy the code from the email first.");
   };
 
   const onResend = async () => {
@@ -259,7 +152,7 @@ function VerifyForm() {
       const result = await authApi.resendVerification(email.trim().toLowerCase());
       toast.success(result.message || "If verification is needed, a new code was sent.");
       setCooldown(RESEND_COOLDOWN_S);
-      setDigits(Array(OTP_LEN).fill(""));
+      setCode("");
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         setError("Too many requests. Please wait before requesting another code.");
@@ -275,78 +168,83 @@ function VerifyForm() {
   };
 
   return (
-    <div className="space-y-5">
-      {!email ? (
+    <form
+      className="space-y-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onVerify(code);
+      }}
+    >
+      {askEmail ? (
         <div className="space-y-2">
-          <label htmlFor="verify-email" className="text-sm font-medium text-[var(--fg)]">
-            Email address
-          </label>
-          <input
+          <Label htmlFor="verify-email">Email</Label>
+          <Input
             id="verify-email"
             type="email"
             autoComplete="email"
-            className="h-11 w-full rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm outline-none focus:border-[var(--accent)]"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@firm.com"
+            placeholder="you@example.com"
           />
         </div>
       ) : (
-        <p className="text-center text-sm text-[var(--fg-muted)]">
-          We sent a verification code to{" "}
-          <span className="font-medium text-[var(--fg)]">{maskEmail(email)}</span>
+        <p className="text-center text-sm leading-relaxed text-[var(--fg-muted)]">
+          We sent it to <span className="break-all font-medium text-[var(--fg)]">{email}</span>.{" "}
+          <Link href="/register" className="text-[var(--accent)] hover:underline">
+            Change
+          </Link>
         </p>
       )}
 
-      <OtpInputs value={digits} onChange={setDigits} disabled={submitting || success} />
+      <CodeInput ref={input} value={code} onChange={onCode} disabled={submitting || success} invalid={Boolean(error)} />
+
+      <div className="flex justify-center">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={submitting || success}
+          onClick={() => void onPasteButton()}
+        >
+          <ClipboardPaste className="h-4 w-4" aria-hidden />
+          Paste code
+        </Button>
+      </div>
 
       {error ? (
-        <p className="text-center text-sm text-[var(--danger)]" role="alert">
+        <p id="code-error" className="text-center text-sm text-[var(--danger)]" role="alert">
           {error}
         </p>
       ) : null}
-      {success ? (
-        <p className="text-center text-sm text-[var(--success)]" role="status">
-          Verified. Opening Overview…
-        </p>
-      ) : null}
 
-      <Button
-        className="qf-btn-hot h-11 w-full"
-        type="button"
-        disabled={!ready || submitting || success}
-        onClick={() => void onVerify()}
-      >
-        {submitting ? "Verifying…" : success ? "Verified" : "Verify email"}
+      <Button className="h-11 w-full sm:h-11" type="submit" disabled={!ready || submitting || success}>
+        {submitting || success ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+        {success ? "Opening your account" : submitting ? "Checking" : "Verify email"}
       </Button>
 
-      <div className="flex flex-col items-center gap-2 text-sm text-[var(--fg-muted)]">
+      <div className="text-center text-sm text-[var(--fg-muted)]">
+        <p>No email? Look in your spam folder, or</p>
         <button
           type="button"
-          className="text-[var(--accent)] disabled:opacity-50"
+          className="px-3 font-medium text-[var(--accent)] hover:underline disabled:text-[var(--fg-muted)] disabled:no-underline"
           disabled={!email.trim() || cooldown > 0 || resending || success}
           onClick={() => void onResend()}
         >
-          {resending
-            ? "Sending…"
-            : cooldown > 0
-              ? `Resend code in ${cooldown}s`
-              : "Resend code"}
+          {resending ? "Sending" : cooldown > 0 ? `send a new code in ${cooldown}s` : "send a new code"}
         </button>
-        <Link href="/login" className="text-[var(--accent)]">
+      </div>
+      <p className="border-t border-[var(--border)] pt-4 text-center text-sm">
+        <Link href="/login" className="text-[var(--accent)] hover:underline">
           Back to sign in
         </Link>
-      </div>
-    </div>
+      </p>
+    </form>
   );
 }
 
 export default function VerifyEmailPage() {
   return (
-    <AuthShell
-      title="Verify your email"
-      subtitle="Enter or paste the code from your QuantForg verification email."
-    >
+    <AuthShell title="Check your email" subtitle="Enter the 6-digit code to confirm your address.">
       <Suspense fallback={<p className="text-sm text-[var(--fg-muted)]">Loading…</p>}>
         <VerifyForm />
       </Suspense>
