@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { isCustomerRoute, isHiddenRoute, isPrivilegedRole, WALLET_HIDDEN } from "./customer-routes.ts";
+import { visibleCommandItems, commandItems, visiblePrimaryRail, WALLET_OFF_MENU } from "../../components/layout/nav-config.ts";
 
 for (const ok of ["/dashboard", "/robot-control-center", "/symbols/XAUUSD", "/settings/", "/book?x=1", "/decision-evidence", "/trust", "/marketplace", "/account-intelligence", "/referrals", "/community", "/ai-assistant"]) {
   assert.ok(isCustomerRoute(ok), ok);
@@ -20,3 +21,6 @@ for (const path of ["/funds", "/funds/deposit", "/verification"]) {
 }
 assert.equal(isHiddenRoute("/funds"), WALLET_HIDDEN);
 assert.equal(isHiddenRoute("/broker"), false);
+assert.equal(WALLET_OFF_MENU, WALLET_HIDDEN, "change both switches together");
+assert.equal(visiblePrimaryRail().some((i) => i.href === "/funds"), !WALLET_HIDDEN);
+assert.equal(visibleCommandItems(false, commandItems).some((i) => i.href === "/funds"), !WALLET_HIDDEN);
