@@ -1,6 +1,11 @@
 """QuantForg Connect: read-only links between a customer's MT5 accounts and QuantForg.
 
-Three ways in, all read-only (QuantForg never places orders through Connect):
+The account a customer connects on the Broker page appears here by itself
+(source 'broker'): one connection serves the journal, discipline, competitions,
+prop companion and public profile. QuantForg's own reader reads it; the password
+stays in the broker vault and is never copied here.
+
+Older ways in, all read-only (QuantForg never places orders through Connect):
 • Direct: login, password and server, synced by a cloud MT5 provider
   (see broker_sync.py). QuantForg keeps only the provider's account id.
 • The QuantForg Connect EA on the customer's own MT5 terminal posts the
@@ -30,6 +35,9 @@ MAX_ACCOUNTS_PER_USER = 10
 MAX_TRADES_PER_SYNC = 500
 SNAPSHOT_EVERY = timedelta(minutes=5)
 KEY_PREFIX = "qfc_"
+# Accounts read live, as opposed to an uploaded report.
+LIVE_SOURCES = ("broker", "ea", "direct")
+DISCONNECTED = "disconnected"
 
 _CREATE = """
 CREATE TABLE IF NOT EXISTS public.connect_accounts (
@@ -61,6 +69,7 @@ ALTER TABLE public.connect_accounts ADD COLUMN IF NOT EXISTS sync_error TEXT;
 ALTER TABLE public.connect_accounts ADD COLUMN IF NOT EXISTS
     history_synced_until TIMESTAMPTZ;
 ALTER TABLE public.connect_accounts ADD COLUMN IF NOT EXISTS secret_enc TEXT;
+ALTER TABLE public.connect_accounts ADD COLUMN IF NOT EXISTS last_try_at TIMESTAMPTZ;
 ALTER TABLE public.connect_accounts ENABLE ROW LEVEL SECURITY;
 CREATE TABLE IF NOT EXISTS public.journal_trades (
     id TEXT PRIMARY KEY,
@@ -210,11 +219,67 @@ def _public_account(r: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_ADOPT_SQL = """
+INSERT INTO public.connect_accounts AS c
+  (id, user_id, label, source, login, server, trade_mode, provider_ref,
+   provider_region, sync_status)
+SELECT DISTINCT ON (1)
+       md5(a.user_id::text || '|' || a.broker_id::text || '|'
+           || a.external_account_id),
+       a.user_id::text,
+       COALESCE(NULLIF(btrim(a.label), ''), 'MT5 account'),
+       'broker', a.external_account_id, a.server,
+       CASE lower(a.environment::text) WHEN 'demo' THEN 'demo' ELSE 'real' END,
+       a.id::text, 'self', 'connecting'
+  FROM public.broker_accounts a
+ WHERE lower(a.status::text) = 'active'
+   AND a.external_account_id ~ '^[0-9]+$' AND btrim(a.server) <> ''
+   AND ($1::text IS NULL OR a.user_id::text = $1)
+   AND EXISTS (SELECT 1 FROM public.broker_credentials k
+                WHERE k.broker_account_id = a.id
+                  AND lower(k.credential_type::text) = 'password'
+                  AND COALESCE(lower(k.status::text), 'active') = 'active')
+ ORDER BY 1, a.updated_at DESC
+ON CONFLICT (id) DO UPDATE SET
+  provider_ref = EXCLUDED.provider_ref, label = EXCLUDED.label,
+  server = EXCLUDED.server, sync_status = 'connecting', sync_error = NULL,
+  last_try_at = NULL
+WHERE c.provider_ref IS DISTINCT FROM EXCLUDED.provider_ref
+   OR c.sync_status = 'disconnected'
+"""
+_RELEASE_SQL = """
+UPDATE public.connect_accounts c
+   SET sync_status = 'disconnected', sync_error = NULL, positions = '[]'::jsonb
+ WHERE c.source = 'broker' AND c.sync_status IS DISTINCT FROM 'disconnected'
+   AND ($1::text IS NULL OR c.user_id = $1)
+   AND NOT EXISTS (SELECT 1 FROM public.broker_accounts a
+                    WHERE a.id::text = c.provider_ref
+                      AND lower(a.status::text) = 'active')
+"""
+
+
+def adopt_broker_accounts(user_id: str | None = None) -> None:
+    """Follow the Broker page: what is connected there is linked here.
+
+    Connecting the same login again continues the same journal. Disconnecting
+    stops the reading and keeps the history. Never raises: the pages must still
+    open when this cannot run.
+    """
+    if not _db():
+        return
+    try:
+        _exec(_RELEASE_SQL, user_id)
+        _exec(_ADOPT_SQL, user_id)
+    except Exception as exc:
+        logger.warning("connect_adopt_failed", error_type=type(exc).__name__)
+
+
 def list_accounts(user_id: str) -> list[dict[str, Any]]:
     if _db():
+        adopt_broker_accounts(user_id)
         rows = _fetch(
             "SELECT * FROM public.connect_accounts WHERE user_id = $1 "
-            "ORDER BY created_at",
+            "ORDER BY (sync_status = 'disconnected') IS TRUE, created_at",
             user_id,
         )
     else:
@@ -902,6 +967,22 @@ def set_sync_state(
             a["history_synced_until"] = history_until
 
 
+# A working account is read every 3 minutes. One that fails waits longer, so a
+# wrong password or a silent broker never holds up everybody else's turn.
+_BROKER_DUE_SQL = """
+SELECT * FROM public.connect_accounts
+ WHERE source = 'broker' AND provider_region = 'self'
+   AND sync_status IS DISTINCT FROM 'disconnected'
+   AND (last_try_at IS NULL OR last_try_at < $1::timestamptz - CASE sync_status
+          WHEN 'auth_failed' THEN interval '1 hour'
+          WHEN 'broker_offline' THEN interval '10 minutes'
+          WHEN 'error' THEN interval '10 minutes'
+          ELSE interval '3 minutes' END)
+ ORDER BY last_try_at NULLS FIRST
+ LIMIT $2
+"""
+
+
 def reader_due(
     limit: int = 20, *, now: datetime | None = None, every_s: int = 60
 ) -> list[dict[str, Any]]:
@@ -909,7 +990,16 @@ def reader_due(
     now = now or datetime.now(UTC)
     cutoff = now - timedelta(seconds=every_s)
     if _db():
-        return _fetch(
+        adopt_broker_accounts()
+        rows = _fetch(_BROKER_DUE_SQL, now, limit)
+        if rows:
+            _exec(
+                "UPDATE public.connect_accounts SET last_try_at = $1 "
+                "WHERE id = ANY($2::text[])",
+                now,
+                [r["id"] for r in rows],
+            )
+        return rows + _fetch(
             "SELECT * FROM public.connect_accounts WHERE source = 'direct' "
             "AND provider_region = 'self' AND secret_enc IS NOT NULL "
             "AND (sync_status IS NULL OR sync_status <> 'auth_failed') "

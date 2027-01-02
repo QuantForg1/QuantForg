@@ -138,7 +138,7 @@ def my_entry(user_id: str, month: str) -> dict[str, Any] | None:
 def join(
     user_id: str, account_id: str, display_name: str, *, now: datetime | None = None
 ) -> dict[str, Any]:
-    from app.application.services.qf_connect import get_account
+    from app.application.services.qf_connect import LIVE_SOURCES, get_account
 
     if not enabled():
         raise CompetitionError("The competition is closed right now.")
@@ -157,14 +157,14 @@ def join(
     acc = get_account(user_id, account_id)
     if acc is None:
         raise CompetitionError("Choose one of your linked accounts.")
-    if acc["source"] not in ("ea", "direct"):
-        raise CompetitionError("Join with an account linked through QuantForg Connect.")
+    if acc["source"] not in LIVE_SOURCES:
+        raise CompetitionError("Join with an account connected on the Broker page.")
     if acc["trade_mode"] not in ("demo", "contest"):
         raise CompetitionError("Competitions are for demo accounts only.")
     last = acc.get("last_sync_at")
     if not last or now - datetime.fromisoformat(str(last)) > STALE_SYNC:
         raise CompetitionError(
-            "This account has not synced recently. Open MT5 and try again."
+            "We have not read this account recently. Wait a few minutes and try again."
         )
     equity = float(acc.get("equity") or 0)
     if equity <= 0:

@@ -199,3 +199,65 @@ def test_reader_routes_need_token() -> None:
         ).status_code
         == 404
     )
+
+
+def _broker_row(**over: object) -> dict[str, object]:
+    qc.reset_for_tests()
+    acc = qc.create_account(str(USER.id), "JustMarkets", "direct")["account"]
+    row = qc._ACCOUNTS[acc["id"]]
+    row.update(
+        source="broker",
+        login="123456",
+        server="Exness-MT5Trial9",
+        provider_region="self",
+        provider_ref=str(uuid4()),
+        sync_status="connecting",
+        **over,
+    )
+    return row
+
+
+def test_a_broker_page_account_is_read_with_the_vault_password(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.application.services import worker_credential_vault as vault
+
+    monkeypatch.setenv("QF_READER_TOKEN", TOKEN)
+    row = _broker_row()
+    monkeypatch.setattr(qc, "reader_due", lambda _n, **_k: [dict(row)])
+    asked: list[dict[str, object]] = []
+
+    def load(**kw: object) -> vault.VaultCredential:
+        asked.append(kw)
+        return vault.VaultCredential("123456", "S", "demo", "pw-main")
+
+    monkeypatch.setattr(vault, "load_vault_credential", load)
+    job = bs.reader_jobs()[0]
+    assert "pw-main" not in str(job)
+    assert reader.unseal(job["sealed"], TOKEN)["password"] == "pw-main"
+    assert str(asked[0]["user_id"]) == str(USER.id)
+    report = reader.read_account(FakeMT5(), job, "pw-main")
+    assert bs.apply_reader_report(report) == "ok"
+    assert qc.list_trades(str(USER.id), days=3650)
+
+    # Another login in the vault, or none: nothing is sent to the reader.
+    monkeypatch.setattr(
+        vault,
+        "load_vault_credential",
+        lambda **_k: vault.VaultCredential("999", "S", "demo", "x"),
+    )
+    assert bs.reader_jobs() == []
+    monkeypatch.setattr(vault, "load_vault_credential", lambda **_k: None)
+    assert bs.reader_jobs() == []
+
+
+def test_a_report_about_another_account_is_not_stored() -> None:
+    row = _broker_row()
+    report = {
+        "account_id": row["id"],
+        "ok": True,
+        "account": {"login": 777, "balance": 5, "equity": 5},
+        "deals": [],
+    }
+    assert bs.apply_reader_report(report) == "error"
+    assert qc._ACCOUNTS[str(row["id"])].get("balance") is None

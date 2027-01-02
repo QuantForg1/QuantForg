@@ -250,7 +250,7 @@ def public_profile(
     trades = qc.list_trades(user_id, account_id=pub["id"], days=WINDOW_DAYS)
     last = pub.get("last_sync_at")
     verified = bool(
-        pub["source"] in ("ea", "direct")
+        pub["source"] in qc.LIVE_SOURCES
         and last
         and now - datetime.fromisoformat(str(last)) < VERIFIED_SYNC
     )

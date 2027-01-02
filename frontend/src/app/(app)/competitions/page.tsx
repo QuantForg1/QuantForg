@@ -5,7 +5,7 @@ import { Trophy } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
-import { LinkAccountDialog } from "@/components/connect/link-account-dialog";
+import { ConnectAccountCard } from "@/components/connect/connect-account";
 import { PageMotion } from "@/components/desk/motion";
 import { CompetitionRules, CompetitionSummary, Leaderboard } from "@/components/growth/leaderboard";
 import { PageHeader } from "@/components/layout/page-header";
@@ -20,7 +20,6 @@ function JoinCard() {
   const qc = useQueryClient();
   const me = useQuery({ queryKey: ["growth", "competition", "me"], queryFn: growthApi.competitionMe, refetchInterval: 60_000 });
   const board = useQuery({ queryKey: ["growth", "competition", "board"], queryFn: growthApi.competition });
-  const [linkOpen, setLinkOpen] = useState(false);
   const [account, setAccount] = useState("");
   const [name, setName] = useState("");
   const join = useMutation({
@@ -87,19 +86,9 @@ function JoinCard() {
 
   if (d.eligible_accounts.length === 0) {
     return (
-      <Card>
-        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <p className="text-base font-semibold text-[var(--fg)]">Link a demo account to join</p>
-            <p className="mt-1 text-sm leading-6 text-[var(--fg-muted)]">
-              Open a free demo account with any MT5 broker, then add the read-only QuantForg Connect app to it. It
-              only reads your account. It never places trades.
-            </p>
-          </div>
-          <Button onClick={() => setLinkOpen(true)}>Link a demo account</Button>
-          <LinkAccountDialog open={linkOpen} onOpenChange={setLinkOpen} onLinked={() => void me.refetch()} />
-        </CardContent>
-      </Card>
+      <ConnectAccountCard from="competition" title="Connect a demo account to join">
+        Open a free demo account with your broker, then connect it. Only demo accounts can join.
+      </ConnectAccountCard>
     );
   }
 

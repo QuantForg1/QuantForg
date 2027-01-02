@@ -622,6 +622,23 @@ def reader_authorized(header_value: str | None) -> bool:
     return bool(tok) and len(tok) >= 24 and hmac.compare_digest(tok, header_value or "")
 
 
+def _broker_password(account: dict[str, Any]) -> str:
+    """From the broker vault, for this account and its owner only."""
+    from uuid import UUID
+
+    from app.application.services.worker_credential_vault import (
+        load_vault_credential,
+    )
+
+    found = load_vault_credential(
+        broker_account_id=UUID(str(account["provider_ref"])),
+        user_id=UUID(str(account["user_id"])),
+    )
+    if found is None or found.login != str(account.get("login") or ""):
+        raise LookupError("no credential")
+    return found.password
+
+
 def reader_jobs(
     limit: int = 20, *, now: datetime | None = None
 ) -> list[dict[str, Any]]:
@@ -635,7 +652,11 @@ def reader_jobs(
     out: list[dict[str, Any]] = []
     for a in qc.reader_due(max(1, min(limit, 50)), now=now):
         try:
-            secret = decrypt_secret(str(a["secret_enc"]))
+            secret = (
+                _broker_password(a)
+                if a.get("source") == "broker"
+                else decrypt_secret(str(a["secret_enc"]))
+            )
         except Exception:
             qc.set_sync_state(a["id"], "error", "Please connect this account again.")
             continue
@@ -733,8 +754,14 @@ def apply_reader_report(report: dict[str, Any], *, now: datetime | None = None) 
             qc.set_sync_state(
                 acc["id"],
                 "auth_failed",
-                "The broker rejected this login, password or server. Remove the "
-                "account and connect it again with the correct investor password.",
+                (
+                    "The broker refused this login. Connect it again on the "
+                    "Broker page."
+                    if acc.get("source") == "broker"
+                    else "The broker rejected this login, password or server. Remove "
+                    "the account and connect it again with the correct investor "
+                    "password."
+                ),
             )
             return "auth_failed"
         qc.set_sync_state(
@@ -744,6 +771,11 @@ def apply_reader_report(report: dict[str, Any], *, now: datetime | None = None) 
         )
         return "error"
     info = report.get("account") or {}
+    if acc.get("login") and str(info.get("login") or "") != str(acc["login"]):
+        # Never file one account's trades under another.
+        logger.warning("reader_report_wrong_account", account_id=acc["id"])
+        qc.set_sync_state(acc["id"], "error", "Temporary error. Retrying.")
+        return "error"
     positions = report.get("positions") or []
     deals = [
         normalize_mt5_deal(d)

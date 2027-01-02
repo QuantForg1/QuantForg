@@ -160,7 +160,8 @@ async def competition_me(user: CurrentUser) -> dict[str, Any]:
                 "online": a["online"],
             }
             for a in accounts
-            if a["source"] in ("ea", "direct")
+            if a["source"] in qc.LIVE_SOURCES
+            and a["sync_status"] != qc.DISCONNECTED
             and a["trade_mode"] in ("demo", "contest")
         ],
     }

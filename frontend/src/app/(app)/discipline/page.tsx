@@ -5,7 +5,7 @@ import { Award, CalendarCheck, ChevronDown, Flame, Lock, MessageCircle, Send, Sh
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { LinkAccountDialog } from "@/components/connect/link-account-dialog";
+import { ConnectAccountCard } from "@/components/connect/connect-account";
 import { PageMotion } from "@/components/desk/motion";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -336,7 +336,6 @@ function Reports() {
 
 export default function DisciplinePage() {
   const q = useQuery({ queryKey: ["habits"], queryFn: habitsApi.overview, refetchInterval: 60_000 });
-  const [linkOpen, setLinkOpen] = useState(false);
   const d = q.data;
   const today = d?.today ?? null;
   return (
@@ -346,7 +345,6 @@ export default function DisciplinePage() {
         title="Discipline"
         description="A daily score for following your own plan. Profit does not raise it; breaking your rules lowers it."
       />
-      <LinkAccountDialog open={linkOpen} onOpenChange={setLinkOpen} onLinked={() => void q.refetch()} />
       {q.isLoading ? (
         <div className="grid gap-4 lg:grid-cols-3">
           {[0, 1, 2].map((i) => (
@@ -367,19 +365,9 @@ export default function DisciplinePage() {
       {d ? (
         <div className="space-y-5">
           {!d.linked ? (
-            <Card>
-              <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="text-base font-semibold text-[var(--fg)]">Link your MT5 account to get scored</p>
-                  <p className="mt-1 text-sm leading-6 text-[var(--fg-muted)]">
-                    QuantForg reads your closed trades (read-only) and scores each day against your plan.
-                  </p>
-                </div>
-                <Button className="h-11 shrink-0" onClick={() => setLinkOpen(true)}>
-                  Link an account
-                </Button>
-              </CardContent>
-            </Card>
+            <ConnectAccountCard from="discipline" title="Connect your MT5 account to get scored">
+              QuantForg reads your closed trades and scores each day against your plan.
+            </ConnectAccountCard>
           ) : null}
 
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]">

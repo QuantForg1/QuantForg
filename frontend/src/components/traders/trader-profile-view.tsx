@@ -77,7 +77,7 @@ export function TraderProfileView({ t }: { t: PublicTrader }) {
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] px-2.5 py-1 text-[var(--fg-muted)]">
               {t.account.verified ? <ShieldCheck className="size-3.5 text-[var(--accent)]" aria-hidden /> : <FileText className="size-3.5" aria-hidden />}
-              {t.account.verified ? "Verified by QuantForg Connect" : t.account.source === "upload" ? "From an uploaded statement" : "Not synced in 24 h"}
+              {t.account.verified ? "Verified by QuantForg" : t.account.source === "upload" ? "From an uploaded statement" : "Not synced in 24 h"}
             </span>
             <span className="rounded-full border border-[var(--border)] px-2.5 py-1 text-[var(--fg-muted)]">
               {typeLabel}
