@@ -68,6 +68,7 @@ _MESSAGES: dict[str, tuple[int, str]] = {
     "ADDRESS": (422, "This address or Binance ID is not valid for the chosen method."),
     "TXID": (422, "Enter the transaction ID of the payment."),
     "NOTE": (422, "Write the reason the client will see."),
+    "VERIFY_FIRST": (403, "Verify your account before you use your wallet."),
     "NOT_OPEN": (403, "Deposits are not open yet."),
     "NOT_ENOUGH_BALANCE": (409, "Your available balance is lower than this amount."),
     "USE_DEPOSIT_METHOD": (

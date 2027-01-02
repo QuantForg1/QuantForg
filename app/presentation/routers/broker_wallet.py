@@ -24,7 +24,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, 
 from pydantic import BaseModel, Field
 
 from app.application.dto.auth import AuthUserDTO
-from app.application.services import broker_wallet as bw
+from app.application.services import broker_wallet as bw, identity_verification as iv
 from app.domain.billing.binance_pay import BinancePayClient
 from app.domain.billing.nowpayments import (
     NowPaymentsLiveClient,
@@ -111,6 +111,24 @@ async def _run(call: Callable[..., Any], *a: Any, **k: Any) -> Any:
         ) from exc
 
 
+async def verified_user(user: CurrentUser) -> AuthUserDTO:
+    """Money goes in or out only for a person whose identity is confirmed."""
+
+    def check() -> None:
+        try:
+            verified = iv.is_verified(user.id)
+        except iv.IdentityError as exc:
+            raise bw.WalletError("UNAVAILABLE") from exc
+        if not verified:
+            raise bw.WalletError("VERIFY_FIRST")
+
+    await _run(check)
+    return user
+
+
+VerifiedUser = Annotated[AuthUserDTO, Depends(verified_user)]
+
+
 def _check_later(
     later: BackgroundTasks, pay: bw.Providers, user_id: UUID | None = None
 ) -> None:
@@ -136,7 +154,7 @@ async def my_wallet(
 
 @router.post("/deposits")
 async def create_deposit(
-    body: DepositBody, user: CurrentUser, settings: Config, pay: Pay
+    body: DepositBody, user: VerifiedUser, settings: Config, pay: Pay
 ) -> dict[str, Any]:
     out: dict[str, Any] = await _run(
         bw.create_deposit,
@@ -154,7 +172,7 @@ async def create_deposit(
 
 
 @router.post("/withdrawals")
-async def create_withdrawal(body: WithdrawalBody, user: CurrentUser) -> dict[str, Any]:
+async def create_withdrawal(body: WithdrawalBody, user: VerifiedUser) -> dict[str, Any]:
     out: dict[str, Any] = await _run(
         bw.create_withdrawal,
         user.id,

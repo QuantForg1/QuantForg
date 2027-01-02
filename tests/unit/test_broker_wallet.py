@@ -210,12 +210,16 @@ def test_clients_cannot_deposit_before_opening() -> None:
 
 def test_every_route_needs_a_login_and_the_desk_needs_an_admin() -> None:
     for route in router.router.routes:
-        names = {d.call.__qualname__ for d in route.dependant.dependencies}  # type: ignore[attr-defined]
+        direct = route.dependant.dependencies  # type: ignore[attr-defined]
+        nested = [n for d in direct for n in d.dependencies]
+        names = {d.call.__qualname__ for d in [*direct, *nested]}
         path = route.path  # type: ignore[attr-defined]
         if "/desk" in path:
             assert any(n.startswith("require_roles") for n in names), path
         elif not path.endswith(("/ipn", "/binance")):
             assert "get_current_user" in names, path
+        if path.endswith(("/deposits", "/withdrawals")):
+            assert "verified_user" in names, path
 
 
 def test_small_coin_amounts_have_no_exponent() -> None:

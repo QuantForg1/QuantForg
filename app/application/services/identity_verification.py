@@ -18,7 +18,7 @@ logger = get_logger(__name__)
 
 Fetch = Callable[..., list[dict[str, Any]]]
 
-RECHECK_SECONDS = 8
+RECHECK_SECONDS = 2
 # Each finished check costs money, and endless tries help only a forger.
 MAX_FINISHED = 3
 WINDOW_DAYS = 30
@@ -102,6 +102,11 @@ def _latest(fetch: Fetch | None, user_id: UUID) -> dict[str, Any] | None:
         str(user_id),
     )
     return rows[0] if rows else None
+
+
+def is_verified(user_id: UUID, *, fetch: Fetch | None = None) -> bool:
+    """The saved result. Money requests ask this, whatever the page showed."""
+    return _state(_latest(fetch, user_id)) == "approved"
 
 
 def _finished(fetch: Fetch | None, user_id: UUID) -> int:
