@@ -9,7 +9,7 @@ POST /broker-wallet/ipn                        signed crypto notification
 POST /broker-wallet/binance                    Binance Pay says "look again"
 GET  /broker-wallet/desk                       finance desk (owner/admin)
 POST /broker-wallet/desk/withdrawals/{id}      start, sent, reject
-POST /broker-wallet/desk/deposits/{id}         credit or reject a reviewed deposit
+POST /broker-wallet/desk/deposits/{id}         mark paid, or reject a reviewed one
 """
 
 from __future__ import annotations
@@ -61,8 +61,9 @@ class WithdrawalDecision(BaseModel):
 
 
 class DepositDecision(BaseModel):
-    action: str = Field(pattern="^(credit|reject)$")
+    action: str = Field(pattern="^(paid|reject)$")
     amount: str = Field(default="", max_length=20)
+    txid: str = Field(default="", max_length=160)
     note: str = Field(default="", max_length=300)
 
 
@@ -273,11 +274,18 @@ async def decide_withdrawal(
 async def decide_deposit(
     request_id: UUID, body: DepositDecision, user: AdminUser
 ) -> dict[str, Any]:
+    if body.action == "paid":
+        paid: dict[str, Any] = await _run(
+            bw.mark_paid,
+            request_id,
+            amount=body.amount,
+            txid=body.txid,
+            actor_id=user.id,
+            owner=user.role == UserRole.OWNER.value,
+            note=body.note,
+        )
+        return paid
     out: dict[str, Any] = await _run(
-        bw.review_deposit,
-        request_id,
-        credit=body.amount if body.action == "credit" else None,
-        actor_id=user.id,
-        note=body.note,
+        bw.reject_deposit, request_id, actor_id=user.id, note=body.note
     )
     return out

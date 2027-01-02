@@ -172,7 +172,7 @@ function AmountStep({ data, method, onBack }: { data: Row; method: string; onBac
         {crypto ? <CoinPicker coins={coins} value={coin} onPick={(id) => edit(() => setCoin(id))} /> : null}
         <Button
           type="submit"
-          className="h-14 w-full rounded-xl text-base font-semibold sm:h-14"
+          className="h-11 w-full rounded-xl text-sm font-semibold sm:h-11"
           disabled={open.isPending}
         >
           {open.isPending ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : null}
@@ -235,7 +235,7 @@ function PayDeposit({ id }: { id: string }) {
               : str(row.note, "") ||
                 `This payment was closed. If you already sent the money, contact support with reference ${str(row.reference)}.`}
         </p>
-        <Button asChild className="mt-6 h-12 w-full rounded-xl text-base sm:h-12">
+        <Button asChild className="mt-6 h-11 w-full rounded-xl text-sm font-semibold sm:h-11">
           <Link href="/funds">Go to my wallet</Link>
         </Button>
       </Card>

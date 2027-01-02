@@ -109,7 +109,7 @@ function Withdraw({ data }: { data: Row }) {
         <Card>
           <Empty title="Deposit first">Withdrawals go out in a coin you have deposited with.</Empty>
           <div className="px-6 pb-6">
-            <Button asChild className="h-12 w-full sm:h-12">
+            <Button asChild className="h-11 w-full rounded-xl text-sm font-semibold sm:h-11">
               <Link href="/funds/deposit">Make a deposit</Link>
             </Button>
           </div>

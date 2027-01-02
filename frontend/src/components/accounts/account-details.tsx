@@ -56,7 +56,7 @@ export function AccountDetails() {
         </dl>
       </Card>
 
-      <Button asChild className="mt-5 h-14 w-full rounded-xl text-base font-semibold sm:h-14">
+      <Button asChild className="mt-5 h-11 w-full rounded-xl text-sm font-semibold sm:h-11">
         <Link href="/broker">
           Connect it to the robot
           <ArrowRight className="h-5 w-5" aria-hidden />
