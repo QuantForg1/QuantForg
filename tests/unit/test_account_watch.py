@@ -76,3 +76,35 @@ def test_balance_is_stored_for_the_matching_login_only(
     sql, acc, values, login = calls[0]
     assert "external_account_id = $3" in sql and login == "7" and acc == str(account)
     assert "synced_at" in values and "password" not in values
+
+
+def test_journal_history_goes_once_and_only_for_the_verified_login() -> None:
+    sent: list[dict[str, Any]] = []
+    reply = {"ok": False}
+
+    def send(*, worker_id: str, report: dict[str, Any]) -> dict[str, Any]:
+        sent.append(report)
+        return dict(reply)
+
+    sup = SimpleNamespace(railway=SimpleNamespace(send_journal=send))
+    st = ls.SlotRuntimeState(slot_id="a", ready=True, verified_login="7")
+    st.worker_id = "w"
+    go = ls.LocalWorkerSupervisor._send_journal
+    cancel = threading.Event()
+    report = {"account": {"login": 7}, "positions": [], "deals": [{"ticket": 3}]}
+    go(sup, st, report, cancel)  # type: ignore[arg-type]
+    reply["ok"] = True
+    go(sup, st, report, cancel)  # type: ignore[arg-type]
+    assert [("deals" in r) for r in sent] == [True, True]  # refused, so sent again
+    go(sup, st, report, cancel)  # type: ignore[arg-type]
+    assert len(sent) == 2  # nothing new
+    st.journal_at -= ls.JOURNAL_EVERY_SECONDS
+    go(sup, st, report, cancel)  # type: ignore[arg-type]
+    assert "deals" not in sent[2]
+    more = {**report, "deals": [{"ticket": 3}, {"ticket": 4}]}
+    go(sup, st, more, cancel)  # type: ignore[arg-type]
+    assert len(sent[3]["deals"]) == 2
+    go(sup, st, {**more, "account": {"login": 8}}, cancel)  # type: ignore[arg-type]
+    cancel.set()
+    go(sup, st, {**more, "deals": []}, cancel)  # type: ignore[arg-type]
+    assert len(sent) == 4

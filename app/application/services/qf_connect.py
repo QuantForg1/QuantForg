@@ -274,6 +274,30 @@ def adopt_broker_accounts(user_id: str | None = None) -> None:
         logger.warning("connect_adopt_failed", error_type=type(exc).__name__)
 
 
+def linked_broker_account(broker_account_id: str) -> dict[str, Any] | None:
+    """The journal account of one account connected on the Broker page."""
+    sql = (
+        "SELECT * FROM public.connect_accounts WHERE source = 'broker' "
+        "AND provider_ref = $1 AND sync_status IS DISTINCT FROM 'disconnected'"
+    )
+    if not _db():
+        return next(
+            (
+                dict(a)
+                for a in _ACCOUNTS.values()
+                if a.get("source") == "broker"
+                and a.get("provider_ref") == broker_account_id
+                and a.get("sync_status") != DISCONNECTED
+            ),
+            None,
+        )
+    rows = _fetch(sql, broker_account_id)
+    if not rows:  # connected a moment ago
+        adopt_broker_accounts()
+        rows = _fetch(sql, broker_account_id)
+    return rows[0] if rows else None
+
+
 def list_accounts(user_id: str) -> list[dict[str, Any]]:
     if _db():
         adopt_broker_accounts(user_id)
@@ -963,13 +987,16 @@ def set_sync_state(
 
 # A working account is read every 3 minutes. One that fails waits longer, so a
 # wrong password or a silent broker never holds up everybody else's turn.
+# The robot's own terminal normally fills these journals (apply_slot_journal).
+# The reader only steps in for an account no terminal has reported for a while.
 _BROKER_DUE_SQL = """
 SELECT * FROM public.connect_accounts
  WHERE source = 'broker' AND provider_region = 'self'
    AND sync_status IS DISTINCT FROM 'disconnected'
+   AND COALESCE(last_sync_at, created_at) < $1::timestamptz - interval '30 minutes'
    AND (last_try_at IS NULL OR last_try_at < $1::timestamptz - CASE sync_status
           WHEN 'auth_failed' THEN interval '1 hour'
-          WHEN 'broker_offline' THEN interval '10 minutes'
+          WHEN 'broker_offline' THEN interval '1 hour'
           WHEN 'error' THEN interval '10 minutes'
           ELSE interval '3 minutes' END)
  ORDER BY last_try_at NULLS FIRST

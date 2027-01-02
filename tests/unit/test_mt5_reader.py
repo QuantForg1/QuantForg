@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections import namedtuple
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -258,3 +259,37 @@ def test_a_report_about_another_account_is_not_stored() -> None:
     }
     assert bs.apply_reader_report(report) == "error"
     assert qc._ACCOUNTS[str(row["id"])].get("balance") is None
+
+
+def test_the_robots_own_terminal_fills_the_journal() -> None:
+    from types import SimpleNamespace as NS
+
+    from services.mt5_worker_agent import account_watch
+
+    row = _broker_row()
+    info = NS(login=123456, balance=110.0, equity=112.0, trade_mode=0, currency="USD")
+    when = int(datetime.now(UTC).timestamp()) - 7200
+    base = {"position_id": 5, "symbol": "XAUUSD", "volume": 0.01, "swap": 0, "fee": 0}
+    deals = [
+        NS(ticket=1, time=when, type=0, entry=0, price=2600.0, profit=0.0, **base),
+        NS(ticket=2, time=when + 60, type=1, entry=1, price=2610.0, profit=10, **base),
+    ]
+    mt5 = NS(
+        account_info=lambda: info,
+        positions_get=lambda: None,
+        history_deals_get=lambda _a, _b: deals,
+    )
+    report = json.loads(json.dumps(account_watch.journal_view(mt5)))
+    assert "password" not in str(report)
+    out = bs.apply_slot_journal(str(row["provider_ref"]), report)
+    assert out == {"ok": True, "status": "ok"}
+    trades = qc.list_trades(str(USER.id), days=30)
+    assert len(trades) == 1 and trades[0]["net"] == 10
+    assert qc._ACCOUNTS[str(row["id"])]["balance"] == 110.0
+    # The same history again adds nothing; an unknown account stores nothing.
+    bs.apply_slot_journal(str(row["provider_ref"]), report)
+    assert len(qc.list_trades(str(USER.id), days=30)) == 1
+    assert bs.apply_slot_journal("nobody", report)["error"] == "not_linked"
+    # MT5 could not read the history: that is not "no trades".
+    mt5.history_deals_get = lambda _a, _b: None
+    assert "deals" not in account_watch.journal_view(mt5)

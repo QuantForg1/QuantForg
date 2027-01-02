@@ -94,7 +94,15 @@ async def test_the_journal_follows_the_broker_page() -> None:
 
         now = datetime.now(UTC)
         await follow()
+        # The robot's own terminal goes first; the reader only steps in later.
+        assert await due(now) == []
+        await conn.execute(
+            f"UPDATE {s}.connect_accounts SET created_at = now() - interval '1 hour'"
+        )
         assert sorted(await due(now)) == ["1001", "2002"]
+        await conn.execute(f"UPDATE {s}.connect_accounts SET last_sync_at = $1", now)
+        assert await due(now + timedelta(minutes=5)) == []
+        await conn.execute(f"UPDATE {s}.connect_accounts SET last_sync_at = NULL")
         await conn.execute(
             f"UPDATE {s}.connect_accounts SET last_try_at = $1, sync_status = 'ok'", now
         )

@@ -589,6 +589,15 @@ class Mt5WorkerApiFacade:
         if not worker.metadata.get("lab_binding"):
             _persist_verified_balance(worker.broker_account_id, account)
 
+    def record_journal(self, worker_id: UUID, report: dict[str, Any]) -> dict[str, Any]:
+        """File the slot's trades in its owner's journal. Display only."""
+        from app.application.services.broker_sync import apply_slot_journal
+
+        worker = self.require_worker(worker_id)
+        if worker.metadata.get("lab_binding") or worker.broker_account_id is None:
+            return {"ok": False, "error": "no_customer_account"}
+        return apply_slot_journal(str(worker.broker_account_id), report)
+
     def report_health(
         self,
         *,

@@ -51,6 +51,7 @@ from app.presentation.schemas.mt5_workers import (
     WorkerHeartbeatRequest,
     WorkerHostRegisterRequest,
     WorkerIdRequest,
+    WorkerJournalRequest,
     WorkerRegisterRequest,
     WorkerVerificationReport,
 )
@@ -136,6 +137,16 @@ async def worker_heartbeat(
             api.record_account_balance, body.worker_id, body.account
         )
     return out
+
+
+@router.post("/journal")
+async def worker_journal(
+    body: WorkerJournalRequest,
+    _: WorkerAuth,
+    api: WorkerApi,
+) -> dict[str, Any]:
+    """Display only: these trades never reach risk, sizing or dispatch."""
+    return await asyncio.to_thread(api.record_journal, body.worker_id, body.report)
 
 
 @router.post("/health")
