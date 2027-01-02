@@ -369,7 +369,7 @@ def overview(user_id: str, *, now: datetime | None = None) -> dict[str, Any]:
         "timezone": tz,
         "plan": plan,
         "plan_saved": saved is not None,
-        "linked": bool(accounts),
+        "linked": any(a["sync_status"] != qc.DISCONNECTED for a in accounts),
         "today": today_score.public() if today_score else None,
         "streak": current,
         "best_streak": best,

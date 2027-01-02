@@ -108,6 +108,8 @@ def snapshot(
     trade: dict[str, Any], account: dict[str, Any], *, now: datetime | None = None
 ) -> dict[str, Any]:
     """Public card for a shared trade: percentages and R, never money."""
+    from app.application.services.qf_connect import LIVE_SOURCES
+
     now = now or datetime.now(UTC)
     balance = account.get("balance")
     net = float(trade.get("net") or 0.0)
@@ -118,7 +120,7 @@ def snapshot(
             pct = round(100 * net / start, 2)
     last = account.get("last_sync_at")
     verified = bool(
-        account.get("source") in ("ea", "direct")
+        account.get("source") in LIVE_SOURCES
         and last
         and now - datetime.fromisoformat(str(last)) < VERIFIED_SYNC
     )

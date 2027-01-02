@@ -5,7 +5,8 @@ import { getRuntimeApiBaseUrl } from "@/lib/env";
 export type ConnectAccount = {
   id: string;
   label: string;
-  source: "ea" | "upload" | "direct";
+  /** "broker": connected on the Broker page. The others are older links. */
+  source: "broker" | "ea" | "upload" | "direct";
   login: string | null;
   server: string | null;
   company: string | null;
@@ -30,9 +31,14 @@ export type ConnectAccount = {
   last_sync_at: string | null;
   online: boolean;
   created_at: string;
-  sync_status?: "connecting" | "ok" | "error" | "auth_failed" | "broker_offline" | "paused" | null;
+  sync_status?: "connecting" | "ok" | "error" | "auth_failed" | "broker_offline" | "paused" | "disconnected" | null;
   sync_error?: string | null;
 };
+
+/** Read live, as opposed to an uploaded report or an account since disconnected. */
+export function isConnected(a: ConnectAccount): boolean {
+  return a.source !== "upload" && a.sync_status !== "disconnected";
+}
 
 export type JournalTrade = {
   id: string;

@@ -152,6 +152,15 @@ async def connect_delete(account_id: str, user: CurrentUser) -> dict[str, Any]:
         from app.application.services import broker_sync as bs
 
         await bs.unlink(raw)
+    if (
+        raw
+        and str(raw.get("user_id")) == str(user.id)
+        and raw.get("source") == "broker"
+        and raw.get("sync_status") != qc.DISCONNECTED
+    ):
+        raise HTTPException(
+            status_code=409, detail="Disconnect this account on the Broker page first."
+        )
     try:
         await asyncio.to_thread(qc.delete_account, str(user.id), account_id)
     except qc.ConnectError as exc:

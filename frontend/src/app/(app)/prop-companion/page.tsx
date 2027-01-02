@@ -6,14 +6,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AccountChip } from "@/components/connect/account-chip";
-import { LinkAccountDialog } from "@/components/connect/link-account-dialog";
 import { PageMotion } from "@/components/desk/motion";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { connectApi, fmtMoney, type PropChallenge, type PropStatus } from "@/lib/connect/api";
+import { connectHref } from "@/lib/connect/broker-return";
+import { connectApi, fmtMoney, isConnected, type PropChallenge, type PropStatus } from "@/lib/connect/api";
 import { cn } from "@/lib/utils";
 
 const STATE: Record<PropStatus["state"], { label: string; tone: "neutral" | "success" | "warning" | "danger" | "accent" }> = {
@@ -196,7 +196,7 @@ function ChallengeCard({ c }: { c: PropChallenge }) {
         {s.state === "waiting" || s.state === "account_removed" ? (
           <p className="mt-4 text-sm text-[var(--fg-muted)]">
             {s.message ?? "Link this account again to keep tracking."}{" "}
-            {c.account?.source === "upload" ? "Uploaded reports have no live balance: connect the account with Log in for live tracking." : null}
+            {c.account?.source === "upload" ? "Uploaded reports have no live balance. Connect the account on the Broker page for live tracking." : null}
           </p>
         ) : (
           <>
@@ -261,11 +261,9 @@ function ChallengeCard({ c }: { c: PropChallenge }) {
 function NewChallengeDialog({
   open,
   onOpenChange,
-  onLinkAccount,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  onLinkAccount: () => void;
 }) {
   const qc = useQueryClient();
   const accounts = useQuery({ queryKey: ["connect", "accounts"], queryFn: connectApi.accounts, enabled: open });
@@ -282,7 +280,7 @@ function NewChallengeDialog({
     min_days: "4",
     start_date: new Date().toISOString().slice(0, 10),
   });
-  const eaAccounts = (accounts.data?.accounts ?? []).filter((a) => a.source === "ea" || a.source === "direct");
+  const eaAccounts = (accounts.data?.accounts ?? []).filter(isConnected);
   useEffect(() => {
     if (!f.account_id && eaAccounts[0]) setF((x) => ({ ...x, account_id: eaAccounts[0].id }));
   }, [eaAccounts, f.account_id]);
@@ -354,17 +352,11 @@ function NewChallengeDialog({
         ) : eaAccounts.length === 0 ? (
           <div className="mt-5 space-y-4 rounded-[var(--radius-os)] border border-[var(--border)] bg-[var(--surface-2)] p-4">
             <p className="text-sm leading-6 text-[var(--fg-muted)]">
-              Live tracking reads your prop account every minute, so first connect it with your login and investor password
-              (or the QuantForg Connect app). It only reads the account and never places trades.
+              Live tracking reads your account every few minutes, so connect it first. If your firm does not allow
+              robots, pause the robot before you connect.
             </p>
-            <Button
-              className="h-11 w-full"
-              onClick={() => {
-                onOpenChange(false);
-                onLinkAccount();
-              }}
-            >
-              Link my prop account
+            <Button asChild className="h-11 w-full">
+              <Link href={connectHref("prop")}>Connect MT5 account</Link>
             </Button>
           </div>
         ) : (
@@ -423,7 +415,6 @@ function NewChallengeDialog({
 
 export default function PropCompanionPage() {
   const [newOpen, setNewOpen] = useState(false);
-  const [linkOpen, setLinkOpen] = useState(false);
   const q = useQuery({ queryKey: ["connect", "prop"], queryFn: connectApi.prop, refetchInterval: 30_000 });
   const list = q.data?.challenges ?? [];
   return (
@@ -433,18 +424,12 @@ export default function PropCompanionPage() {
         title="Prop firm companion"
         description="Watch your daily and maximum loss live, and get an alert on your phone and Telegram at 50%, 80% and 100% of each limit."
         actions={
-          <>
-            <Button variant="secondary" onClick={() => setLinkOpen(true)}>
-              Link an account
-            </Button>
-            <Button onClick={() => setNewOpen(true)}>
-              <Plus className="h-4 w-4" aria-hidden /> Track a challenge
-            </Button>
-          </>
+          <Button onClick={() => setNewOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden /> Track a challenge
+          </Button>
         }
       />
-      <LinkAccountDialog open={linkOpen} onOpenChange={setLinkOpen} />
-      <NewChallengeDialog open={newOpen} onOpenChange={setNewOpen} onLinkAccount={() => setLinkOpen(true)} />
+      <NewChallengeDialog open={newOpen} onOpenChange={setNewOpen} />
 
       {q.isLoading ? (
         <div className="space-y-4" aria-busy="true">
@@ -472,12 +457,12 @@ export default function PropCompanionPage() {
             <div>
               <p className="text-lg font-semibold text-[var(--fg)]">Never break a challenge rule by surprise</p>
               <p className="mx-auto mt-1 max-w-md text-sm text-[var(--fg-muted)]">
-                Link your prop account with QuantForg Connect, enter the rules, and QuantForg watches every minute.
+                Connect your account, enter the rules, and QuantForg watches the limits for you.
               </p>
             </div>
             <div className="flex flex-wrap justify-center gap-2">
-              <Button variant="secondary" onClick={() => setLinkOpen(true)}>
-                1. Link the account
+              <Button asChild variant="secondary">
+                <Link href={connectHref("prop")}>1. Connect MT5 account</Link>
               </Button>
               <Button onClick={() => setNewOpen(true)}>2. Enter the rules</Button>
             </div>

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, ExternalLink, Globe, Share2 } from "lucide-react";
 import Link from "next/link";
+import { connectHref } from "@/lib/connect/broker-return";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PageMotion } from "@/components/desk/motion";
@@ -66,9 +67,9 @@ export default function PublicProfileSettingsPage() {
           {q.data.accounts.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm text-[var(--fg-muted)]">Link an MT5 account in My journal first. Your profile shows that account&apos;s results.</p>
+                <p className="text-sm text-[var(--fg-muted)]">Connect your MT5 account first. Your profile shows that account&apos;s results.</p>
                 <Button asChild className="h-11 shrink-0">
-                  <Link href="/my-journal">Open My journal</Link>
+                  <Link href={connectHref("profile")}>Connect MT5 account</Link>
                 </Button>
               </CardContent>
             </Card>
@@ -113,7 +114,7 @@ export default function PublicProfileSettingsPage() {
                         </option>
                       ))}
                     </select>
-                    <span className="mt-1 block text-[11px] text-[var(--fg-subtle)]">Only accounts synced by QuantForg Connect get the verified badge</span>
+                    <span className="mt-1 block text-[11px] text-[var(--fg-subtle)]">Only accounts connected on the Broker page get the verified badge</span>
                   </label>
                 </div>
                 <label className="block">

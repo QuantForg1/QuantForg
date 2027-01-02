@@ -110,7 +110,7 @@ export function Leaderboard({ c, highlight }: { c: Competition; highlight?: stri
 
 export function CompetitionRules({ c }: { c: Competition }) {
   const rules = [
-    "Free to enter. Use a demo or contest account from any MT5 broker, linked with the QuantForg Connect app.",
+    "Free to enter. Use an MT5 demo or contest account connected on the Broker page.",
     "Your score is the percent gain on your account from the moment you join. Closed trades plus open profit count; deposits and withdrawals do not.",
     `Make at least ${c.rules.min_trades} closed trades to be ranked.`,
     `A drawdown of more than ${c.rules.max_drawdown_pct}% takes you out for the month. Protect the account.`,

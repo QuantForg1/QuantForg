@@ -10,7 +10,7 @@ export const revalidate = 300;
 export const metadata: Metadata = {
   title: "Monthly demo trading competition · QuantForg",
   description:
-    "A free monthly trading competition on demo accounts. Link any MT5 demo account, trade for the month and climb the live leaderboard. No deposit needed.",
+    "A free monthly trading competition on demo accounts. Connect an MT5 demo account, trade for the month and climb the live leaderboard. No deposit needed.",
   alternates: { canonical: "/competition" },
   robots: { index: true, follow: true },
 };
@@ -72,8 +72,8 @@ export default async function CompetitionPage() {
                     QuantForg. It takes a minute.
                   </li>
                   <li>
-                    <span className="font-semibold text-[var(--fg)]">2. Link a demo account.</span> Open My journal,
-                    choose Link account and add the read-only QuantForg Connect app to your MT5 demo account.
+                    <span className="font-semibold text-[var(--fg)]">2. Connect a demo account.</span> Open the
+                    Broker page and connect your MT5 demo account.
                   </li>
                   <li>
                     <span className="font-semibold text-[var(--fg)]">3. Join and trade.</span> Pick a display name on
