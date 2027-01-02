@@ -225,3 +225,33 @@ def test_open_checks_are_looked_up_without_a_webhook() -> None:
     store = Store(_row())
     iv.check_open(provider=Didit(), fetch=store)
     assert store.row and store.row["status"] == "approved"
+
+
+def test_wallet_money_requests_need_a_verified_person(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from app.presentation.routers import broker_wallet as wallet
+
+    person: Any = SimpleNamespace(id=USER)
+
+    def ask(store: Store) -> Any:
+        monkeypatch.setattr(iv, "_db", lambda _f: store)
+        return asyncio.run(wallet.verified_user(person))
+
+    refused = (
+        Store(),
+        Store(_row()),
+        Store(_row(status="declined")),
+        Store(_row(status="approved", live=False)),
+    )
+    for store in refused:
+        with pytest.raises(HTTPException) as err:
+            ask(store)
+        assert err.value.status_code == 403
+        assert err.value.detail["code"] == "VERIFY_FIRST"  # type: ignore[index]
+    assert ask(Store(_row(status="approved", live=True))) is person

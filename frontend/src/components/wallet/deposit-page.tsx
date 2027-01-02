@@ -18,6 +18,7 @@ import {
 } from "@/components/payments/payment-ui";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { WalletGate } from "@/components/wallet/wallet-gate";
 import { AmountField, Empty, StepHeader, useRequestKey, useWallet, WALLET_KEY } from "@/components/wallet/wallet-flow";
 import { problem, type Row } from "@/components/wallet/wallet-parts";
 import { brokerWalletApi } from "@/lib/api/endpoints";
@@ -30,14 +31,22 @@ const QUICK = ["50", "100", "250", "1000"];
 export function DepositPage() {
   // The checkout page adds its own text after ours, so keep only the id.
   const payment = (useSearchParams().get("payment") ?? "").slice(0, 36);
-  const [method, setMethod] = useState("");
-  const q = useWallet();
   if (payment)
     return (
       <div className="mx-auto w-full max-w-xl">
         <PayDeposit key={payment} id={payment} />
       </div>
     );
+  return (
+    <WalletGate>
+      <NewDeposit />
+    </WalletGate>
+  );
+}
+
+function NewDeposit() {
+  const [method, setMethod] = useState("");
+  const q = useWallet();
   if (q.isLoading) return <DeskSkeleton rows={5} />;
   if (q.isError) return <DeskError message={problem(q.error)} onRetry={() => void q.refetch()} />;
   const data = asRecord(q.data);

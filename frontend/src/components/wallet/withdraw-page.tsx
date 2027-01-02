@@ -20,6 +20,7 @@ import {
   useWallet,
   WALLET_KEY,
 } from "@/components/wallet/wallet-flow";
+import { WalletGate } from "@/components/wallet/wallet-gate";
 import { CoinMark, problem, type Row } from "@/components/wallet/wallet-parts";
 import { brokerWalletApi } from "@/lib/api/endpoints";
 import { asList, asRecord, num, str } from "@/lib/desk";
@@ -27,6 +28,14 @@ import { cn } from "@/lib/utils";
 import { amountProblem, money } from "@/lib/wallet/wallet-form";
 
 export function WithdrawPage() {
+  return (
+    <WalletGate>
+      <WithdrawBody />
+    </WalletGate>
+  );
+}
+
+function WithdrawBody() {
   const q = useWallet();
   return (
     <div className="mx-auto w-full max-w-xl">

@@ -191,7 +191,6 @@ const TRADER_COMMAND_EXTRA = new Set([
   "/referrals",
   "/community",
   "/my-journal",
-  "/verification",
   "/copy-trading",
   "/prop-companion",
   "/competitions",
@@ -244,7 +243,6 @@ export const TRADER_MORE_ORDER = [
   "/competitions",
   "/public-profile",
   "/academy",
-  "/verification",
   "/invite",
 ] as const;
 

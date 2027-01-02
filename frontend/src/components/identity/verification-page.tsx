@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { useMutation } from "@tanstack/react-query";
 import {
   ArrowRight,
   Check,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { DeskError, DeskSkeleton } from "@/components/desk/primitives";
+import { useIdentity } from "@/components/identity/use-identity";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { problem } from "@/components/wallet/wallet-parts";
@@ -23,25 +25,37 @@ import { identityApi } from "@/lib/api/endpoints";
 import { asRecord, num, str } from "@/lib/desk";
 import { cn } from "@/lib/utils";
 
-type Tone = "success" | "warning" | "danger";
+type Tone = "accent" | "success" | "warning" | "danger";
 
 const TONE: Record<Tone, string> = {
+  accent: "bg-[var(--accent-soft)] text-[var(--accent)]",
   success: "bg-[var(--success-soft)] text-[var(--success)]",
   warning: "bg-[var(--warning-soft)] text-[var(--warning)]",
   danger: "bg-[var(--danger-soft)] text-[var(--danger)]",
 };
 
 export function VerificationPage() {
-  const q = useQuery({
-    queryKey: ["identity"],
-    queryFn: identityApi.get,
-    retry: 1,
-    // Fast while the person is checking, slow while staff review.
-    refetchInterval: (query) => {
-      const state = str(asRecord(query.state.data).state, "");
-      return state === "in_progress" || state === "not_started" ? 8_000 : state === "in_review" ? 60_000 : false;
-    },
-  });
+  const router = useRouter();
+  // Didit adds this when it sends the person back. It only makes us look sooner.
+  const returned = useSearchParams().has("verificationSessionId");
+  const [cameBack] = useState(returned);
+  const [slow, setSlow] = useState(false);
+  const q = useIdentity(cameBack && !slow);
+  const now = q.data ? str(asRecord(q.data).state, "none") : "";
+  // "You are verified" is shown once, to the person who just did it.
+  const [celebrate, setCelebrate] = useState(returned);
+  if (now && now !== "approved" && !celebrate) setCelebrate(true);
+  const done = now === "approved";
+  useEffect(() => {
+    if (!done) return;
+    if (celebrate) window.history.replaceState(null, "", "/verification");
+    else router.replace("/funds");
+  }, [done, celebrate, router]);
+  useEffect(() => {
+    if (!cameBack) return;
+    const t = setTimeout(() => setSlow(true), 25_000);
+    return () => clearTimeout(t);
+  }, [cameBack]);
   const [agreed, setAgreed] = useState(false);
   const start = useMutation({
     mutationFn: identityApi.start,
@@ -61,10 +75,20 @@ export function VerificationPage() {
   const state = str(data.state, "none");
   const tries = num(data.tries_left, 0);
 
+  if (state === "approved" && !celebrate) return <DeskSkeleton rows={5} />;
   if (state === "approved")
     return (
-      <Result tone="success" icon={Check} title="You are verified">
-        Your identity is confirmed. There is nothing more to do.
+      <Result
+        tone="success"
+        icon={Check}
+        title="You are verified"
+        action={
+          <Button asChild className="mt-6 h-12 w-full rounded-xl text-base sm:h-12">
+            <Link href="/funds">Go to my wallet</Link>
+          </Button>
+        }
+      >
+        Your identity is confirmed on QuantForg. You will not be asked again.
       </Result>
     );
   if (state === "in_review")
@@ -94,6 +118,13 @@ export function VerificationPage() {
     return (
       <Result tone="warning" icon={Clock3} title="Verification opens soon">
         You will be able to confirm your identity here. You can keep using QuantForg meanwhile.
+      </Result>
+    );
+
+  if (cameBack && !slow && (state === "in_progress" || state === "not_started"))
+    return (
+      <Result tone="accent" icon={Loader2} spin title="Checking your result">
+        This takes a few seconds. Keep this page open.
       </Result>
     );
 
@@ -195,12 +226,14 @@ function Note({ children }: { children: ReactNode }) {
 }
 
 function Result({
+  spin,
   tone,
   icon: Icon,
   title,
   action,
   children,
 }: {
+  spin?: boolean;
   tone: Tone;
   icon: LucideIcon;
   title: string;
@@ -210,7 +243,7 @@ function Result({
   return (
     <Card className="mx-auto w-full max-w-xl p-6 text-center sm:p-10" role="status">
       <span className={cn("mx-auto grid h-16 w-16 place-items-center rounded-full", TONE[tone])}>
-        <Icon className="h-8 w-8" aria-hidden />
+        <Icon className={cn("h-8 w-8", spin && "animate-spin motion-reduce:animate-none")} aria-hidden />
       </span>
       <h1 className="mt-4 text-balance text-2xl font-semibold">{title}</h1>
       <p className="mx-auto mt-2 max-w-sm text-pretty text-sm text-[var(--fg-muted)]">{children}</p>
