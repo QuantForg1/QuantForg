@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
-  BadgeCheck,
   ThumbsUp,
   Flag,
   GraduationCap,
@@ -14,14 +13,11 @@ import {
   Plus,
   ShieldCheck,
   Trash2,
-  Trophy,
   UserX,
 } from "lucide-react";
 import { ReasonDialog } from "@/components/admin/reason-dialog";
 import { TradeCard, type SharedTrade } from "@/components/community/trade-card";
-import { UserAvatar } from "@/components/profile/user-avatar";
 import { OutlookView, type Outlook } from "@/components/growth/outlook-view";
-import { growthApi, type Competition } from "@/lib/growth/api";
 import { splitTopic, topicLabel } from "@/lib/community/post-topics";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/layout/page-header";
@@ -30,12 +26,9 @@ import { ApiError, apiFetch } from "@/lib/api/client";
 import Link from "next/link";
 import { CourseSummary, LEVEL_LABEL, formatMinutes } from "@/lib/courses/types";
 
-type Author = { handle: string; name?: string | null; avatar_url?: string | null } | null;
-
 type Comment = {
   comment_id: string;
   author_id: string;
-  author?: Author;
   body: string;
   created_at?: string | null;
   mine?: boolean;
@@ -51,7 +44,6 @@ type Post = {
   mine?: boolean;
   can_delete?: boolean;
   comments?: Comment[];
-  author?: Author;
   trade?: SharedTrade | null;
   likes?: { count: number; mine: boolean };
   following_author?: boolean;
@@ -67,9 +59,8 @@ type Report = {
   reports_on_target?: number;
 };
 
-function who(id: string, mine?: boolean, author?: Author) {
+function who(id: string, mine?: boolean) {
   if (mine) return "You";
-  if (author) return author.name?.trim() || `@${author.handle}`;
   return `Member ${id.slice(0, 6).toUpperCase()}`;
 }
 
@@ -191,8 +182,7 @@ function FeedCourses() {
 type StreamItem =
   | { kind: "post"; at: number; post: Post }
   | { kind: "course"; at: number; course: CourseSummary }
-  | { kind: "outlook"; at: number; outlook: Outlook }
-  | { kind: "competition"; at: number; competition: Competition };
+  | { kind: "outlook"; at: number; outlook: Outlook };
 
 type Filter = "all" | "following" | "post" | "course" | "outlook";
 
@@ -264,30 +254,6 @@ function CourseCard({ c }: { c: CourseSummary }) {
   );
 }
 
-function monthName(m: string) {
-  const d = new Date(`${m}-01T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? m : d.toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
-}
-
-function CompetitionCard({ c }: { c: Competition }) {
-  const month = monthName(c.month);
-  const leader = c.rows.find((r) => r.rank === 1);
-  return (
-    <article className={card}>
-      <SystemBadge icon={Trophy} label={`Monthly demo competition · ${month}`} />
-      <p className="mt-3 text-sm text-[var(--fg)]">
-        {c.open_for_entries
-          ? `Entries are open: ${c.entries} trader${c.entries === 1 ? "" : "s"} so far. Trade a demo account, keep drawdown under ${c.rules.max_drawdown_pct}% and place at least ${c.rules.min_trades} trades.`
-          : `Entries for ${month} are closed. ${c.entries} traders are competing.`}
-        {leader ? ` Current leader: ${leader.display_name} (${leader.return_pct.toFixed(1)}%).` : ""}
-      </p>
-      <Link href="/competitions" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-[var(--accent)]">
-        {c.open_for_entries ? "Join with a demo account" : "See the leaderboard"} <ArrowRight className="size-3.5" aria-hidden />
-      </Link>
-    </article>
-  );
-}
-
 export function CommunityPanel({ embedded = false, stream = false }: { embedded?: boolean; stream?: boolean } = {}) {
   const posts = useQuery({
     queryKey: ["community-posts"],
@@ -304,12 +270,6 @@ export function CommunityPanel({ embedded = false, stream = false }: { embedded?
     queryFn: () => apiFetch<{ outlooks: Outlook[] }>("/outlook", { auth: false }),
     enabled: stream,
     staleTime: 10 * 60_000,
-  });
-  const competition = useQuery({
-    queryKey: ["growth", "competition"],
-    queryFn: growthApi.competition,
-    enabled: stream,
-    retry: false,
   });
   const [notice, setNotice] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -332,12 +292,9 @@ export function CommunityPanel({ embedded = false, stream = false }: { embedded?
       for (const c of courses.data?.courses ?? []) out.push({ kind: "course", at: ts(c.updated_at), course: c });
       for (const o of (outlooks.data?.outlooks ?? []).slice(0, 4))
         out.push({ kind: "outlook", at: ts(o.generated_at), outlook: o });
-      const comp = competition.data;
-      if (comp && comp.enabled !== false && (comp.open_for_entries || comp.live))
-        out.push({ kind: "competition", at: Date.now() - 6 * 3600_000, competition: comp });
     }
     return out.sort((a, b) => b.at - a.at);
-  }, [posts.data, courses.data, outlooks.data, competition.data, stream]);
+  }, [posts.data, courses.data, outlooks.data, stream]);
   const followingIds = new Set(posts.data?.following ?? []);
   const shown = items.filter(
     (it) =>
@@ -411,7 +368,6 @@ export function CommunityPanel({ embedded = false, stream = false }: { embedded?
         <ul className="space-y-3">
           {shown.map((it) => {
             if (it.kind === "course") return <li key={`c-${it.course.id}`}><CourseCard c={it.course} /></li>;
-            if (it.kind === "competition") return <li key="comp"><CompetitionCard c={it.competition} /></li>;
             if (it.kind === "outlook")
               return (
                 <li key={`o-${it.outlook.week}`} className="space-y-2">
@@ -424,23 +380,10 @@ export function CommunityPanel({ embedded = false, stream = false }: { embedded?
               <li key={post.post_id} className={cn(card, "text-sm")}>
                 <div className="flex items-start justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-2.5">
-                    {post.author?.avatar_url && !post.mine ? (
-                      <UserAvatar name={who(post.author_id, false, post.author)} src={post.author.avatar_url} size={36} />
-                    ) : (
-                      <Avatar id={post.author_id} mine={post.mine} />
-                    )}
+                    <Avatar id={post.author_id} mine={post.mine} />
                     <span className="min-w-0 text-xs">
                       <span className="flex min-w-0 items-center gap-1.5">
-                        {post.author && !post.mine ? (
-                          <Link href={`/t/${post.author.handle}`} className="truncate font-semibold text-[var(--fg)] hover:underline">
-                            {who(post.author_id, false, post.author)}
-                          </Link>
-                        ) : (
-                          <span className="truncate font-semibold text-[var(--fg)]">{who(post.author_id, post.mine)}</span>
-                        )}
-                        {post.author && !post.mine ? (
-                          <BadgeCheck className="size-3.5 shrink-0 text-[var(--accent)]" aria-label="Public trader profile" />
-                        ) : null}
+                        <span className="truncate font-semibold text-[var(--fg)]">{who(post.author_id, post.mine)}</span>
                         {!post.mine ? (
                           <button
                             type="button"
@@ -567,7 +510,7 @@ export function CommunityPanel({ embedded = false, stream = false }: { embedded?
                   {(post.comments ?? []).map((c) => (
                     <div key={c.comment_id} className="flex items-start justify-between gap-2 text-xs">
                       <p className="min-w-0 break-words rounded-lg bg-[var(--surface-2)] px-3 py-2">
-                        <span className="font-semibold">{who(c.author_id, c.mine, c.author)}</span>{" "}
+                        <span className="font-semibold">{who(c.author_id, c.mine)}</span>{" "}
                         <span className="text-[var(--fg-subtle)]">{when(c.created_at)}</span>
                         <span className="mt-0.5 block text-[var(--fg)]">{c.body}</span>
                       </p>

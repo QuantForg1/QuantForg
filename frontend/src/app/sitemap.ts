@@ -30,7 +30,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ["/track-record", 0.8, "daily"],
     ["/status", 0.4, "daily"],
     ["/tools", 0.9, "weekly"],
-    ["/competition", 0.8, "daily"],
     ["/affiliates", 0.6, "monthly"],
     ["/tools/lot-size", 0.85, "monthly"],
     ["/tools/market-replay", 0.8, "monthly"],

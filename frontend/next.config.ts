@@ -77,6 +77,15 @@ const nextConfig: NextConfig = {
       // /symbols/:code is a page; the bare list lives on Markets.
       { source: "/symbols", destination: "/markets", permanent: false },
       { source: "/execution-intel", destination: "/executions", permanent: false },
+      // Removed for good (2 Jan 2027): public profiles, demo competition, prop
+      // firm companion and copy trading. Old links land somewhere useful.
+      { source: "/competition", destination: "/", permanent: true },
+      { source: "/t/:handle", destination: "/", permanent: true },
+      { source: "/competitions", destination: "/dashboard", permanent: true },
+      { source: "/public-profile", destination: "/dashboard", permanent: true },
+      { source: "/prop-companion", destination: "/dashboard", permanent: true },
+      { source: "/copy-trading", destination: "/dashboard", permanent: true },
+      { source: "/admin/copy-trading", destination: "/admin", permanent: true },
       // Closed-order History desk retired; Book remains the trader ledger.
       { source: "/history", destination: "/book", permanent: false },
 

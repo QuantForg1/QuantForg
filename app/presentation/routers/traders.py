@@ -1,4 +1,4 @@
-"""Public trader profiles and personal alert webhooks."""
+"""Personal alert webhooks."""
 
 from __future__ import annotations
 
@@ -6,61 +6,10 @@ import asyncio
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
 
 from app.presentation.dependencies.auth import CurrentUser
 
 router = APIRouter(tags=["traders"])
-
-
-class ProfileBody(BaseModel):
-    handle: str = Field(min_length=3, max_length=24)
-    enabled: bool = False
-    account_id: str | None = None
-    show_money: bool = False
-    bio: str | None = Field(default=None, max_length=280)
-
-
-@router.get("/traders/me/profile")
-async def my_profile(user: CurrentUser) -> dict[str, Any]:
-    from app.application.services import public_profiles as pp, qf_connect as qc
-
-    s = await asyncio.to_thread(pp.get_settings, str(user.id))
-    accounts = await asyncio.to_thread(qc.list_accounts, str(user.id))
-    return {
-        "settings": s,
-        "accounts": [
-            {
-                "id": a["id"],
-                "label": a["label"],
-                "source": a["source"],
-                "trade_mode": a["trade_mode"],
-                "online": a["online"],
-            }
-            for a in accounts
-        ],
-    }
-
-
-@router.put("/traders/me/profile")
-async def save_my_profile(body: ProfileBody, user: CurrentUser) -> dict[str, Any]:
-    from app.application.services import public_profiles as pp
-
-    try:
-        s = await asyncio.to_thread(pp.save_settings, str(user.id), body.model_dump())
-    except pp.ProfileError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {"settings": s}
-
-
-@router.get("/traders/{handle}")
-async def trader_public(handle: str) -> dict[str, Any]:
-    from app.application.services import public_profiles as pp
-
-    out = await asyncio.to_thread(pp.public_profile, handle)
-    if out is None:
-        raise HTTPException(status_code=404, detail="Profile not found")
-    return out
 
 
 # ------------------------------------------------------------------ hooks

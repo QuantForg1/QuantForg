@@ -508,53 +508,6 @@ _security(
     lambda c: "your account no longer asks for an authenticator code when you sign in.",
 )
 
-_register(
-    Template(
-        key="security_copy_live_confirmed",
-        category="security",
-        name="Real-money copy trading confirmed",
-        description="Sent when a customer allows copy trading on a real-money account.",
-        subject=lambda c: "Real-money copy trading is on for your MT5 account",
-        preheader=lambda c: (
-            "New robot trades will be copied with real money on this account."
-        ),
-        blocks=lambda c: [
-            Heading("Real-money copying is on"),
-            Paragraph(
-                f"{_hello(c)} you confirmed copy trading on a real-money account. "
-                "When the QuantForg robot opens a gold trade, the Copy EA on this "
-                "account will open one too, sized from your risk settings."
-            ),
-            Details(
-                [
-                    ("Account", _s(c, "account", "MT5 account")),
-                    ("Risk per trade", f"{_s(c, 'risk_pct', '1')}% of equity"),
-                    ("Daily loss limit", f"{_s(c, 'daily_loss_pct', '5')}%"),
-                    ("Confirmed", _now(c)),
-                ]
-            ),
-            Callout(
-                "Copied trades can lose money. You can pause copying or switch real "
-                "money off at any time on the Copy trading page.",
-                tone="warning",
-                title="Trading risk",
-            ),
-            Button("Manage copy trading", f"{SITE}/copy-trading"),
-            Paragraph(
-                "Wasn't you? Turn real money off now and reset your password.",
-                small=True,
-            ),
-        ],
-        sample={
-            "name": "Amina",
-            "account": "IC Markets real · 5123001",
-            "risk_pct": "1",
-            "daily_loss_pct": "5",
-        },
-        risk_note=True,
-    )
-)
-
 # ---------------------------------------------------------------- account
 
 _register(
@@ -896,58 +849,6 @@ _register(
             "wins": 4,
             "net_pnl_usd": 38.4,
             "week_label": "22 to 28 Dec",
-        },
-        risk_note=True,
-    )
-)
-
-_register(
-    Template(
-        key="trading_copy_connected",
-        category="trading",
-        name="Copy EA connected",
-        description="First time a Copy EA connects for an account.",
-        subject=lambda c: "Your MT5 account is connected to copy trading",
-        preheader=lambda c: (
-            "The Copy EA is online and waiting for the robot's next trade."
-        ),
-        blocks=lambda c: [
-            Heading("Copy trading is connected"),
-            Paragraph(
-                f"{_hello(c)} the QuantForg Copy EA is online on your MT5 account. "
-                "It will copy the robot's next gold trade, sized from your risk settings."
-            ),
-            Details(
-                [
-                    ("Account", _s(c, "account", "MT5 account")),
-                    ("Login", _s(c, "login", "—")),
-                    ("Server", _s(c, "server", "—")),
-                    ("Type", "Real money" if _s(c, "trade_mode") == "real" else "Demo"),
-                ]
-            ),
-            *(
-                [
-                    Callout(
-                        "Real-money accounts copy only after you confirm real money on "
-                        "the Copy trading page.",
-                        tone="info",
-                    )
-                ]
-                if _s(c, "trade_mode") == "real"
-                else []
-            ),
-            Paragraph(
-                "Keep MT5 running with Algo Trading on. A VPS keeps it online when your computer sleeps.",
-                small=True,
-            ),
-            Button("Manage copy trading", f"{SITE}/copy-trading"),
-        ],
-        sample={
-            "name": "Amina",
-            "account": "Exness demo",
-            "login": "81234567",
-            "server": "Exness-MT5Trial8",
-            "trade_mode": "demo",
         },
         risk_note=True,
     )

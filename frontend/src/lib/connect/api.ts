@@ -85,60 +85,6 @@ export type JournalStats =
       curve: { t: string; v: number }[];
     };
 
-export type PropStatus = {
-  state:
-    | "waiting"
-    | "active"
-    | "passed"
-    | "target_reached_need_days"
-    | "breached_daily"
-    | "breached_max"
-    | "account_removed";
-  message?: string;
-  balance?: number;
-  equity?: number;
-  day_start_balance?: number;
-  daily_limit?: number;
-  daily_used?: number;
-  daily_used_pct?: number;
-  daily_room?: number;
-  max_limit?: number;
-  max_floor?: number;
-  max_used?: number;
-  max_used_pct?: number;
-  max_room?: number;
-  target?: number;
-  profit?: number;
-  target_pct_done?: number | null;
-  trading_days?: number;
-  min_days?: number;
-};
-
-export type PropChallenge = {
-  id: string;
-  account_id: string;
-  name: string;
-  size: number;
-  target_pct: number;
-  daily_loss_pct: number;
-  max_loss_pct: number;
-  drawdown: "static" | "trailing";
-  min_days: number;
-  start_date: string;
-  status: PropStatus;
-  account: ConnectAccount | null;
-};
-
-export type PropPreset = {
-  id: string;
-  name: string;
-  target_pct: number;
-  daily_loss_pct: number;
-  max_loss_pct: number;
-  drawdown: "static" | "trailing";
-  min_days: number;
-};
-
 export const connectApi = {
   directStatus: () => apiFetch<{ available: boolean; max_accounts: number }>("/connect/direct/status"),
   linkDirect: (body: { label: string; login: string; password: string; server: string }) =>
@@ -167,11 +113,6 @@ export const connectApi = {
       method: "POST",
       body: { account_id: accountId, days },
     }),
-  propPresets: () => apiFetch<{ presets: PropPreset[] }>("/connect/prop/presets", { auth: false }),
-  prop: () => apiFetch<{ challenges: PropChallenge[] }>("/connect/prop"),
-  createProp: (body: Record<string, unknown>) =>
-    apiFetch<PropChallenge>("/connect/prop", { method: "POST", body }),
-  removeProp: (id: string) => apiFetch<{ ok: boolean }>(`/connect/prop/${id}`, { method: "DELETE" }),
 };
 
 export type ImportResult = {

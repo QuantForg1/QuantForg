@@ -30,7 +30,7 @@ PREF_LABELS = {
     "marketing": "News and offers",
 }
 PREF_HINTS = {
-    "trading": "Weekly robot summary and copy trading updates.",
+    "trading": "Weekly robot summary and account updates.",
     "product": "New features, course certificates and learning tips.",
     "marketing": "Occasional news and offers. Off unless you turn it on.",
 }

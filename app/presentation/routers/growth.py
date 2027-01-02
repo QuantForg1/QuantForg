@@ -1,9 +1,8 @@
-"""Growth features: demo trial, monthly competition, affiliates, Telegram mini app."""
+"""Growth features: demo trial, affiliates, Telegram mini app."""
 
 from __future__ import annotations
 
 import asyncio
-import re
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -18,14 +17,6 @@ router = APIRouter(prefix="/growth", tags=["growth"])
 OwnerAdmin = Annotated[
     AuthUserDTO, Depends(require_roles(UserRole.OWNER, UserRole.ADMIN))
 ]
-_MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
-
-
-def _month(value: str) -> str:
-    if not _MONTH.match(value):
-        raise HTTPException(status_code=404, detail="Unknown month")
-    return value
-
 
 # --------------------------------------------------------------- demo trial
 
@@ -122,89 +113,6 @@ async def activation_funnel(_: OwnerAdmin, days: int = 30) -> dict[str, Any]:
         return await asyncio.to_thread(act.funnel, days)
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Funnel data unavailable") from exc
-
-
-# ------------------------------------------------------------- competitions
-
-
-def _public_board(board: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in board.items() if k != "_private"}
-
-
-@router.get("/competitions/current")
-async def competition_current() -> dict[str, Any]:
-    from app.application.services import competitions as cp
-
-    return _public_board(await asyncio.to_thread(cp.leaderboard))
-
-
-@router.get("/competitions/me")
-async def competition_me(user: CurrentUser) -> dict[str, Any]:
-    from app.application.services import competitions as cp, qf_connect as qc
-
-    board = await asyncio.to_thread(cp.leaderboard)
-    entry = await asyncio.to_thread(cp.my_entry, str(user.id), board["month"])
-    mine = next((r for r in board["_private"] if r["user_id"] == str(user.id)), None)
-    accounts = await asyncio.to_thread(qc.list_accounts, str(user.id))
-    return {
-        "month": board["month"],
-        "joined": entry is not None,
-        "display_name": entry["display_name"] if entry else None,
-        "account_id": entry["account_id"] if entry else None,
-        "result": {k: v for k, v in mine.items() if k != "user_id"} if mine else None,
-        "eligible_accounts": [
-            {
-                "id": a["id"],
-                "label": a["label"],
-                "login": a["login"],
-                "online": a["online"],
-            }
-            for a in accounts
-            if a["source"] in qc.LIVE_SOURCES
-            and a["sync_status"] != qc.DISCONNECTED
-            and a["trade_mode"] in ("demo", "contest")
-        ],
-    }
-
-
-class JoinBody(BaseModel):
-    account_id: str
-    display_name: str = Field(min_length=3, max_length=24)
-
-
-@router.post("/competitions/join")
-async def competition_join(body: JoinBody, user: CurrentUser) -> dict[str, Any]:
-    from app.application.services import competitions as cp
-
-    try:
-        row = await asyncio.to_thread(
-            cp.join, str(user.id), body.account_id, body.display_name
-        )
-    except cp.CompetitionError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return {"ok": True, "month": row["month"], "display_name": row["display_name"]}
-
-
-@router.delete("/competitions/entry")
-async def competition_leave(user: CurrentUser) -> dict[str, Any]:
-    from app.application.services import competitions as cp
-
-    await asyncio.to_thread(cp.leave, str(user.id))
-    return {"ok": True}
-
-
-@router.get("/competitions/{month}/winners")
-async def competition_winners(month: str, _: OwnerAdmin) -> dict[str, Any]:
-    from app.application.services import competitions as cp
-
-    return {"winners": await asyncio.to_thread(cp.winners_for_owner, _month(month))}
-
-
-@router.get("/competitions/{month}")
-async def competition_month(month: str) -> dict[str, Any]:
-    from app.application.services import competitions as cp
-
-    return _public_board(await asyncio.to_thread(cp.leaderboard, _month(month)))
 
 
 # --------------------------------------------------------------- affiliates

@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CalendarClock, LineChart, ShieldCheck } from "lucide-react";
+import { Bell, CalendarClock, LineChart } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { getRuntimeApiBaseUrl } from "@/lib/env";
@@ -21,7 +21,6 @@ type Summary = {
     currency: string;
     accounts: { label: string; equity: number | null; currency: string | null; online: boolean; trade_mode: string | null }[];
   };
-  prop?: { name: string; state: string; daily_used_pct?: number; max_used_pct?: number; target_pct_done?: number | null }[];
   news?: { title: string; country: string; scheduled_at: string }[];
   trial?: { state: string; days_left?: number };
 };
@@ -227,22 +226,6 @@ export default function TelegramMiniApp() {
             )}
           </Panel>
 
-          {state.data.prop && state.data.prop.length > 0 ? (
-            <Panel icon={ShieldCheck} title="Prop challenges">
-              <ul className="space-y-3">
-                {state.data.prop.map((p) => (
-                  <li key={p.name}>
-                    <p className="text-sm font-medium">{p.name}</p>
-                    <div className="mt-1 grid grid-cols-2 gap-2 text-xs text-[var(--fg-muted)]">
-                      <span>Daily limit used: {Math.round(p.daily_used_pct ?? 0)}%</span>
-                      <span>Max loss used: {Math.round(p.max_used_pct ?? 0)}%</span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          ) : null}
-
           <Panel icon={CalendarClock} title="High-impact news (next 3 days)">
             {state.data.news && state.data.news.length ? (
               <ul className="divide-y divide-[var(--border)] text-sm">
@@ -265,7 +248,7 @@ export default function TelegramMiniApp() {
             {[
               ["My journal", "/my-journal"],
               ["Robot", "/robot-control-center"],
-              ["Competition", "/competitions"],
+              ["Academy", "/academy"],
               ["Free tools", "/tools"],
             ].map(([label, path]) => (
               <button

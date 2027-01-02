@@ -1,9 +1,9 @@
 """QuantForg Connect: read-only links between a customer's MT5 accounts and QuantForg.
 
 The account a customer connects on the Broker page appears here by itself
-(source 'broker'): one connection serves the journal, discipline, competitions,
-prop companion and public profile. QuantForg's own reader reads it; the password
-stays in the broker vault and is never copied here.
+(source 'broker'): one connection serves the journal and discipline
+pages. QuantForg's own reader reads it; the password stays in the broker vault
+and is never copied here.
 
 Older ways in, all read-only (QuantForg never places orders through Connect):
 • Direct: login, password and server, synced by a cloud MT5 provider
@@ -13,7 +13,7 @@ Older ways in, all read-only (QuantForg never places orders through Connect):
   per-account key that is shown once and stored only as a SHA-256 hash.
 • An uploaded MT5 history report (HTML) or CSV.
 
-Feeds the trading journal, the prop firm companion and demo competitions.
+Feeds the trading journal and the discipline score.
 """
 
 from __future__ import annotations
@@ -801,12 +801,6 @@ def apply_sync(
         acc["id"],
         [t for t in trades_in[:MAX_TRADES_PER_SYNC] if isinstance(t, dict)],
     )
-    try:
-        from app.application.services.prop_companion import check_account
-
-        check_account(str(acc["user_id"]), acc["id"], now=now)
-    except Exception as exc:  # alerts never break a sync
-        logger.warning("prop_check_failed", error=type(exc).__name__)
     return {"ok": True, "added": added, "skipped": skipped, "next_sync_seconds": 60}
 
 

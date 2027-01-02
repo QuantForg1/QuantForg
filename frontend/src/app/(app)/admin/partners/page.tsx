@@ -2,32 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { apiFetch } from "@/lib/api/client";
-import { growthApi, monthLabel, pct, usd } from "@/lib/growth/api";
-
-type Winner = {
-  rank: number;
-  display_name: string;
-  return_pct: number;
-  trades: number;
-  max_drawdown_pct: number;
-  user_id: string;
-  email: string | null;
-};
-
-function previousMonth(): string {
-  const d = new Date();
-  d.setUTCDate(1);
-  d.setUTCMonth(d.getUTCMonth() - 1);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
+import { growthApi, usd } from "@/lib/growth/api";
 
 function CopyText({ value }: { value: string }) {
   const [done, setDone] = useState(false);
@@ -202,67 +183,16 @@ function Educators() {
   );
 }
 
-function Winners() {
-  const [month, setMonth] = useState(previousMonth());
-  const q = useQuery({
-    queryKey: ["growth", "winners", month],
-    queryFn: () => apiFetch<{ winners: Winner[] }>(`/growth/competitions/${month}/winners`),
-  });
-  return (
-    <Card>
-      <CardContent className="p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-base font-semibold text-[var(--fg)]">Competition winners</p>
-          <input
-            type="month"
-            value={month}
-            onChange={(e) => e.target.value && setMonth(e.target.value)}
-            className="h-10 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-sm"
-            aria-label="Month"
-          />
-        </div>
-        <p className="mt-1 text-sm text-[var(--fg-muted)]">
-          Top ranked traders for {monthLabel(month)}. Give prizes from Admin → Plans (for example a free month), then
-          email the winners.
-        </p>
-        {q.isError ? <p className="mt-3 text-sm text-[var(--danger)]">Could not load winners.</p> : null}
-        {q.data && q.data.winners.length === 0 ? (
-          <p className="mt-3 text-sm text-[var(--fg-muted)]">No ranked traders for this month.</p>
-        ) : null}
-        <ol className="mt-3">
-          {q.data?.winners.map((w) => (
-            <li key={w.user_id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] py-2.5 text-sm">
-              <span className="min-w-0">
-                <span className="font-semibold">#{w.rank} {w.display_name}</span>
-                <span className="ml-2 text-[var(--fg-muted)]">{w.email ?? w.user_id}</span>
-              </span>
-              <span className="tabular-nums text-[var(--fg-muted)]">
-                {pct(w.return_pct)} · {w.trades} trades · DD {w.max_drawdown_pct.toFixed(1)}%
-              </span>
-            </li>
-          ))}
-        </ol>
-        <p className="mt-3 text-xs text-[var(--fg-subtle)]">
-          <Link href="/competition" className="underline">
-            Public leaderboard
-          </Link>
-        </p>
-      </CardContent>
-    </Card>
-  );
-}
-
 export default function AdminPartnersPage() {
   return (
     <div className="space-y-5">
       <PageHeader
         eyebrow="Admin"
-        title="Affiliates and competitions"
-        description="Pay affiliate payout requests and see each month's competition winners."
+        title="Affiliates"
+        description="Pay affiliate payout requests and manage educators."
       />
       <Payouts />
       <Educators />
-      <Winners />
     </div>
   );
 }

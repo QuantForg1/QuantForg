@@ -9,7 +9,6 @@ import pytest
 
 from app.application.services import (
     broker_sync as bs,
-    prop_companion as pc,
     qf_connect as qc,
 )
 
@@ -149,10 +148,8 @@ class Fake:
 @pytest.fixture()
 def fake(monkeypatch: pytest.MonkeyPatch) -> Fake:
     qc.reset_for_tests()
-    pc.reset_for_tests()
     bs._LAST_LINK.clear()
     monkeypatch.setenv("METAAPI_TOKEN", "tok")
-    monkeypatch.setattr(pc, "_deliver", lambda *_a: None)
     _real_sleep = asyncio.sleep
     monkeypatch.setattr(bs, "_sleep", lambda *_a: _real_sleep(0))
     return Fake()
