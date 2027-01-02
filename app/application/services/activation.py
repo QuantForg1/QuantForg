@@ -171,6 +171,35 @@ def _row(user_id: str) -> dict[str, Any] | None:
     )
 
 
+def _welcome_due(user_id: str) -> bool:
+    """True until the card was shown once. Unsure means no: never nag."""
+    if not _db():
+        return not _MEM.get(user_id, {}).get("welcomed", False)
+    from app.infrastructure.persistence.direct_postgres import fetch
+
+    try:
+        return not fetch(
+            "SELECT 1 FROM public.user_welcome_seen WHERE user_id = $1", user_id
+        )
+    except Exception:
+        logger.warning("welcome_seen_read_failed")
+        return False
+
+
+def mark_welcomed(user_id: str) -> None:
+    """The first-visit card was on this person's screen."""
+    if _db():
+        from app.infrastructure.persistence.direct_postgres import execute
+
+        execute(
+            "INSERT INTO public.user_welcome_seen (user_id) VALUES ($1) "
+            "ON CONFLICT (user_id) DO NOTHING",
+            user_id,
+        )
+    else:
+        _MEM.setdefault(user_id, {})["welcomed"] = True
+
+
 def status(user_id: str) -> dict[str, Any]:
     row = _row(user_id)
     goal = str(row["goal"]) if row else None
@@ -189,6 +218,7 @@ def status(user_id: str) -> dict[str, Any]:
         "total": len(steps),
         "complete": bool(steps) and done == len(steps),
         "next": nxt,
+        "welcome": _welcome_due(user_id),
     }
 
 

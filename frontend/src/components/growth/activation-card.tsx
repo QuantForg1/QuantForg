@@ -1,12 +1,14 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Bot, Check, ChevronRight, LineChart, Trophy } from "lucide-react";
+import { BookOpen, Bot, Check, ChevronRight, LineChart, Trophy, X } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { growthApi, type Onboarding } from "@/lib/growth/api";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/providers/auth-provider";
 
 const GOAL_ICON: Record<string, typeof BookOpen> = {
   learn: BookOpen,
@@ -22,42 +24,69 @@ const GOAL_HINT: Record<string, string> = {
   prop: "Stay inside challenge limits",
 };
 
-const KEY = ["growth", "onboarding"];
-
 /**
  * First-run card: the customer picks a goal, then sees 4 steps read from
- * what they have actually done. Hidden once every step is done.
+ * what they have actually done.
+ *
+ * On Overview it greets a new customer once: it is marked as seen on the server
+ * as soon as it is shown, so a refresh, another page or another device never
+ * brings it back. Skip closes it. The Get started page (`always`) keeps it.
  */
 export function ActivationCard({
   className,
-  showWhenComplete = false,
+  always = false,
 }: {
   className?: string;
-  showWhenComplete?: boolean;
+  always?: boolean;
 }) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: KEY, queryFn: growthApi.onboarding, retry: false, staleTime: 30_000 });
+  const { user } = useAuth();
+  const key = ["growth", "onboarding", user?.id];
+  const q = useQuery({ queryKey: key, queryFn: growthApi.onboarding, retry: false, staleTime: 30_000 });
   const setGoal = useMutation({
     mutationFn: growthApi.setGoal,
-    onSuccess: (d) => qc.setQueryData<Onboarding>(KEY, d),
+    onSuccess: (d) => qc.setQueryData<Onboarding>(key, d),
     onError: (e: Error) => toast.error(e.message),
   });
   const propTool = useMutation({ mutationFn: growthApi.markPropTool });
 
   const d = q.data;
-  if (!d) return null;
-  if (d.complete && !showWhenComplete) return null;
+  // Decided once per visit to the page; marking it as seen does not close it.
+  const [open, setOpen] = useState<boolean | null>(null);
+  if (!always && open === null && d) setOpen(d.welcome === true && !d.complete);
+
+  const userId = user?.id;
+  useEffect(() => {
+    if (!open) return;
+    qc.setQueryData<Onboarding>(["growth", "onboarding", userId], (old) => (old ? { ...old, welcome: false } : old));
+    growthApi.markWelcomed().catch(() => undefined);
+  }, [open, qc, userId]);
+
+  if (!d || !(always || open)) return null;
+  const close = always ? null : (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="-mr-2 -mt-2 shrink-0"
+      onClick={() => {
+        setOpen(false);
+        toast("You can open Get started again from Support.");
+      }}
+    >
+      {d.goal ? "Close" : "Skip"}
+      <X className="h-4 w-4" aria-hidden />
+    </Button>
+  );
 
   if (!d.goal) {
     return (
       <section aria-label="Choose your goal" className={cn("qf-overview-panel p-4 sm:p-5", className)}>
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--accent)]">Get started</p>
-        <h2 className="mt-1 text-base font-semibold text-[var(--fg)] sm:text-lg">
-          What do you want from QuantForg?
-        </h2>
-        <p className="mt-1 text-sm text-[var(--fg-muted)]">
-          Pick one. We will show you the four steps that matter for it. You can change it later.
-        </p>
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-base font-semibold text-[var(--fg)] sm:text-lg">What do you want from QuantForg?</h2>
+          {close}
+        </div>
+        <p className="mt-1 text-sm text-[var(--fg-muted)]">Pick one to see your first four steps.</p>
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {d.goals.map((g) => {
             const Icon = GOAL_ICON[g.key] ?? BookOpen;
@@ -90,15 +119,20 @@ export function ActivationCard({
   const pct = d.total ? Math.round((100 * d.done) / d.total) : 0;
   return (
     <section aria-label="Your first steps" className={cn("qf-overview-panel p-4 sm:p-5", className)}>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <div
+        className={cn(
+          "flex gap-3",
+          always ? "flex-col sm:flex-row sm:items-end sm:justify-between" : "items-start justify-between",
+        )}
+      >
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--accent)]">
-            Your goal · {goalLabel}
-          </p>
-          <h2 className="mt-1 text-base font-semibold text-[var(--fg)] sm:text-lg">
+          <p className="text-sm text-[var(--fg-muted)]">{goalLabel}</p>
+          <h2 className="mt-0.5 text-base font-semibold text-[var(--fg)] sm:text-lg">
             {d.complete ? "All first steps done" : `${d.done} of ${d.total} first steps done`}
           </h2>
         </div>
+        {/* On the first visit the card stays simple: close it, or follow a step. */}
+        {close ?? (
         <label className="flex items-center gap-2 text-xs text-[var(--fg-muted)]">
           Change goal
           <select
@@ -113,6 +147,7 @@ export function ActivationCard({
             ))}
           </select>
         </label>
+        )}
       </div>
       <div
         className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-2,var(--border))]"
@@ -160,7 +195,7 @@ export function ActivationCard({
           );
         })}
       </ol>
-      {d.next ? (
+      {always && d.next ? (
         <div className="mt-4">
           <Button asChild size="sm">
             <Link

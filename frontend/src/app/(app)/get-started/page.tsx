@@ -118,7 +118,7 @@ export default function GetStartedPage() {
         ))}
       </div>
 
-      <ActivationCard showWhenComplete />
+      <ActivationCard always />
     </div>
   );
 }
