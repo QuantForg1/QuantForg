@@ -188,3 +188,40 @@ def test_routes_need_a_login_and_the_desk_needs_an_admin() -> None:
             assert any(n.startswith("require_roles") for n in names)
         elif not path.endswith("/webhook"):
             assert "get_current_user" in names, path
+
+
+def test_webhook_signature() -> None:
+    import hashlib
+    import hmac
+    import json
+    import time
+
+    from app.domain.identity.didit import signed_by_didit
+
+    now = str(int(time.time()))
+    # Spaces, key order and 95.0 differ from the canonical form Didit signs.
+    raw = '{"status": "Approved", "score": 95.0, "name": "Keza é", "a": [1.5]}'.encode()
+    canonical = '{"a":[1.5],"name":"Keza é","score":95,"status":"Approved"}'.encode()
+
+    def sign(body: bytes, key: bytes = b"s3cret") -> str:
+        return hmac.new(key, body, hashlib.sha256).hexdigest()
+
+    def check(raw_body: bytes = raw, **headers: str) -> bool:
+        sent = {k.replace("_", "-"): v for k, v in headers.items()}
+        return signed_by_didit(raw_body, {"x-timestamp": now, **sent}, "s3cret")
+
+    good = sign(canonical)
+    assert check(x_signature_v2=good)
+    assert check(x_signature=sign(raw))
+    assert check(x_signature_v2="old", x_signature_v2_previous=good)
+    assert not check()
+    assert not check(x_signature_v2=sign(canonical, b"other"))
+    assert not check(json.dumps({"status": "Declined"}).encode(), x_signature_v2=good)
+    assert not check(x_signature_v2=good, x_timestamp=str(int(now) - 900))
+    assert not check(b"not json", x_signature=sign(b"not json"))
+
+
+def test_open_checks_are_looked_up_without_a_webhook() -> None:
+    store = Store(_row())
+    iv.check_open(provider=Didit(), fetch=store)
+    assert store.row and store.row["status"] == "approved"

@@ -255,6 +255,20 @@ def handle_notification(
         refresh(rows[0], provider, fetch)
 
 
+def check_open(*, provider: Provider, fetch: Fetch | None = None) -> None:
+    """Results whose notification never came, and customers who left the page."""
+    rows = _call(
+        fetch,
+        "SELECT * FROM public.identity_verifications "
+        "WHERE status IN ('not_started', 'in_progress', 'in_review') "
+        "AND created_at > now() - interval '30 days' "
+        "AND (checked_at IS NULL OR checked_at < now() - interval '2 minutes') "
+        "ORDER BY checked_at NULLS FIRST LIMIT 5",
+    )
+    for row in rows:
+        refresh(row, provider, fetch)
+
+
 def desk(*, provider: Provider | None, fetch: Fetch | None = None) -> dict[str, Any]:
     rows = _call(
         fetch,

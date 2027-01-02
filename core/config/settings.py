@@ -267,6 +267,16 @@ class Settings(BaseSettings):
             validation_alias=AliasChoices("DIDIT_WORKFLOW_ID", "didit_workflow_id"),
         ),
     ]
+    didit_webhook_secret: Annotated[
+        SecretStr | None,
+        Field(
+            default=None,
+            description="Signing secret of the Didit webhook. Checked when set.",
+            validation_alias=AliasChoices(
+                "DIDIT_WEBHOOK_SECRET", "didit_webhook_secret"
+            ),
+        ),
+    ]
     binance_pay_api_key: Annotated[
         SecretStr | None,
         Field(

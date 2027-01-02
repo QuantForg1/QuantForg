@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import time
+from collections.abc import Mapping
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -12,6 +16,44 @@ from core.logging import get_logger
 logger = get_logger(__name__)
 
 BASE = "https://verification.didit.me/v3"
+
+
+MAX_AGE_SECONDS = 300
+
+
+def _canonical(value: Any) -> Any:
+    """Didit signs whole floats as integers."""
+    if isinstance(value, dict):
+        return {k: _canonical(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_canonical(v) for v in value]
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+def signed_by_didit(raw: bytes, headers: Mapping[str, str], secret: str) -> bool:
+    """Check X-Signature-V2, or X-Signature over the exact bytes."""
+    try:
+        fresh = abs(time.time() - int(headers.get("x-timestamp") or "")) <= (
+            MAX_AGE_SECONDS
+        )
+        text = json.dumps(
+            _canonical(json.loads(raw)),
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ).encode()
+    except ValueError:
+        return False
+
+    def matches(name: str, body: bytes) -> bool:
+        want = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest().encode()
+        # "-Previous" is sent for a day after the secret is changed.
+        return any(
+            hmac.compare_digest((headers.get(header) or "").encode(), want)
+            for header in (name, f"{name}-previous")
+        )
+
+    return fresh and (matches("x-signature-v2", text) or matches("x-signature", raw))
 
 
 class DiditClient:

@@ -9,18 +9,23 @@ GET  /identity/desk      everyone's results (owner/admin)
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import json
 from collections.abc import Callable
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from app.application.dto.auth import AuthUserDTO
 from app.application.services import identity_verification as iv
 from app.domain.enums.user import UserRole
-from app.domain.identity.didit import DiditClient
+from app.domain.identity.didit import DiditClient, signed_by_didit
 from app.presentation.dependencies.auth import CurrentUser, require_roles
 from core.config.settings import Settings, get_settings
+from core.logging import get_logger
+
+logger = get_logger(__name__)
 
 router = APIRouter(prefix="/identity", tags=["identity"])
 
@@ -77,11 +82,20 @@ async def start_check(
 
 
 @router.post("/webhook")
-async def provider_notification(request: Request, didit: Didit) -> dict[str, bool]:
-    """Public, and trusted for nothing: the result is read from Didit's API."""
+async def provider_notification(
+    request: Request, didit: Didit, settings: Config
+) -> dict[str, bool]:
+    """Signed by Didit when the secret is set. Even then the message only says
+    "look again": the result itself is read from Didit's API."""
+    raw = await request.body()
+    secret = settings.didit_webhook_secret
+    key = secret.get_secret_value().strip() if secret else ""
+    if key and not signed_by_didit(raw, request.headers, key):
+        logger.warning("identity_webhook_bad_signature")
+        raise HTTPException(status_code=401, detail="Invalid signature")
     try:
-        payload = await request.json()
-    except Exception as exc:
+        payload = json.loads(raw)
+    except ValueError as exc:
         raise HTTPException(status_code=400, detail="Invalid JSON") from exc
     if didit is not None and isinstance(payload, dict):
         await _run(iv.handle_notification, payload, provider=didit)
@@ -89,6 +103,15 @@ async def provider_notification(request: Request, didit: Didit) -> dict[str, boo
 
 
 @router.get("/desk")
-async def identity_desk(_user: AdminUser, didit: Didit) -> dict[str, Any]:
+async def identity_desk(
+    _user: AdminUser, didit: Didit, later: BackgroundTasks
+) -> dict[str, Any]:
+    if didit is not None:
+
+        def check() -> None:
+            with contextlib.suppress(iv.IdentityError):
+                iv.check_open(provider=didit)
+
+        later.add_task(check)
     out: dict[str, Any] = await _run(iv.desk, provider=didit)
     return out
