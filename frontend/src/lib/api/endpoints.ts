@@ -3888,6 +3888,14 @@ export const identityApi = {
   desk: () => apiFetch<Record<string, unknown>>("/identity/desk"),
 };
 
+/** MT5 accounts opened from QuantForg (see app/application/services/trading_accounts.py). */
+export const tradingAccountsApi = {
+  get: () => apiFetch<Record<string, unknown>>("/trading-accounts"),
+  one: (id: string) => apiFetch<Record<string, unknown>>(`/trading-accounts/${encodeURIComponent(id)}`),
+  openDemo: (body: { name: string; phone: string; balance: number; leverage: number }) =>
+    apiFetch<Record<string, unknown>>("/trading-accounts/demo", { method: "POST", body, timeoutMs: 100_000 }),
+};
+
 /** Wallet: deposits, withdrawals and the finance desk (see app/application/services/broker_wallet.py). */
 export const brokerWalletApi = {
   get: () => apiFetch<Record<string, unknown>>("/broker-wallet"),

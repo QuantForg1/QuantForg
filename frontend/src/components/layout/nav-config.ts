@@ -693,9 +693,9 @@ export const primaryRail: PrimaryNavItem[] = [
   },
   {
     href: "/funds",
-    label: "Wallet",
+    label: "Accounts & wallet",
     icon: Wallet,
-    hint: "Balance, deposits and withdrawals",
+    hint: "Open demo or real MT5 accounts, deposit and withdraw",
     match: ["/funds"],
     section: "Trading",
   },
