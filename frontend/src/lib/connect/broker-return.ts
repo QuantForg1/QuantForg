@@ -2,9 +2,6 @@
 export const BROKER_RETURN = {
   journal: { href: "/my-journal", label: "My trading journal" },
   discipline: { href: "/discipline", label: "Discipline" },
-  competition: { href: "/competitions", label: "Demo competition" },
-  prop: { href: "/prop-companion", label: "Prop firm companion" },
-  profile: { href: "/public-profile", label: "Public profile" },
 } as const;
 
 export type BrokerReturnKey = keyof typeof BROKER_RETURN;

@@ -316,14 +316,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "label": "First-week onboarding emails",
         "check": _onoff,
     },
-    "QF_COMPETITIONS": {
-        "help": (
-            "On = the monthly demo competition is open for entries and its "
-            "leaderboard is public. Default on."
-        ),
-        "label": "Monthly demo competition",
-        "check": _onoff,
-    },
     "QF_AFFILIATE_RATE_PCT": {
         "help": (
             "Commission paid to affiliates on each confirmed payment by a "

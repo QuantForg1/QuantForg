@@ -13,7 +13,6 @@ from fastapi.testclient import TestClient
 
 from app.application.services import (
     broker_sync as bs,
-    prop_companion as pc,
     qf_connect as qc,
 )
 from app.presentation.dependencies.auth import get_current_user
@@ -91,11 +90,9 @@ class FakeMT5:
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch) -> None:
     qc.reset_for_tests()
-    pc.reset_for_tests()
     bs._LAST_LINK.clear()
     monkeypatch.setenv("QF_READER_TOKEN", TOKEN)
     monkeypatch.delenv("METAAPI_TOKEN", raising=False)
-    monkeypatch.setattr(pc, "_deliver", lambda *_a: None)
     bs.READER_SEEN["at"] = datetime.now(UTC).isoformat()
 
 

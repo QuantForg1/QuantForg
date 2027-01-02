@@ -154,21 +154,6 @@ def summary(user_id: str) -> dict[str, Any]:
     except Exception as exc:
         logger.warning("miniapp_journal_failed", error=type(exc).__name__)
     try:
-        from app.application.services import prop_companion as pc
-
-        out["prop"] = [
-            {
-                "name": c["name"],
-                "state": c["status"].get("state"),
-                "daily_used_pct": c["status"].get("daily_used_pct"),
-                "max_used_pct": c["status"].get("max_used_pct"),
-                "target_pct_done": c["status"].get("target_pct_done"),
-            }
-            for c in pc.status_for_user(user_id)[:5]
-        ]
-    except Exception as exc:
-        logger.warning("miniapp_prop_failed", error=type(exc).__name__)
-    try:
         from app.application.services.news_alerts import upcoming_events
 
         cutoff = datetime.now(UTC).isoformat()

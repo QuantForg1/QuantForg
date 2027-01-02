@@ -14,9 +14,7 @@ import pytest
 
 from app.application.services import (
     affiliates as af,
-    competitions as cp,
     demo_trial as dt,
-    prop_companion as pc,
     qf_connect as qc,
     telegram_webapp as tw,
 )
@@ -27,13 +25,10 @@ NOW = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 
 @pytest.fixture(autouse=True)
 def _reset(monkeypatch: pytest.MonkeyPatch) -> None:
-    for mod in (qc, pc, dt, cp, af):
+    for mod in (qc, dt, af):
         mod.reset_for_tests()
-    monkeypatch.setattr(pc, "_deliver", lambda *_a: None)
     monkeypatch.setenv("QF_DEMO_TRIAL", "on")
-    monkeypatch.setenv("QF_COMPETITIONS", "on")
     monkeypatch.setattr(dt, "enabled", lambda: True)
-    monkeypatch.setattr(cp, "enabled", lambda: True)
 
 
 # ------------------------------------------------------------- demo trial
@@ -87,9 +82,6 @@ def test_demo_trial_switch_off(monkeypatch: pytest.MonkeyPatch) -> None:
         dt.start(str(uuid4()))
 
 
-# ----------------------------------------------------------- competitions
-
-
 def _linked(
     user: str, mode: str = "demo", equity: float = 10000.0, now: datetime = NOW
 ) -> tuple[str, str]:
@@ -126,90 +118,6 @@ def _trade(i: int, net: float, when: datetime) -> dict[str, Any]:
         "swap": 0,
         "profit": net,
     }
-
-
-def test_competition_join_rules_and_ranking() -> None:
-    a1, _k1 = _linked("u1")
-    a2, k2 = _linked("u2")
-    live, _ = _linked("u3", mode="real")
-    with pytest.raises(cp.CompetitionError):
-        cp.join("u3", live, "Live guy", now=NOW)
-    with pytest.raises(cp.CompetitionError):
-        cp.join("u1", a1, "x", now=NOW)
-    cp.join("u1", a1, "GoldHunter", now=NOW)
-    with pytest.raises(cp.CompetitionError):
-        cp.join("u1", a1, "Again", now=NOW)
-    with pytest.raises(cp.CompetitionError):
-        cp.join("u2", a2, "goldhunter", now=NOW)  # name taken
-    cp.join("u2", a2, "Steady", now=NOW)
-    # Late entries are refused in the last week.
-    a4, _ = _linked("u4", now=datetime(2026, 12, 26, tzinfo=UTC))
-    with pytest.raises(cp.CompetitionError):
-        cp.join("u4", a4, "Latecomer", now=datetime(2026, 12, 26, tzinfo=UTC))
-
-    t = NOW + timedelta(hours=2)
-    qc.upsert_trades(
-        "u1", a1, [_trade(i, 100, t + timedelta(minutes=i)) for i in range(6)]
-    )  # +600 = +6%
-    qc.upsert_trades(
-        "u2", a2, [_trade(i, 50, t + timedelta(minutes=i)) for i in range(5)]
-    )  # +250 = +2.5%
-    # A big deposit on u2's demo account does not change the score.
-    qc.sync(
-        k2,
-        {
-            "account": {
-                "balance": 60250,
-                "equity": 60250,
-                "trade_mode": "demo",
-                "profit": 0,
-            }
-        },
-        now=t + timedelta(hours=1),
-    )
-    board = cp.leaderboard("2026-12", now=t + timedelta(hours=2))
-    assert board["live"] is True and board["entries"] == 2
-    assert [(r["rank"], r["display_name"], r["return_pct"]) for r in board["rows"]] == [
-        (1, "GoldHunter", 6.0),
-        (2, "Steady", 2.5),
-    ]
-    assert "user_id" not in board["rows"][0]
-
-
-def test_competition_drawdown_disqualifies_and_needs_trades() -> None:
-    a1, _ = _linked("u1")
-    cp.join("u1", a1, "Gambler", now=NOW)
-    t = NOW + timedelta(hours=1)
-    qc.upsert_trades(
-        "u1", a1, [_trade(1, 1000, t), _trade(2, -4000, t + timedelta(minutes=1))]
-    )
-    row = cp.leaderboard("2026-12", now=t + timedelta(hours=1))["rows"][0]
-    assert row["status"] == "disqualified_drawdown" and row["rank"] is None
-    a2, _ = _linked("u2")
-    cp.join("u2", a2, "Patient", now=NOW)
-    rows = {
-        r["display_name"]: r
-        for r in cp.leaderboard("2026-12", now=t + timedelta(hours=1))["rows"]
-    }
-    assert rows["Patient"]["status"] == "needs_trades"
-
-
-def test_competition_finalizes_after_month_end() -> None:
-    a1, _ = _linked("u1")
-    cp.join("u1", a1, "Winner", now=NOW)
-    qc.upsert_trades(
-        "u1",
-        a1,
-        [_trade(i, 100, NOW + timedelta(hours=1, minutes=i)) for i in range(5)],
-    )
-    after = datetime(2027, 1, 2, tzinfo=UTC)
-    board = cp.leaderboard("2026-12", now=after)
-    assert board["live"] is False and board["rows"][0]["rank"] == 1
-    # Later trades do not change a frozen month.
-    qc.upsert_trades(
-        "u1", a1, [_trade(99, -5000, datetime(2026, 12, 31, 23, 0, tzinfo=UTC))]
-    )
-    assert cp.leaderboard("2026-12", now=after)["rows"][0]["return_pct"] == 5.0
 
 
 # ------------------------------------------------------------- affiliates
@@ -384,7 +292,7 @@ def test_miniapp_summary_parts() -> None:
         and out["journal"]["accounts"][0]["trade_mode"] == "demo"
     )
     assert out["trial"]["state"] == "available"
-    assert out["prop"] == []
+    assert "prop" not in out
 
 
 def test_menu_button_posts_web_app(monkeypatch: pytest.MonkeyPatch) -> None:

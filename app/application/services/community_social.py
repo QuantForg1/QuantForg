@@ -5,8 +5,7 @@
   the user, and is marked verified only when the account syncs from the
   broker (EA or direct login).
 - Follows and "helpful" reactions.
-- Author names: a member's public trader profile (handle, name, avatar,
-  verified badge) when they have turned it on; otherwise an anonymous label.
+- Authors stay anonymous: the feed shows a short member label.
 """
 
 from __future__ import annotations
@@ -304,42 +303,9 @@ def likes_for(post_ids: list[str], viewer_id: str) -> dict[str, dict[str, Any]]:
     return out
 
 
-# ---- Authors -------------------------------------------------------------
-
-
-def authors(user_ids: list[str]) -> dict[str, dict[str, Any]]:
-    """Public identity for members with a public trader profile turned on."""
-    if not user_ids or not _db():
-        return {}
-    rows = _fetch(
-        "SELECT pp.user_id::text AS id, pp.handle, "
-        "coalesce(p.full_name, u.display_name) AS name, p.avatar_url "
-        "FROM public.public_profiles pp "
-        "JOIN public.users u ON u.id = pp.user_id "
-        "LEFT JOIN public.user_profiles p ON p.user_id = pp.user_id "
-        "WHERE pp.enabled AND pp.user_id::text = ANY($1::text[])",
-        user_ids,
-    )
-    out = {}
-    for r in rows:
-        avatar = r.get("avatar_url")
-        out[r["id"]] = {
-            "handle": r["handle"],
-            "name": r.get("name"),
-            "avatar_url": (
-                avatar if avatar and str(avatar).startswith("/api/") else None
-            ),
-        }
-    return out
-
-
 def enrich_feed(feed: dict[str, Any], viewer_id: str) -> dict[str, Any]:
     posts = feed.get("posts") or []
     ids = [p["post_id"] for p in posts]
-    people = sorted(
-        {p["author_id"] for p in posts}
-        | {c["author_id"] for p in posts for c in p.get("comments") or []}
-    )
     try:
         trades = trades_for(ids)
     except Exception:
@@ -349,19 +315,12 @@ def enrich_feed(feed: dict[str, Any], viewer_id: str) -> dict[str, Any]:
     except Exception:
         likes = {}
     try:
-        names = authors(people)
-    except Exception:
-        names = {}
-    try:
         follows = set(following(viewer_id))
     except Exception:
         follows = set()
     for p in posts:
         p["trade"] = trades.get(p["post_id"])
         p["likes"] = likes.get(p["post_id"], {"count": 0, "mine": False})
-        p["author"] = names.get(p["author_id"])
         p["following_author"] = p["author_id"] in follows
-        for c in p.get("comments") or []:
-            c["author"] = names.get(c["author_id"])
     feed["following"] = sorted(follows)
     return feed

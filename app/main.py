@@ -168,7 +168,6 @@ _ROUTER_SPECS: tuple[tuple[str, str], ...] = (
     ("outlook", "app.presentation.routers.outlook"),
     ("community", "app.presentation.routers.community"),
     ("courses", "app.presentation.routers.courses"),
-    ("copy_trading", "app.presentation.routers.copy_trading"),
     ("email", "app.presentation.routers.email"),
     ("household_portfolio", "app.presentation.routers.household_portfolio"),
     (

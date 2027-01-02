@@ -5,7 +5,6 @@ import {
   Activity,
   Bell,
   Building2,
-  Copy,
   CreditCard,
   FileSearch,
   GraduationCap,
@@ -133,9 +132,9 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         icon: KeyRound,
       },
       {
-        label: "Affiliates & competitions",
+        label: "Affiliates",
         href: "/admin/partners",
-        hint: "Affiliate payouts and competition winners",
+        hint: "Affiliate payouts",
         icon: Trophy,
       },
     ],
@@ -154,12 +153,6 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         href: "/admin/live-trading",
         hint: "DISABLED · ARM · ENABLE · KILL (safeguards intact)",
         icon: Radio,
-      },
-      {
-        label: "Copy trading",
-        href: "/admin/copy-trading",
-        hint: "Demo · real-money switch · test signal",
-        icon: Copy,
       },
       {
         label: "Connected brokers",

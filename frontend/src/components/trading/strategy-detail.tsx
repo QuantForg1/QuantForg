@@ -72,7 +72,6 @@ export function StrategyDetail({ strategyKey }: { strategyKey: string }) {
                 <Fact label="Risk" value={displayValue(entry.riskCharacteristics)} />
                 <Fact label="Release notes" value={displayValue(entry.releaseNotes)} />
                 <Fact label="Sales" value="Off" />
-                <Fact label="Copy trading" value="Off" />
               </dl>
             </section>
             <section className="rounded-md border border-[var(--border)] p-4">

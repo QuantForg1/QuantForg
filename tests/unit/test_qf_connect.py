@@ -8,7 +8,6 @@ import pytest
 
 from app.application.services import (
     mt5_statement as ms,
-    prop_companion as pc,
     qf_connect as qc,
 )
 
@@ -29,8 +28,6 @@ MT5_HTML = """<html><body><table>
 @pytest.fixture(autouse=True)
 def _reset(monkeypatch: pytest.MonkeyPatch) -> None:
     qc.reset_for_tests()
-    pc.reset_for_tests()
-    monkeypatch.setattr(pc, "_deliver", lambda *_a: None)
 
 
 def test_parse_mt5_html_utf16_positions_only() -> None:
@@ -175,110 +172,3 @@ def test_trade_notes_and_delete() -> None:
     assert t2["note"] == "Chased the move" and t2["tags"] == ["fomo", "late entry"]
     qc.delete_account("u1", r["account_id"])
     assert qc.list_trades("u1", days=10_000) == [] and qc.list_accounts("u1") == []
-
-
-def test_prop_evaluate_static_and_trailing() -> None:
-    ch = {
-        "size": 100000,
-        "target_pct": 10,
-        "daily_loss_pct": 5,
-        "max_loss_pct": 10,
-        "drawdown": "static",
-        "min_days": 4,
-        "start_date": "2026-12-01",
-    }
-    acc = {"balance": 102000.0, "equity": 99000.0, "day_start_balance": 102000.0}
-    st = pc.evaluate(ch, acc, [])
-    assert st["state"] == "active"
-    assert (
-        st["daily_used"] == 3000
-        and st["daily_used_pct"] == 60.0
-        and st["daily_room"] == 2000
-    )
-    assert st["max_floor"] == 90000 and st["max_room"] == 9000
-    breach = pc.evaluate(
-        ch, {"balance": 100000.0, "equity": 94900.0, "day_start_balance": 100000.0}, []
-    )
-    assert breach["state"] == "breached_daily"
-    passed = pc.evaluate(
-        ch,
-        {"balance": 110500.0, "equity": 110500.0, "day_start_balance": 110000.0},
-        [{"close_time": f"2026-12-0{d}T10:00:00+00:00"} for d in (1, 2, 3, 4)],
-    )
-    assert passed["state"] == "passed" and passed["trading_days"] == 4
-    need = pc.evaluate(
-        ch, {"balance": 110500.0, "equity": 110500.0, "day_start_balance": 110000.0}, []
-    )
-    assert need["state"] == "target_reached_need_days"
-    trail = dict(ch, drawdown="trailing")
-    st2 = pc.evaluate(
-        trail,
-        {"balance": 104000.0, "equity": 104000.0, "day_start_balance": 104000.0},
-        [],
-        peak_balance=104000.0,
-    )
-    assert st2["max_floor"] == 94000.0
-    st3 = pc.evaluate(
-        trail,
-        {"balance": 130000.0, "equity": 130000.0, "day_start_balance": 130000.0},
-        [],
-        peak_balance=130000.0,
-    )
-    assert st3["max_floor"] == 100000.0  # trailing stops at the starting balance
-
-
-def test_prop_alerts_once_per_threshold(monkeypatch: pytest.MonkeyPatch) -> None:
-    sent: list[str] = []
-    monkeypatch.setattr(pc, "_deliver", lambda _u, title, _b: sent.append(title))
-    key = qc.create_account("u1", "Challenge")["key"]
-    acc_id = qc.list_accounts("u1")[0]["id"]
-    with pytest.raises(pc.PropError):
-        pc.create_challenge(
-            "u1",
-            {
-                "account_id": acc_id,
-                "size": 100000,
-                "target_pct": 10,
-                "daily_loss_pct": 12,
-                "max_loss_pct": 10,
-                "min_days": 0,
-            },
-        )
-    with pytest.raises(pc.PropError):
-        pc.create_challenge(
-            "u2",
-            {
-                "account_id": acc_id,
-                "size": 100000,
-                "target_pct": 10,
-                "daily_loss_pct": 5,
-                "max_loss_pct": 10,
-                "min_days": 0,
-            },
-        )
-    pc.create_challenge(
-        "u1",
-        {
-            "account_id": acc_id,
-            "name": "Phase 1",
-            "size": 100000,
-            "target_pct": 10,
-            "daily_loss_pct": 5,
-            "max_loss_pct": 10,
-            "min_days": 0,
-            "start_date": "2026-12-01",
-        },
-    )
-    qc.sync(key, ea_payload(100000, 97000, 100000), now=NOW)  # 60% of daily
-    qc.sync(
-        key, ea_payload(100000, 96900, 100000), now=NOW + timedelta(seconds=30)
-    )  # still 62%
-    qc.sync(
-        key, ea_payload(100000, 95900, 100000), now=NOW + timedelta(minutes=1)
-    )  # 82%
-    assert sent == [
-        "Phase 1: Daily loss limit 50% used",
-        "Phase 1: Daily loss limit 80% used",
-    ]
-    status = pc.status_for_user("u1")[0]
-    assert status["status"]["daily_used_pct"] == 82.0

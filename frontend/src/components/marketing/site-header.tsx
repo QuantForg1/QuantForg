@@ -22,7 +22,7 @@ const LINKS = [
 export function SiteHeader({
   active,
 }: {
-  active?: "home" | "pricing" | "purchase" | "contact" | "live" | "billing" | "learn" | "courses" | "signals" | "tools" | "competition";
+  active?: "home" | "pricing" | "purchase" | "contact" | "live" | "billing" | "learn" | "courses" | "signals" | "tools";
 }) {
   const [open, setOpen] = useState(false);
   const auth = useAuthOptional();

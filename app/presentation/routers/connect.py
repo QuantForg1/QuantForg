@@ -413,38 +413,3 @@ async def connect_coach(body: CoachBody, user: CurrentUser) -> dict[str, Any]:
     except ma.AssistantError as exc:
         raise _assistant_http_error(exc) from exc
     return {"review": out["answer"], "trades_reviewed": len(rows)}
-
-
-# --------------------------------------------------------------------- prop
-
-
-@router.get("/prop/presets")
-async def prop_presets() -> dict[str, Any]:
-    from app.application.services.prop_companion import PRESETS
-
-    return {"presets": PRESETS}
-
-
-@router.get("/prop")
-async def prop_list(user: CurrentUser) -> dict[str, Any]:
-    from app.application.services import prop_companion as pc
-
-    return {"challenges": await asyncio.to_thread(pc.status_for_user, str(user.id))}
-
-
-@router.post("/prop")
-async def prop_create(body: dict[str, Any], user: CurrentUser) -> dict[str, Any]:
-    from app.application.services import prop_companion as pc
-
-    try:
-        return await asyncio.to_thread(pc.create_challenge, str(user.id), body)
-    except pc.PropError as exc:
-        raise _bad(exc, 422) from exc
-
-
-@router.delete("/prop/{challenge_id}")
-async def prop_delete(challenge_id: str, user: CurrentUser) -> dict[str, Any]:
-    from app.application.services import prop_companion as pc
-
-    await asyncio.to_thread(pc.delete_challenge, str(user.id), challenge_id)
-    return {"ok": True}

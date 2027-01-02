@@ -10,9 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.application.services import (
     affiliates as af,
-    competitions as cp,
     demo_trial as dt,
-    prop_companion as pc,
     qf_connect as qc,
     telegram_webapp as tw,
 )
@@ -25,11 +23,9 @@ USER = SimpleNamespace(id=uuid4(), role="trader", email="t@example.com")
 
 @pytest.fixture()
 def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    for mod in (qc, pc, dt, cp, af):
+    for mod in (qc, dt, af):
         mod.reset_for_tests()
-    monkeypatch.setattr(pc, "_deliver", lambda *_a: None)
     monkeypatch.setattr(dt, "enabled", lambda: True)
-    monkeypatch.setattr(cp, "enabled", lambda: True)
     app = FastAPI()
     app.include_router(router_mod.router)
     app.dependency_overrides[get_current_user] = lambda: USER
@@ -40,32 +36,6 @@ def test_trial_endpoints(client: TestClient) -> None:
     assert client.get("/growth/demo-trial").json()["state"] == "available"
     assert client.post("/growth/demo-trial/start").json()["state"] == "active"
     assert client.post("/growth/demo-trial/start").status_code == 409
-
-
-def test_competition_endpoints(client: TestClient) -> None:
-    board = client.get("/growth/competitions/current").json()
-    assert "_private" not in board and board["rows"] == []
-    me = client.get("/growth/competitions/me").json()
-    assert me["joined"] is False and me["eligible_accounts"] == []
-    assert client.get("/growth/competitions/2026-13").status_code == 404
-    created = qc.create_account(str(USER.id), "demo")
-    qc.sync(
-        created["key"],
-        {"account": {"balance": 1000, "equity": 1000, "trade_mode": "demo"}},
-    )
-    me = client.get("/growth/competitions/me").json()
-    assert me["eligible_accounts"][0]["id"] == created["account"]["id"]
-    if board["open_for_entries"]:
-        r = client.post(
-            "/growth/competitions/join",
-            json={"account_id": created["account"]["id"], "display_name": "Tester"},
-        )
-        assert r.status_code == 200
-        assert client.get("/growth/competitions/me").json()["joined"] is True
-        assert (
-            client.get("/growth/competitions/current").json()["rows"][0]["display_name"]
-            == "Tester"
-        )
 
 
 def test_affiliate_endpoints(client: TestClient) -> None:
@@ -88,7 +58,7 @@ def test_affiliate_endpoints(client: TestClient) -> None:
 def test_admin_routes_need_owner(client: TestClient) -> None:
     from app.domain.exceptions.auth import AuthorizationError
 
-    for path in ("/growth/affiliate/admin", "/growth/competitions/2026-11/winners"):
+    for path in ("/growth/affiliate/admin",):
         with pytest.raises(AuthorizationError):
             client.get(path)
 
