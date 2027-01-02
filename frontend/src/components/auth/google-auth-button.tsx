@@ -11,7 +11,7 @@ import { assertProductionOAuthOrigins } from "@/lib/auth/oauth-origin-guard";
  * Requires Google provider + redirect URLs configured in Supabase / Google Cloud.
  * Surfaces real OAuth/config errors only — no static marketing copy under the button.
  */
-export function GoogleAuthButton() {
+export function GoogleAuthButton({ first = false }: { first?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
 
@@ -55,10 +55,7 @@ export function GoogleAuthButton() {
 
   return (
     <div className="mt-5">
-      <div className="relative my-4 text-center text-xs text-[var(--fg-subtle)]">
-        <span className="relative z-10 bg-[var(--surface)] px-3">or continue with</span>
-        <span className="absolute inset-x-0 top-1/2 border-t border-[var(--border)]" aria-hidden />
-      </div>
+      {first ? null : <Divider />}
       <button
         type="button"
         onClick={() => void startGoogle()}
@@ -78,6 +75,17 @@ export function GoogleAuthButton() {
           {status}
         </p>
       ) : null}
+      {first ? <Divider /> : null}
+    </div>
+  );
+}
+
+function Divider() {
+  return (
+    <div className="my-5 flex items-center gap-3 text-xs text-[var(--fg-muted)]">
+      <span className="h-px flex-1 bg-[var(--border)]" aria-hidden />
+      or
+      <span className="h-px flex-1 bg-[var(--border)]" aria-hidden />
     </div>
   );
 }
