@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  IdCard,
   Filter,
   Activity,
   Bell,
@@ -77,6 +78,12 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         href: "/admin/users",
         hint: "Search customers, subscriptions, brokers and access",
         icon: Users,
+      },
+      {
+        label: "Identity checks",
+        href: "/admin/verifications",
+        hint: "Who is verified, and who needs a decision",
+        icon: IdCard,
       },
       {
         label: "Activation funnel",

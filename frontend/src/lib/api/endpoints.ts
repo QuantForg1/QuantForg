@@ -3881,7 +3881,14 @@ export const platformApi = {
 
 
 /** Admin portal: customers, feature access, broker accounts (owner/admin). */
-/** Broker wallet: practice money, admins only (see app/application/services/broker_wallet.py). */
+/** Identity checks done by Didit (see app/application/services/identity_verification.py). */
+export const identityApi = {
+  get: () => apiFetch<Record<string, unknown>>("/identity"),
+  start: () => apiFetch<Record<string, unknown>>("/identity/session", { method: "POST", body: { consent: true } }),
+  desk: () => apiFetch<Record<string, unknown>>("/identity/desk"),
+};
+
+/** Wallet: deposits, withdrawals and the finance desk (see app/application/services/broker_wallet.py). */
 export const brokerWalletApi = {
   get: () => apiFetch<Record<string, unknown>>("/broker-wallet"),
   deposit: (body: { coin: string; amount: string; idempotency_key: string }) =>

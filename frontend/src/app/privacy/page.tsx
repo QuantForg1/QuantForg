@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalDoc title="Privacy Policy" updated="8 November 2026">
+    <LegalDoc title="Privacy Policy" updated="2 January 2027">
       <p>
         QuantForg (“we”, “us”) provides trading technology software. This policy explains how we
         handle information when you use quantforg.com and related authenticated workspaces.
@@ -30,6 +30,11 @@ export default function PrivacyPage() {
           amount, currency, invoice and payment identifiers, and payment status). We do not store
           full wallet private keys.
         </li>
+        <li>
+          Identity verification, only if you start it: our processor Didit collects images of your
+          identity document and your face and compares them. We receive and keep only the result,
+          the document type and its country, and the reason codes of a failed check.
+        </li>
         <li>Support messages and contact form submissions you send to us.</li>
         <li>
           Trading operational data generated while you use authenticated desks (for example
@@ -45,7 +50,8 @@ export default function PrivacyPage() {
       <h2 className="text-lg font-semibold text-[var(--fg)]">Sharing</h2>
       <p>
         We do not sell personal information. Infrastructure processors (for example hosting,
-        authentication, email delivery, and NOWPayments as the crypto payment processor) may
+        authentication, email delivery, Didit for identity verification, and NOWPayments as the
+        crypto payment processor) may
         process data solely to run QuantForg. We do not publish another customer’s MT5 account,
         positions, balances, or credentials. Cross-customer access is blocked by server-side
         authorization and Row Level Security where configured.

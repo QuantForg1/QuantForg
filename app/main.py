@@ -231,6 +231,7 @@ _ROUTER_SPECS: tuple[tuple[str, str], ...] = (
     ("user_risk_profile", "app.presentation.routers.user_risk_profile"),
     ("robot_control", "app.presentation.routers.robot_control"),
     ("broker_wallet", "app.presentation.routers.broker_wallet"),
+    ("identity", "app.presentation.routers.identity"),
     (
         "multi_account_ops",
         "app.presentation.routers.multi_account_ops",
