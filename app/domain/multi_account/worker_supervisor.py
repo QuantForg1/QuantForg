@@ -111,11 +111,20 @@ class WorkerSupervisor:
         """Drive STARTING→AUTH→VERIFY→READY for a single worker after agent reports."""
         worker = self.provisioner.require_owner(worker_id=worker_id, user_id=user_id)
         current = worker
+        # A restarted agent logs in again while this side still says READY (or
+        # lost): walk the allowed path back to VERIFYING, never skip the check.
+        if current.lifecycle is WorkerLifecycleState.READY:
+            current = current.with_lifecycle(WorkerLifecycleState.DISCONNECTED)
         if current.lifecycle in {
-            WorkerLifecycleState.PROVISIONING,
-            WorkerLifecycleState.RECONNECTING,
-            WorkerLifecycleState.PENDING,
+            WorkerLifecycleState.DISCONNECTED,
+            WorkerLifecycleState.ERROR,
         }:
+            current = current.with_lifecycle(WorkerLifecycleState.RECONNECTING)
+        if current.lifecycle is WorkerLifecycleState.RECONNECTING:
+            current = current.with_lifecycle(WorkerLifecycleState.AUTHENTICATING)
+        if current.lifecycle is WorkerLifecycleState.PENDING:
+            current = current.with_lifecycle(WorkerLifecycleState.PROVISIONING)
+        if current.lifecycle is WorkerLifecycleState.PROVISIONING:
             current = current.with_lifecycle(WorkerLifecycleState.STARTING)
         if current.lifecycle is WorkerLifecycleState.STARTING:
             current = current.with_lifecycle(WorkerLifecycleState.AUTHENTICATING)
