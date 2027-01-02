@@ -98,6 +98,14 @@ async def onboarding_prop_tool(user: CurrentUser) -> dict[str, Any]:
     return {"ok": True}
 
 
+@router.post("/onboarding/seen")
+async def onboarding_seen(user: CurrentUser) -> dict[str, Any]:
+    from app.application.services import activation as act
+
+    await asyncio.to_thread(act.mark_welcomed, str(user.id))
+    return {"ok": True}
+
+
 @router.get("/admin/trials")
 async def admin_trials(_: OwnerAdmin) -> dict[str, Any]:
     from app.application.services import demo_trial as dt

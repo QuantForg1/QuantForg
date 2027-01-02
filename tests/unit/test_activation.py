@@ -155,3 +155,17 @@ def test_funnel_names_the_first_open_step_and_the_biggest_drop() -> None:
         37,
     )
     assert act.biggest_drop({}) is None
+
+
+def test_the_welcome_card_is_due_once() -> None:
+    from app.application.services import activation as act
+
+    act.reset_for_tests()
+    assert act.status("new")["welcome"] is True
+    act.mark_welcomed("new")
+    act.mark_welcomed("new")
+    assert act.status("new")["welcome"] is False
+    # Seeing the card is not the same as picking a goal.
+    assert act.status("new")["goal"] is None
+    assert act.set_goal("new", "learn")["welcome"] is False
+    assert act.status("other")["welcome"] is True

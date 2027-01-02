@@ -113,6 +113,8 @@ export type Onboarding = {
   total: number;
   complete: boolean;
   next: OnboardingStep | null;
+  /** True only until the first-visit card has been shown once. */
+  welcome?: boolean;
 };
 
 export type ActivationFunnel = {
@@ -134,6 +136,7 @@ export const growthApi = {
   onboarding: () => apiFetch<Onboarding>("/growth/onboarding"),
   setGoal: (goal: string) =>
     apiFetch<Onboarding>("/growth/onboarding", { method: "PUT", body: { goal } }),
+  markWelcomed: () => apiFetch<{ ok: boolean }>("/growth/onboarding/seen", { method: "POST" }),
   markPropTool: () =>
     apiFetch<{ ok: boolean }>("/growth/onboarding/prop-tool", { method: "POST" }),
   trials: () =>
