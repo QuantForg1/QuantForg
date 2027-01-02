@@ -100,6 +100,17 @@ export type PrimaryNavItem = NavItem & {
     | "More";
 };
 
+/**
+ * Accounts & wallet is off the menu for now. Turn this and WALLET_HIDDEN in
+ * lib/navigation/customer-routes.ts to false together to bring it back; a test
+ * fails when they differ. (A shared import would break the plain Node tests.)
+ */
+export const WALLET_OFF_MENU: boolean = true;
+
+function isHiddenRoute(href: string): boolean {
+  return WALLET_OFF_MENU && ["/funds", "/verification"].includes(href);
+}
+
 /** Product desks for authenticated traders — ops/internal routes stay off this list. */
 export const TRADER_DESK_HREFS = new Set([
   "/dashboard",
@@ -214,7 +225,7 @@ export function isTraderFacingHref(href: string): boolean {
  * Markets catalogue stays at /markets for services and deep links, but is not
  * shown on the trader rail (Overview → Intelligence → Signals → Positions…).
  */
-export const TRADER_DESK_ORDER = [
+export const TRADER_DESK_ORDER = ([
   "/dashboard",
   "/intelligence",
   "/signals",
@@ -224,7 +235,7 @@ export const TRADER_DESK_ORDER = [
   "/strategy",
   "/robot-control-center",
   "/settings",
-] as const;
+] as const).filter((href) => !isHiddenRoute(href));
 
 export const OPERATOR_RAIL_ORDER = TRADER_DESK_ORDER;
 
@@ -314,7 +325,8 @@ export function visibleCommandItems(
   items: NavItem[],
 ): NavItem[] {
   return items.filter(
-    (item) => isTraderFacingHref(item.href) && !isOpsNavHref(item.href),
+    (item) =>
+      isTraderFacingHref(item.href) && !isOpsNavHref(item.href) && !isHiddenRoute(item.href),
   );
 }
 
