@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { isHiddenRoute } from "../../lib/navigation/customer-routes.ts";
 import {
   IdCard,
   Activity,
@@ -276,7 +277,8 @@ const MORE_LABELS: Record<string, { label: string; hint: string }> = {
 export function visiblePrimaryRail(isOperator = false): PrimaryNavItem[] {
   void isOperator;
   const allowed = new Map(primaryRail.map((item) => [item.href, item]));
-  const desks = TRADER_DESK_ORDER.map((href) => allowed.get(href))
+  const desks = TRADER_DESK_ORDER.filter((href) => !isHiddenRoute(href))
+    .map((href) => allowed.get(href))
     .filter((item): item is PrimaryNavItem => item != null)
     .map((item) => {
       // Flat institutional reference rail — no section headers between desks.
@@ -314,7 +316,8 @@ export function visibleCommandItems(
   items: NavItem[],
 ): NavItem[] {
   return items.filter(
-    (item) => isTraderFacingHref(item.href) && !isOpsNavHref(item.href),
+    (item) =>
+      isTraderFacingHref(item.href) && !isOpsNavHref(item.href) && !isHiddenRoute(item.href),
   );
 }
 

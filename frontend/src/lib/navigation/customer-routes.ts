@@ -1,4 +1,15 @@
 /**
+ * Accounts & wallet and identity verification are hidden for now (owner's
+ * choice, 2 Jan 2027). Nothing was removed: set this to false to bring back the
+ * menu entry and the customer pages. Owner and admin can still open them by URL.
+ */
+export const WALLET_HIDDEN: boolean = true;
+
+export function isHiddenRoute(href: string): boolean {
+  return WALLET_HIDDEN && ["/funds", "/verification"].includes(href);
+}
+
+/**
  * Routes an ordinary customer may open inside the authenticated app.
  *
  * The app holds ~300 pages; most are owner/operator desks, research labs and
@@ -6,7 +17,7 @@
  * other in-app URL redirects to Overview. Owner/admin keep every page. This is
  * a UX boundary: privileged APIs are still enforced on the server.
  */
-export const CUSTOMER_ROUTES: readonly string[] = [
+const ALL_CUSTOMER_ROUTES: readonly string[] = [
   // Rail desks
   "/dashboard",
   "/intelligence",
@@ -58,6 +69,8 @@ export const CUSTOMER_ROUTES: readonly string[] = [
   "/affiliate",
   "/economic-calendar",
 ];
+
+export const CUSTOMER_ROUTES = ALL_CUSTOMER_ROUTES.filter((route) => !isHiddenRoute(route));
 
 export function isCustomerRoute(pathname: string): boolean {
   const path = (pathname.split("?")[0] || "/").replace(/\/$/, "") || "/";
