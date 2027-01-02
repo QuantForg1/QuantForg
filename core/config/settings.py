@@ -251,6 +251,22 @@ class Settings(BaseSettings):
             ),
         ),
     ] = None
+    didit_api_key: Annotated[
+        SecretStr | None,
+        Field(
+            default=None,
+            description="Didit API key. Empty keeps identity checks off.",
+            validation_alias=AliasChoices("DIDIT_API_KEY", "didit_api_key"),
+        ),
+    ]
+    didit_workflow_id: Annotated[
+        str | None,
+        Field(
+            default=None,
+            description="Didit workflow used for customer identity checks.",
+            validation_alias=AliasChoices("DIDIT_WORKFLOW_ID", "didit_workflow_id"),
+        ),
+    ]
     binance_pay_api_key: Annotated[
         SecretStr | None,
         Field(

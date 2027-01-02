@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  IdCard,
   Activity,
   Gift,
   Globe,
@@ -190,6 +191,7 @@ const TRADER_COMMAND_EXTRA = new Set([
   "/referrals",
   "/community",
   "/my-journal",
+  "/verification",
   "/copy-trading",
   "/prop-companion",
   "/competitions",
@@ -242,12 +244,14 @@ export const TRADER_MORE_ORDER = [
   "/competitions",
   "/public-profile",
   "/academy",
+  "/verification",
   "/invite",
 ] as const;
 
 const MORE_LABELS: Record<string, { label: string; hint: string }> = {
   "/calculators": { label: "Trading tools", hint: "Lot size, risk, prop planner, calendar" },
   "/discipline": { label: "Discipline", hint: "Daily score, streaks, reports" },
+  "/verification": { label: "Verification", hint: "Confirm your identity" },
   "/academy": { label: "Learn & community", hint: "Academy, feed, weekly outlook" },
   "/invite": { label: "Invite & earn", hint: "Free months and cash commissions" },
   "/public-profile": { label: "Public profile", hint: "Share your verified results" },
@@ -1688,6 +1692,12 @@ export const appNav: NavGroup[] = [
         label: "Account intelligence",
         icon: HeartPulse,
         hint: "Read-only · missing checks stay unknown",
+      },
+      {
+        href: "/verification",
+        label: "Verification",
+        icon: IdCard,
+        hint: "Confirm your identity",
       },
       {
         href: "/calculators",
