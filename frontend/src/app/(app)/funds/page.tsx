@@ -1,5 +1,5 @@
-import { ClientWallet } from "@/components/wallet/client-wallet";
+import { AccountsHome } from "@/components/accounts/accounts-home";
 
 export default function FundsPage() {
-  return <ClientWallet />;
+  return <AccountsHome />;
 }

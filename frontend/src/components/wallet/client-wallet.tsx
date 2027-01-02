@@ -15,7 +15,7 @@ import { brokerWalletApi } from "@/lib/api/endpoints";
 import { asList, asRecord, num, str } from "@/lib/desk";
 import { money } from "@/lib/wallet/wallet-form";
 
-export function ClientWallet() {
+export function WalletSection() {
   const qc = useQueryClient();
   const q = useWallet();
   const who = useIdentity();
@@ -36,7 +36,7 @@ export function ClientWallet() {
   const held = num(data.held, 0);
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6">
+    <div className="space-y-6">
       {verified ? null : <VerifyFirst identity={identity} depositsOpen={data.can_deposit === true} />}
       {verified || num(data.balance, 0) > 0 ? (
         <section aria-labelledby="wallet-title" className="pt-2 text-center sm:pt-6">

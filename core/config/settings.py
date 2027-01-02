@@ -277,6 +277,40 @@ class Settings(BaseSettings):
             ),
         ),
     ]
+    mt5_demo_api_token: Annotated[
+        SecretStr | None,
+        Field(
+            default=None,
+            description="MetaApi token that opens MT5 demo accounts.",
+            validation_alias=AliasChoices("MT5_DEMO_API_TOKEN", "mt5_demo_api_token"),
+        ),
+    ]
+    mt5_demo_server: Annotated[
+        str | None,
+        Field(
+            default=None,
+            description="MT5 demo server the accounts are opened on.",
+            validation_alias=AliasChoices("MT5_DEMO_SERVER", "mt5_demo_server"),
+        ),
+    ]
+    mt5_demo_account_type: Annotated[
+        str | None,
+        Field(
+            default=None,
+            description="Account type name, as the MT5 app shows it.",
+            validation_alias=AliasChoices(
+                "MT5_DEMO_ACCOUNT_TYPE", "mt5_demo_account_type"
+            ),
+        ),
+    ]
+    mt5_demo_company: Annotated[
+        str | None,
+        Field(
+            default=None,
+            description="Broker company that runs the demo server.",
+            validation_alias=AliasChoices("MT5_DEMO_COMPANY", "mt5_demo_company"),
+        ),
+    ]
     wallet_deposits_open: Annotated[
         bool,
         Field(
